@@ -50,7 +50,7 @@ const SKILL_TIER = {
   mag_meteor: "awaken",
 };
 
-const ASSET_VER = typeof location !== "undefined" && location?.protocol?.startsWith("http") ? "?v=20261229b16" : "";
+const ASSET_VER = typeof location !== "undefined" && location?.protocol?.startsWith("http") ? "?v=20261229b17" : "";
 const ALT_CLIPS = {
   swordsman_heavy: ["swordsman_heavy", "swordsman_heavy2"],
   swordsman_rage: ["swordsman_rage", "swordsman_rage2"],

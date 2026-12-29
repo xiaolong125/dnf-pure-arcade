@@ -3,7 +3,7 @@ import { settings } from "./settings.js";
 import { voice } from "./voice.js";
 
 const SFX_SAMPLES = ["slash", "heavy_slash", "cross_slash", "explosion", "charge"];
-const SFX_VER = typeof location !== "undefined" && location?.protocol?.startsWith("http") ? "?v=20261229b16" : "";
+const SFX_VER = typeof location !== "undefined" && location?.protocol?.startsWith("http") ? "?v=20261229b17" : "";
 
 class SoundEngine {
   constructor() {
