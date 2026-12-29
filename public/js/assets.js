@@ -111,13 +111,33 @@ function registerSprite(grp, name, meta, source) {
     return;
   }
   if (meta.hd) {
+    if (grp === "props") {
+      IMG[grp][name] = {
+        img: source,
+        w: meta.w, h: meta.h,
+        ax: meta.ax ?? meta.w / 2,
+        ay: meta.ay ?? meta.h - 1,
+        scale: 1,
+        flash: makeTintedCanvas(source, "#ffffff"),
+      };
+      return;
+    }
+    const hdScale = Math.max(1, Math.round((source.naturalHeight || source.height || meta.h) / Math.max(1, meta.h)));
+    const blade = grp === "swordsman" ? extractBladeMask(source, meta) : null;
     IMG[grp][name] = {
       img: source,
       w: meta.w, h: meta.h,
       ax: meta.ax ?? meta.w / 2,
       ay: meta.ay ?? meta.h - 1,
-      scale: 1,
+      scale: hdScale,
       flash: makeTintedCanvas(source, "#ffffff"),
+      gold: makeOutlineCanvas(source, "#ffcf40", Math.max(2, Math.round(hdScale * 0.75))),
+      redTint: makeTintedCanvas(source, "#ff3b4a"),
+      coldTint: makeTintedCanvas(source, "#58d5ff"),
+      violetTint: makeTintedCanvas(source, "#d66bff"),
+      bladeMask: blade?.mask || null,
+      bladeBox: blade?.box || null,
+      bladeCache: blade ? new Map() : null,
     };
     return;
   }
@@ -143,18 +163,24 @@ function registerSprite(grp, name, meta, source) {
 // Extracts ONLY the metallic greatsword blade pixels (largest connected steel component) per frame,
 // so the weapon aura hugs the true sword silhouette in idle, run, jump, backstep, and every swing!
 function extractBladeMask(source, meta) {
-  const sw = source.naturalWidth || source.width;
-  const sh = source.naturalHeight || source.height;
-  if (!sw || !sh || typeof document === "undefined") return null;
+  const natW = source.naturalWidth || source.width;
+  const natH = source.naturalHeight || source.height;
+  if (!natW || !natH || typeof document === "undefined") return null;
+  // Work at logical sprite size for instant extraction on 4x HD character sprites too
+  const sw = Math.min(natW, Math.max(16, Math.round(meta.w || natW)));
+  const sh = Math.min(natH, Math.max(16, Math.round(meta.h || natH)));
   const tmp = document.createElement("canvas");
   tmp.width = sw; tmp.height = sh;
   const tx = tmp.getContext("2d");
   if (!tx || typeof tx.getImageData !== "function") return null;
-  tx.drawImage(source, 0, 0);
+  tx.drawImage(source, 0, 0, sw, sh);
   let data;
   try { data = tx.getImageData(0, 0, sw, sh).data; } catch { return null; }
 
   const isSteel = new Uint8Array(sw * sh);
+  const lumMin = meta.hd ? 76 : 105;
+  const satMax = meta.hd ? 26 : 30;
+  const blueBias = meta.hd ? 12 : 8;
   for (let i = 0; i < sw * sh; i++) {
     const o = i * 4;
     const a = data[o + 3];
@@ -162,7 +188,7 @@ function extractBladeMask(source, meta) {
     const r = data[o], g = data[o + 1], b = data[o + 2];
     const max = Math.max(r, g, b), min = Math.min(r, g, b);
     const lum = (r + g + b) / 3;
-    if (lum > 105 && (max - min) < 30 && b >= r - 8) isSteel[i] = 1;
+    if (lum > lumMin && (max - min) < satMax && b >= r - blueBias) isSteel[i] = 1;
   }
 
   // Keep the largest 5x5-connected component (pure greatsword blade, zero stray armor highlights)
@@ -378,7 +404,7 @@ export function loadAllAssets(onProgress) {
       console.warn(`Sprite failed to load, using placeholder: assets/${grp}/${name}.png`);
       done(makePlaceholderCanvas(meta.w, meta.h), true);
     };
-    const ver = typeof location !== "undefined" && location?.protocol?.startsWith("http") ? "?v=20261229b14" : "";
+    const ver = typeof location !== "undefined" && location?.protocol?.startsWith("http") ? "?v=20261229b15" : "";
     im.src = `assets/${grp}/${name}.png${ver}`;
   }));
   return Promise.all(jobs);
