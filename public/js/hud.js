@@ -301,17 +301,19 @@ export function renderHUD() {
 
   // Top-left Ornate Room Info + Difficulty Badge + Gold + Resurrection Tokens
   const diff = currentDifficulty(game.progress);
-  drawDnfPanel(6, 5, 158, 31, { border: "#826942" });
-  ctx.fillStyle = "#ffd65c";
+  drawDnfPanel(6, 5, 158, 31, { border: game.hellMode ? "#c084fc" : game.tower?.active ? "#a855f7" : "#826942" });
+  ctx.fillStyle = game.tower?.active ? "#f0abfc" : "#ffd65c";
   ctx.font = uiFont(8.2, true);
-  ctx.fillText(`${r.title} · ${r.name.slice(0, 6)}`, 11, 15.0);
-  // Difficulty pill
+  const stageHead = game.tower?.active ? `绝望之塔 · 第${game.tower.floor}层` : `${r.title} · ${r.name.slice(0, 6)}`;
+  ctx.fillText(stageHead, 11, 15.0);
+  // Difficulty / Hell pill
   roundRectPath(130, 7.5, 30, 10, 2);
   ctx.fillStyle = "rgba(10, 8, 20, 0.9)"; ctx.fill();
-  ctx.strokeStyle = diff.color; ctx.lineWidth = 0.7; ctx.stroke();
-  ctx.fillStyle = diff.color; ctx.font = uiFont(6.3, true);
+  const pillCol = game.hellMode ? "#e879f9" : diff.color;
+  ctx.strokeStyle = pillCol; ctx.lineWidth = 0.7; ctx.stroke();
+  ctx.fillStyle = pillCol; ctx.font = uiFont(6.3, true);
   ctx.textAlign = "center";
-  ctx.fillText(diff.name, 145, 14.8);
+  ctx.fillText(game.hellMode ? "深渊柱" : diff.name, 145, 14.8);
   ctx.textAlign = "left";
 
   ctx.fillStyle = "#ffd347";
@@ -319,9 +321,9 @@ export function renderHUD() {
   ctx.fillText(`金币 ${game.progress.gold}`, 11, 24.8);
   ctx.fillStyle = game.tokens > 0 ? "#8cf0ff" : "#ff6b6b";
   ctx.fillText(`复活币 x${game.tokens}`, 84, 24.8);
-  ctx.fillStyle = "#bfb5d6";
+  ctx.fillStyle = game.tower?.active ? "#e9d5ff" : "#bfb5d6";
   ctx.font = monoFont(6.3, false);
-  ctx.fillText(`SCORE ${game.score}`, 11, 33.2);
+  ctx.fillText(game.tower?.active ? `词缀: ${game.tower.affix?.name || ""}` : `SCORE ${game.score}`, 11, 33.2);
 
   // Compact DNF Adventure Quest Tracker right beneath top-left stage card
   const aq = activeQuest(game.progress);

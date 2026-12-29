@@ -31,7 +31,9 @@ export function newProgress(classId) {
     title: null, // equipped overhead title id
     cards: {}, // enchantCardId -> count
     enchants: {}, // weaponId -> enchantCardId
-    stats: { kills: 0, bestCombo: 0, boss1Kills: 0, boss2Kills: 0, masterClears: 0 },
+    hellTickets: 2, // 深渊派对邀请函
+    bestTowerFloor: 0, // 绝望之塔最高层数
+    stats: { kills: 0, bestCombo: 0, boss1Kills: 0, boss2Kills: 0, masterClears: 0, hellClears: 0 },
   };
 }
 
@@ -147,8 +149,11 @@ export function sanitizeProgress(classId, raw) {
       boss1Kills: int(raw.stats.boss1Kills, 1e5),
       boss2Kills: int(raw.stats.boss2Kills, 1e5),
       masterClears: int(raw.stats.masterClears, 1e5),
+      hellClears: int(raw.stats.hellClears, 1e5),
     };
   }
+  p.hellTickets = raw.hellTickets !== undefined ? int(raw.hellTickets, 999) : 2;
+  p.bestTowerFloor = int(raw.bestTowerFloor, 999);
   if (raw.sp && typeof raw.sp === "object") {
     let budget = totalSp(p);
     for (const id in raw.sp) {

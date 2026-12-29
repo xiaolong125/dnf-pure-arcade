@@ -255,4 +255,21 @@ export const ROOMS = [
       ],
     ],
   },
+
+  // ========================
+  // AREA 3: 亡者峡谷 · 绝望之塔 (ENDLESS TOWER)
+  // ========================
+  {
+    key: "tower", label: "塔", title: "绝望之塔", area: 3, plate: "throne_plate", tower: true,
+    name: "亡者峡谷 · 绝望之塔",
+    sub: "无尽爬塔挑战 · 每层递进强化，每 5 层领主镇守",
+    width: 580,
+    tint: "rgba(38, 12, 66, 0.14)",
+    torchColor: ["#a855f7", "#e879f9", "#fff4ff"],
+    props: [
+      { kind: "barrel", x: 110, z: 180 },
+      { kind: "barrel", x: 470, z: 180 },
+    ],
+    waves: [],
+  },
 ];

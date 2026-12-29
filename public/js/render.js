@@ -616,6 +616,61 @@ function renderBossTelegraphs() {
   }
 }
 
+function renderHellPillar(p) {
+  const sx = p.x - game.camX + (p.shakeT > 0 ? Math.sin(game.time * 75) * 2.5 : 0);
+  const sy = p.z;
+  const t = game.time;
+  const pulse = 0.7 + 0.3 * Math.sin(t * 6.5);
+
+  ctx.save();
+  // Ground swirling demonic summon circle
+  ctx.globalCompositeOperation = "lighter";
+  ctx.fillStyle = radialGrad(sx, sy, 2, sx, sy, 42, [
+    [0, "rgba(232, 121, 249, 0.55)"], [0.55, "rgba(147, 51, 234, 0.28)"], [1, "rgba(0,0,0,0)"],
+  ], "rgba(168, 85, 247, 0.35)");
+  ctx.beginPath(); ctx.ellipse(sx, sy, 42, 13, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#e879f9"; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.ellipse(sx, sy, 32, 10, 0, t * 2, t * 2 + 4.8); ctx.stroke();
+
+  // Tall glowing obsidian-violet Hell Pillar monolith
+  ctx.globalCompositeOperation = "source-over";
+  ctx.fillStyle = p.flash > 0 ? "#ffffff" : linearGrad(sx - 12, sy - 76, sx + 12, sy, [
+    [0, "#3b0764"], [0.45, "#581c87"], [1, "#1e1033"],
+  ], "#3b0764");
+  ctx.beginPath();
+  ctx.moveTo(sx - 13, sy);
+  ctx.lineTo(sx - 9, sy - 68);
+  ctx.lineTo(sx, sy - 80);
+  ctx.lineTo(sx + 9, sy - 68);
+  ctx.lineTo(sx + 13, sy);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = "#e879f9"; ctx.lineWidth = 1.1; ctx.stroke();
+
+  // Glowing golden-violet runes & energy beam straight up
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = 0.45 * pulse;
+  ctx.fillStyle = linearGrad(sx - 10, 0, sx + 10, 0, [
+    [0, "rgba(0,0,0,0)"], [0.5, "#e879f9"], [1, "rgba(0,0,0,0)"],
+  ], "#e879f9");
+  ctx.fillRect(sx - 10, 0, 20, sy - 20);
+  ctx.globalAlpha = 0.9 * pulse;
+  ctx.fillStyle = "#ffd347";
+  ctx.beginPath(); ctx.arc(sx, sy - 42, 4.5, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  // Floating nameplate
+  ctx.save();
+  roundRectPath(sx - 44, sy - 96, 88, 12.5, 3);
+  ctx.fillStyle = "rgba(18, 6, 32, 0.92)"; ctx.fill();
+  ctx.strokeStyle = "#e879f9"; ctx.lineWidth = 0.9; ctx.stroke();
+  ctx.fillStyle = "#f5d0fe"; ctx.font = uiFont(6.6, true);
+  ctx.textAlign = "center";
+  ctx.fillText(`✦ 深渊派对柱 (${p.hp}/3)`, sx, sy - 87.5);
+  ctx.textAlign = "left";
+  ctx.restore();
+}
+
 function renderTrainingDummy(p) {
   const sx = p.x - game.camX, sy = p.z;
   const wobble = p.shakeT > 0 ? Math.sin(p.shakeT * 52) * 0.24 * (p.wobbleDir || 1) * (p.shakeT / 0.22) : 0;
@@ -967,6 +1022,11 @@ export function render() {
         if (p.kind === "dummy") {
           renderShadow(p.x, p.z, 13, 5, 0);
           renderTrainingDummy(p);
+          return;
+        }
+        if (p.kind === "hell_pillar") {
+          renderShadow(p.x, p.z, 22, 7.5, 0);
+          renderHellPillar(p);
           return;
         }
         renderShadow(p.x, p.z, 14, 5, 0);

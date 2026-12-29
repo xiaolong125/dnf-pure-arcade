@@ -294,3 +294,49 @@ test("第二批长线养成：SP 技能树加点/洗点、头顶发光称号与 
   assert.equal(game.progress.title, "shadow_slayer");
   assert.equal(game.progress.enchants[wid], "fire_boss");
 });
+
+test("第三批终局玩法：地下城选图、深渊派对恶魔柱必掉史诗与绝望之塔爬塔", () => {
+  fresh();
+  // 1. Hell Mode launch consumes 1 ticket, spawns Hell Pillar in Stage 2 -> Shadow APCs -> Guaranteed Epic
+  game.progress.hellTickets = 2;
+  assert.equal(world.launchDungeon(1, true), true);
+  assert.equal(game.progress.hellTickets, 1);
+  assert.equal(game.hellMode, true);
+
+  world.loadRoom(roomIndex("sanctum"));
+  game.waveIdx = (game.activeWaves || []).length;
+  game.enemies = [];
+  step(2);
+  const pillar = game.props.find((p) => p.kind === "hell_pillar" && p.alive);
+  assert.ok(pillar, "深渊派对第2图清怪后应降临深渊恶魔柱");
+  render(); // verify Hell Pillar renders cleanly
+
+  // Smash the Hell Pillar
+  game.hero.x = pillar.x - 24;
+  game.hero.z = pillar.z;
+  game.hero.facing = 1;
+  pillar.hp = 1;
+  tap("KeyJ"); step(8);
+  assert.equal(game.hellPillarBroken, true, "攻击应击碎深渊恶魔柱");
+  step(2);
+  const hellFoes = game.enemies.filter((e) => e.hellFoe);
+  assert.equal(hellFoes.length, 3, "击碎深渊柱后应召唤 3 名深渊暗影 APC");
+
+  // Defeat all 3 Shadow APCs -> guaranteed Epic beam pickup!
+  for (const f of hellFoes) { f.hp = 1; strikeEnemy(f, { mult: 1 }, 1); }
+  assert.equal(game.hellCleared, true);
+  assert.ok(game.pickups.some((p) => p.kind === "loot" && p.rarity === "epic"), "通关深渊派对必须闪光掉落史诗");
+
+  // 2. Endless Tower (绝望之塔): floor clear awards gold, records bestTowerFloor, advances to floor 2
+  assert.equal(world.startTower(1), true);
+  assert.equal(game.tower.floor, 1);
+  assert.ok(game.enemies.length >= 3, "绝望之塔第1层应刷怪");
+  const goldBefore = game.progress.gold;
+  game.enemies = [];
+  step(2);
+  assert.equal(game.progress.bestTowerFloor, 1, "突破第1层应写入爬塔最高纪录");
+  assert.ok(game.progress.gold > goldBefore, "突破楼层应发放金币奖励");
+  step(100); // > 1.45s countdown
+  assert.equal(game.tower.floor, 2, "倒计时结束后应自动进入第2层");
+  render();
+});

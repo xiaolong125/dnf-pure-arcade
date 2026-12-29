@@ -27,9 +27,9 @@ function syncBgm() {
     const r = ROOMS[game.roomIdx] || ROOMS[0];
     if (r.safe) {
       bgm.setTrack("camp", 1);
-    } else if (r.boss) {
+    } else if (r.boss || (r.tower && (game.tower?.floor || 0) % 5 === 0)) {
       const boss = game.enemies.find((e) => (e.type === "boss" || e.type === "frost_boss") && e.hp > 0);
-      bgm.setTrack(r.area === 2 ? "frost_boss" : "boss", boss?.enraged ? 1.1 : 1);
+      bgm.setTrack(r.area === 2 || boss?.type === "frost_boss" ? "frost_boss" : "boss", boss?.enraged ? 1.1 : 1);
     } else {
       bgm.setTrack(r.area === 2 ? "frost_dungeon" : "dungeon", 1);
     }
@@ -160,10 +160,14 @@ const doOpenShopOrQuest = () => {
   if (game.mode === "menu") closeMenu();
   else if (game.mode === "play") openMenu(!!ROOMS[game.roomIdx]?.safe, ROOMS[game.roomIdx]?.safe ? "shop" : "quests");
 };
+const doOpenDungeonMap = () => {
+  sfx.unlock();
+  if (game.mode === "menu") closeMenu();
+  else if (game.mode === "play") openMenu(true, "dungeon");
+};
 const doOpenDifficulty = () => {
   sfx.unlock();
-  if (game.mode === "play" && ROOMS[game.roomIdx]?.safe) openMenu(true, "difficulty");
-  else if (game.mode === "play") openMenu(false, "quests");
+  if (game.mode === "play") openMenu(true, "dungeon");
 };
 const helpModal = document.getElementById("help-modal");
 const doToggleHelp = () => {
@@ -183,6 +187,8 @@ updateBgmBtn();
 updateMuteBtn();
 bindBtn("btn-equip", doToggleEquip);
 bindBtn("fs-equip", doToggleEquip);
+bindBtn("btn-dungeon", doOpenDungeonMap);
+bindBtn("fs-dungeon", doOpenDungeonMap);
 bindBtn("btn-shop", doOpenShopOrQuest);
 bindBtn("fs-shop", doOpenShopOrQuest);
 const diffPillEl = document.getElementById("btn-diff");

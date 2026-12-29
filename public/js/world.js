@@ -65,8 +65,13 @@ let nextEntityId = 1;
 export function spawnEnemy(spec) {
   const e = _spawnEnemyBase(spec);
   const diff = currentDifficulty(game.progress);
-  if (diff.hpMul !== 1) { e.hp = Math.round(e.hp * diff.hpMul); e.maxHp = e.hp; }
-  if (diff.atkMul !== 1) e.atk = Math.round(e.atk * diff.atkMul);
+  const hpMul = diff.hpMul * (spec.hpMul || 1);
+  const atkMul = diff.atkMul * (spec.atkMul || 1);
+  if (hpMul !== 1) { e.hp = Math.round(e.hp * hpMul); e.maxHp = e.hp; }
+  if (atkMul !== 1) e.atk = Math.round(e.atk * atkMul);
+  if (spec.spdMul && spec.spdMul !== 1) e.speed = Math.round(e.speed * spec.spdMul);
+  if (spec.customName) e.name = spec.customName;
+  if (spec.hellFoe) { e.hellFoe = true; e.foe = true; e.elite = true; }
   return e;
 }
 
@@ -190,6 +195,10 @@ export function loadRoom(idx) {
   game.pillars = [];
   game.cutIn = null;
   game.roomFade = 1;
+  game.hellPillarSpawned = false;
+  game.hellPillarBroken = false;
+  game.hellSquadSpawned = false;
+  if (!r.tower) game.tower = null;
   game.bossSpeech = r.boss ? {
     bossType: r.area === 2 ? "frost_boss" : "boss",
     name: r.area === 2 ? "永冻霜骸领主 · 弗罗斯特" : "暗影牛头巨兽 · 巴尔萨泽",
@@ -269,6 +278,12 @@ export function startRun(roomKey = "camp") {
     runTime: 0, score: 0, hitsTaken: 0, kills: 0, maxCombo: 0, deaths: 0, epicCollected: false,
     tokens: START_TOKENS,
     blessing: false,
+    hellMode: false,
+    hellCleared: false,
+    hellPillarSpawned: false,
+    hellPillarBroken: false,
+    hellSquadSpawned: false,
+    tower: null,
     victoryCards: null,
     callouts: [],
     particles: [], popups: [],
@@ -433,6 +448,8 @@ export function restAtTown() {
 export function travelTo(key) {
   const idx = ROOMS.findIndex((r) => r.key === key && r.safe);
   if (idx < 0) return;
+  game.hellMode = false;
+  game.tower = null;
   loadRoom(idx);
   if (ROOMS[idx].anvil) {
     game.hero.x = ROOMS[idx].anvil.x - 32;
@@ -441,6 +458,87 @@ export function travelTo(key) {
   game.tokens = START_TOKENS;
   sfx.portal();
   writeSave();
+}
+
+export const TOWER_AFFIXES = [
+  { name: "魔能增幅", desc: "敌血 +15%", hp: 1.15, atk: 1.0, spd: 1.0, gold: 1.15 },
+  { name: "嗜血狂怒", desc: "敌攻 +18%", hp: 1.0, atk: 1.18, spd: 1.05, gold: 1.25 },
+  { name: "迅捷幻影", desc: "敌速 +20%", hp: 1.05, atk: 1.08, spd: 1.2, gold: 1.3 },
+  { name: "黄金狂潮", desc: "金币翻倍!", hp: 1.1, atk: 1.1, spd: 1.0, gold: 2.0 },
+];
+
+export function launchDungeon(area = 1, hell = false) {
+  const p = game.progress;
+  if (hell) {
+    if ((p.hellTickets || 0) < 1) return false;
+    p.hellTickets -= 1;
+  }
+  game.mode = "play";
+  game.hellMode = !!hell;
+  game.hellCleared = false;
+  game.tower = null;
+  game.tokens = START_TOKENS;
+  refill(game.hero);
+  const startKey = area === 2 ? "frost_hall" : "corridor";
+  const idx = Math.max(0, ROOMS.findIndex((r) => r.key === startKey));
+  loadRoom(idx);
+  if (hell) {
+    addCallout("HELL MODE!", "第2房间将降临深渊派对柱", "#e879f9");
+  }
+  sfx.portal();
+  writeSave();
+  return true;
+}
+
+export function spawnTowerFloor(floor) {
+  const affix = TOWER_AFFIXES[(floor - 1) % TOWER_AFFIXES.length];
+  const isBossFloor = floor % 5 === 0;
+  const hpScale = (1 + (floor - 1) * 0.16) * affix.hp;
+  const atkScale = (1 + (floor - 1) * 0.09) * affix.atk;
+  game.tower = { active: true, floor, affix, nextTimer: 0 };
+  game.enemies = [];
+  game.enemyProjectiles = [];
+  game.roomCleared = false;
+  if (isBossFloor) {
+    const bType = floor % 10 === 0 ? "frost_boss" : "boss";
+    const boss = spawnEnemy({ type: bType, x: 430, z: 206, hpMul: 0.78 * hpScale, atkMul: atkScale, spdMul: affix.spd });
+    boss.name = `绝望第${floor}层 · ${boss.name}`;
+    game.enemies.push(boss);
+    sfx.bossRoar();
+    game.bannerText = `绝望之塔 · 第 ${floor} 层 [领主]`;
+    game.bannerSub = `词缀：${affix.name}（${affix.desc}）· 击破必掉宝珠与深渊票`;
+  } else {
+    const types = ["goblin", "skeleton", "wraith", "frost_knight"];
+    const count = 3 + Math.min(4, Math.floor(floor / 2));
+    for (let i = 0; i < count; i++) {
+      const t = types[(floor + i) % types.length];
+      const elite = i === 0 && floor >= 2;
+      const e = spawnEnemy({
+        type: t, elite,
+        x: 310 + (i % 4) * 58,
+        z: 184 + (i % 3) * 24,
+        hpMul: hpScale, atkMul: atkScale, spdMul: affix.spd,
+      });
+      game.enemies.push(e);
+    }
+    game.bannerText = `绝望之塔 · 第 ${floor} 层`;
+    game.bannerSub = `词缀：${affix.name}（${affix.desc}）`;
+  }
+  game.bannerTimer = 2.2;
+}
+
+export function startTower(startFloor = 1) {
+  const idx = ROOMS.findIndex((r) => r.key === "tower");
+  if (idx < 0) return false;
+  game.mode = "play";
+  game.hellMode = false;
+  game.tokens = START_TOKENS;
+  refill(game.hero);
+  loadRoom(idx);
+  spawnTowerFloor(Math.max(1, startFloor));
+  sfx.portal();
+  writeSave();
+  return true;
 }
 
 function updateWorldEffects(dt) {
@@ -652,6 +750,13 @@ export function tick(dt) {
   if (game.cutIn) {
     game.cutIn.age += dt;
     if (game.cutIn.age >= game.cutIn.dur) game.cutIn = null;
+  }
+  if (game.tower?.active && game.tower.nextTimer > 0) {
+    game.tower.nextTimer -= dt;
+    if (game.tower.nextTimer <= 0) {
+      game.tower.nextTimer = 0;
+      spawnTowerFloor(game.tower.floor + 1);
+    }
   }
 
   if (game.hitStop > 0) {

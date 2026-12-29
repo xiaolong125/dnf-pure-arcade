@@ -18,7 +18,7 @@ import { QUESTS, activeQuest, claimQuest, questState } from "./quests.js";
 import { exportSave, exportSaveCode, importSave, importSaveCode, resetCurrent, writeSave } from "./save.js";
 import { saveSettings, settings } from "./settings.js";
 import { game } from "./state.js";
-import { startRun, travelTo } from "./world.js";
+import { launchDungeon, startRun, startTower, travelTo } from "./world.js";
 
 const panel = document.getElementById("menu");
 const SLOT_IDS = Object.keys(EQUIP_SLOTS);
@@ -26,6 +26,7 @@ const view = { atTown: false, page: "equip", slot: "weapon", index: 0, note: "" 
 
 const PAGES = {
   equip: { name: "人物与背包", rows: equipRows, footer: equipFooter },
+  dungeon: { name: "地下城选图", rows: dungeonRows, footer: dungeonFooter },
   skills: { name: "SP 技能树", rows: skillTreeRows, footer: skillTreeFooter },
   titles: { name: "称号与附魔", rows: titleEnchantRows, footer: titleEnchantFooter },
   quests: { name: "冒险任务", rows: questRows, footer: questFooter },
@@ -81,6 +82,70 @@ export function combatPower(stats, p) {
     + (m.crit || 0) * 0.8 + (m.dmgReduce || 0) * 0.7 + (m.awakenDmg || 0) * 0.35 + (stats.enchant?.dmgBonus || 0) * 1.1;
   const forgePts = Object.values(p?.forged || {}).reduce((s, v) => s + v * 35, 0);
   return Math.round((stats.atk * 28 + stats.maxHp * 1.4 + stats.maxMp * 1.8) * bonus + forgePts);
+}
+
+function dungeonRows() {
+  return [
+    { act: () => { closeMenu(); launchDungeon(1, false); return ""; } },
+    { act: () => { closeMenu(); launchDungeon(2, false); return ""; } },
+    { act: () => { closeMenu(); startTower(1); return ""; } },
+  ];
+}
+
+function dungeonFooter() {
+  const p = game.progress;
+  const d = currentDifficulty(p);
+  return `当前难度 <em>${d.name}</em>（收益 ×${d.rewardMul.toFixed(1)}）　深渊派对邀请函 <em>x${p.hellTickets || 0}</em>　绝望之塔最高纪录 <em>第 ${p.bestTowerFloor || 0} 层</em>`;
+}
+
+function renderDungeonMap() {
+  const p = game.progress;
+  const curDiff = currentDifficulty(p).id;
+  const tickets = p.hellTickets || 0;
+  const bestFloor = p.bestTowerFloor || 0;
+
+  const diffBtns = DIFFICULTY_ORDER.map((id) => {
+    const d = DIFFICULTIES[id];
+    const on = curDiff === id;
+    return `<button class="dmap-diff${on ? " on" : ""}" data-diff="${id}" style="${on ? `border-color:${d.color};color:${d.color}` : ""}">
+      <b>${d.name}</b><small>×${d.rewardMul.toFixed(1)}</small>
+    </button>`;
+  }).join("");
+
+  return `<div class="dmap">
+    <div class="dmap-head">
+      <div class="dmap-diffs"><span class="dmap-lbl">难度选择</span>${diffBtns}</div>
+      <div class="dmap-ticket">🔥 深渊派对邀请函 <b>x${tickets}</b></div>
+    </div>
+    <div class="dmap-grid">
+      <article class="dmap-card">
+        <div class="dmap-port"><img src="assets/portraits/boss.png" alt="巴尔萨泽"/><span class="dmap-tag">AREA 1 · LV.1+</span></div>
+        <h3>暗影地牢 · 领主殿</h3>
+        <p>领主：<b>暗影牛头巨兽 · 巴尔萨泽</b><br/>掉落：烈焰牛头领主宝珠 · 史诗武器 · 4选1翻牌</p>
+        <div class="dmap-btns">
+          <button class="btn primary" data-launch="1:0">普通刷图出击</button>
+          <button class="btn hell" data-launch="1:1" ${tickets < 1 ? "disabled" : ""}>🔥 深渊派对 (1票)</button>
+        </div>
+      </article>
+      <article class="dmap-card frost">
+        <div class="dmap-port"><img src="assets/portraits/frost_boss.png" alt="弗罗斯特"/><span class="dmap-tag" style="color:#7ee8ff;border-color:#58d5ff">AREA 2 · LV.5+</span></div>
+        <h3>寒霜古墓 · 霜龙王座</h3>
+        <p>领主：<b>永冻霜骸领主 · 弗罗斯特</b><br/>掉落：永冻霜骸领主宝珠 · 高额金币 · 史诗武器</p>
+        <div class="dmap-btns">
+          <button class="btn primary" data-launch="2:0">进入寒霜古墓</button>
+          <button class="btn hell" data-launch="2:1" ${tickets < 1 ? "disabled" : ""}>🔥 深渊派对 (1票)</button>
+        </div>
+      </article>
+      <article class="dmap-card tower">
+        <div class="dmap-port tower-bg"><div class="tower-emblem">⚔<br/><small>BEST F.${bestFloor}</small></div><span class="dmap-tag" style="color:#f0abfc;border-color:#c084fc">ENDLESS · 爬塔</span></div>
+        <h3>亡者峡谷 · 绝望之塔</h3>
+        <p>最高纪录：<b>第 ${bestFloor} 层</b>（每层随机词缀）<br/>奖励：每 3 层送深渊邀请函 · 每 5 层领主镇守</p>
+        <div class="dmap-btns">
+          <button class="btn hell" data-tower="1">⚔ 挑战绝望之塔 (从第 1 层起)</button>
+        </div>
+      </article>
+    </div>
+  </div>`;
 }
 
 function skillTreeRows() {
@@ -340,6 +405,17 @@ function shopRows() {
         grantCard(p, "shadow_card", 1);
         sfx.epicBeam();
         return "购买成功！暗影魔能宝珠 +1（请前往「称号与附魔」页使用）";
+      },
+    },
+    {
+      cls: p.gold < 500 ? "off" : "",
+      html: `<b style="color:#f0abfc">🔥 深渊派对邀请函</b><i>500 金币 · 持有 x${p.hellTickets || 0}</i><span>在「地下城选图」开启深渊派对，击碎深渊柱击败强敌 100% 闪光出史诗！</span>`,
+      act: () => {
+        if (p.gold < 500) return `金币不足，还差 ${500 - p.gold}`;
+        p.gold -= 500;
+        p.hellTickets = Math.min(999, (p.hellTickets || 0) + 1);
+        sfx.shopBuy();
+        return `购买成功！深渊派对邀请函 +1（当前 x${p.hellTickets}）`;
       },
     },
   ];
@@ -828,7 +904,9 @@ function draw() {
   }).join("");
   const body = view.page === "equip"
     ? renderCharacterAndBag(rows)
-    : `<div class="list">${rows.map((r, i) => `<button class="item ${r.cls || ""}${i === view.index ? " cursor" : ""}" data-i="${i}">${r.html}</button>`).join("")}</div>`;
+    : view.page === "dungeon"
+      ? renderDungeonMap()
+      : `<div class="list">${rows.map((r, i) => `<button class="item ${r.cls || ""}${i === view.index ? " cursor" : ""}" data-i="${i}">${r.html}</button>`).join("")}</div>`;
 
   panel.innerHTML = `<div class="box">
     <header><div class="tabs">${tabs}</div><button class="btn" data-close>关闭 (B)</button></header>
@@ -844,7 +922,26 @@ panel.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) { if (e.target === panel) closeMenu(); return; }
   if (b.dataset.close !== undefined) closeMenu();
-  else if (b.dataset.pot) { useMenuPotion(b.dataset.pot); draw(); }
+  else if (b.dataset.diff) {
+    game.progress.difficulty = b.dataset.diff;
+    sfx.coin();
+    writeSave();
+    view.note = `副本难度已切换为「${DIFFICULTIES[b.dataset.diff]?.name || ""}」`;
+    draw();
+  } else if (b.dataset.launch) {
+    const [aStr, hStr] = b.dataset.launch.split(":");
+    const area = +aStr || 1, hell = hStr === "1";
+    if (hell && (game.progress.hellTickets || 0) < 1) {
+      view.note = "深渊派对邀请函不足（击败领主、爬绝望之塔或在赛丽亚商店购买）";
+      draw();
+      return;
+    }
+    closeMenu();
+    launchDungeon(area, hell);
+  } else if (b.dataset.tower) {
+    closeMenu();
+    startTower(+b.dataset.tower || 1);
+  } else if (b.dataset.pot) { useMenuPotion(b.dataset.pot); draw(); }
   else if (b.dataset.page) { openPage(b.dataset.page); draw(); }
   else if (b.dataset.slot) { openSlot(b.dataset.slot); draw(); }
   else if (b.dataset.i !== undefined) choose(+b.dataset.i);

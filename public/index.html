@@ -504,6 +504,51 @@
   #menu .pocket-stat { display: flex; gap: 10px; align-items: center; color: #cfc6e6; font-size: 11.5px; }
   #menu .pocket-stat em { color: #ffd347; font-style: normal; font-weight: 700; }
 
+  /* DNF Dungeon Select World Map (地下城选图 / 深渊派对 / 绝望之塔) */
+  .dmap { display: flex; flex-direction: column; gap: 10px; overflow: auto; }
+  .dmap-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    background: rgba(12, 10, 22, 0.85); border: 1px solid #443866; border-radius: 7px; padding: 7px 10px;
+  }
+  .dmap-diffs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .dmap-lbl { font-size: 11px; color: #b5a9cc; font-weight: 700; margin-right: 2px; }
+  .dmap-diff {
+    background: #171226; color: #cfc6e4; border: 1px solid #3c3259; border-radius: 5px;
+    padding: 4px 9px; font: inherit; font-size: 12px; cursor: pointer; display: inline-flex; gap: 5px; align-items: baseline;
+  }
+  .dmap-diff small { font-size: 10px; opacity: 0.8; }
+  .dmap-diff.on { background: rgba(255, 211, 71, 0.14); }
+  .dmap-ticket { font-size: 12px; color: #f0abfc; background: rgba(88, 28, 135, 0.35); border: 1px solid #a855f7; border-radius: 6px; padding: 4px 10px; }
+  .dmap-ticket b { color: #ffd347; }
+  .dmap-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 720px) { .dmap-grid { grid-template-columns: 1fr; } }
+  .dmap-card {
+    background: linear-gradient(180deg, rgba(32, 22, 46, 0.94) 0%, rgba(16, 12, 28, 0.96) 100%);
+    border: 1.5px solid #6b4e3d; border-radius: 8px; padding: 9px; display: flex; flex-direction: column; gap: 7px;
+  }
+  .dmap-card.frost { border-color: #36729c; }
+  .dmap-card.tower { border-color: #7e3fb8; }
+  .dmap-port {
+    position: relative; height: 112px; border-radius: 6px; overflow: hidden;
+    background: radial-gradient(circle at 50% 35%, #3a1a2e, #120b1c); border: 1px solid rgba(255,255,255,0.12);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .dmap-port img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+  .dmap-port.tower-bg { background: radial-gradient(circle at 50% 40%, #4c1d95 0%, #170a2b 75%); }
+  .tower-emblem { font-size: 30px; text-align: center; color: #f0abfc; text-shadow: 0 0 14px rgba(232,121,249,0.75); line-height: 1.1; }
+  .tower-emblem small { font-size: 11px; color: #ffd347; font-weight: 800; letter-spacing: 1px; }
+  .dmap-tag {
+    position: absolute; top: 6px; left: 6px; font-size: 10px; font-weight: 800;
+    color: #ffd347; background: rgba(12, 8, 20, 0.88); border: 1px solid #b88b3a; border-radius: 4px; padding: 2px 6px;
+  }
+  .dmap-card h3 { margin: 0; font-size: 14px; color: #fff4d6; }
+  .dmap-card p { margin: 0; font-size: 11.5px; color: #bdb3d4; line-height: 1.5; flex: 1; }
+  .dmap-card p b { color: #ffe49c; }
+  .dmap-btns { display: flex; flex-direction: column; gap: 5px; margin-top: 2px; }
+  .dmap-btns .btn { width: 100%; text-align: center; padding: 6px 8px; font-weight: 700; }
+  .btn.hell { background: linear-gradient(180deg, #7e22ce, #581c87); border-color: #d946ef; color: #fdf4ff; }
+  .btn.hell:disabled { opacity: 0.4; cursor: not-allowed; }
+
   /* Standard List Pages (Forge / Travel / Music / Save) */
   #menu .list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 60px; flex: 1; }
   #menu .item {
@@ -687,6 +732,7 @@
       <button id="btn-diff" title="城镇中可切换副本难度（普通/冒险/王者/深渊）">难度: 普通</button>
     </div>
     <div class="top-btns">
+      <button class="btn" id="btn-dungeon" title="打开地下城世界地图、深渊派对与绝望之塔">🗺 地下城</button>
       <button class="btn" id="btn-equip" title="打开人物面板与装备背包 (B)">🎒 人物/背包</button>
       <button class="btn" id="btn-shop" title="赛丽亚商店、开罐子与冒险任务">🛒 商店/任务</button>
       <button class="btn" id="btn-select" title="返回选择角色">换角色</button>
@@ -701,6 +747,7 @@
 
   <div id="viewport-root">
     <div id="fs-bar">
+      <button class="btn" id="fs-dungeon" title="地下城选图 / 深渊派对 / 绝望之塔">🗺 地下城</button>
       <button class="btn" id="fs-equip" title="人物面板与装备背包 (B)">🎒 背包</button>
       <button class="btn" id="fs-shop" title="赛丽亚商店 / 冒险任务">🛒 商店</button>
       <button class="btn" id="fs-select" title="返回选择角色">换角色</button>
@@ -759,6 +806,6 @@
     </div>
   </div>
 
-<script type="module" src="js/main.js?v=20261229b2"></script>
+<script type="module" src="js/main.js?v=20261229b3"></script>
 </body>
 </html>

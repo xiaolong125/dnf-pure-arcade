@@ -6,7 +6,7 @@ import { RARITY } from "./data/items.js";
 import { ROOMS } from "./data/rooms.js";
 import { applyLoadout } from "./equipment.js";
 import { addCallout, addPopup, addShake, burstParticles, registerCombo, spawnImpact, spawnPickup, spawnShock } from "./fx.js";
-import { rollLoot } from "./loot.js";
+import { allClassItems, rollLoot } from "./loot.js";
 import { gainExp, grantCard } from "./progress.js";
 import { writeSave } from "./save.js";
 import { game } from "./state.js";
@@ -156,6 +156,28 @@ function hitProps(hitIds, inRange, opts = null) {
         addPopup(p.x, p.z - 52, `${dmg}`, "#fff0a8", opts?.heavy ? 1.15 : 0.95);
         continue;
       }
+      if (p.kind === "hell_pillar") {
+        p.hp -= 1;
+        p.flash = 0.14;
+        p.shakeT = 0.18;
+        sfx.hit(true, true);
+        addShake(4.8);
+        burstParticles(p.x, p.z, 34, 18, "#d66bff", 140, 200);
+        if (p.hp <= 0) {
+          p.alive = false;
+          game.hellPillarBroken = true;
+          game.screenFlash = 0.52;
+          addShake(9.5);
+          sfx.epicBeam();
+          spawnShock(p.x, p.z, 84, ["#ffffff", "#e879f9", "#9333ea", "#ffd347"]);
+          burstParticles(p.x, p.z, 32, 36, "#e879f9", 180, 240);
+          addPopup(p.x, p.z - 64, "深渊封印破碎!! 异界强敌降临!", "#e879f9", 1.3);
+          addCallout("HELL PARTY!!", "击败全部深渊强敌必出史诗光柱", "#e879f9");
+        } else {
+          addPopup(p.x, p.z - 58, `深渊柱裂痕 (${p.hp})`, "#e879f9", 1.0);
+        }
+        continue;
+      }
       p.hp -= 1;
       p.flash = 0.12;
       p.shakeT = 0.14;
@@ -299,13 +321,14 @@ export function onEnemyKilled(e) {
     burstParticles(e.x, e.z, 26, 30, "#ff4757", 145, 220);
     spawnPickup("epic", Math.max(80, Math.min(ROOMS[game.roomIdx].width - 80, e.x)), Math.max(FLOOR_TOP + 18, Math.min(FLOOR_BOT - 14, e.z)));
     addPopup(e.x, e.z - 80, "BOSS 击破!!", "#ffd347", 1.45);
-    // Boss signature Enchantment Card drop
+    // Boss signature Enchantment Card drop + Hell Mode Invitation ticket
+    game.progress.hellTickets = Math.min(999, (game.progress.hellTickets || 0) + 1);
     const cardId = e.type === "frost_boss" ? "ice_boss" : "fire_boss";
     if (grantCard(game.progress, cardId, 1)) {
       const cName = cardId === "ice_boss" ? "永冻霜骸领主宝珠" : "烈焰牛头领主宝珠";
       const cCol = cardId === "ice_boss" ? "#5ce1ff" : "#ff6b35";
-      addPopup(e.x, e.z - 98, `掉落附魔卡: ${cName}`, cCol, 1.05);
-      addCallout("BOSS CARD!", `获得${cName}`, cCol);
+      addPopup(e.x, e.z - 98, `掉落附魔卡: ${cName} · 深渊票+1`, cCol, 1.05);
+      addCallout("BOSS CARD!", `获得${cName} + 深渊邀请函`, cCol);
       writeSave();
     }
   } else {
@@ -317,10 +340,36 @@ export function onEnemyKilled(e) {
     if (e.elite && Math.random() < 0.25 && grantCard(game.progress, "shadow_card", 1)) {
       addPopup(e.x, e.z - 64, "掉落宝珠: 暗影魔能宝珠", "#c57cff", 0.96);
     }
-    const drop = rollLoot(e.elite ? "elite" : "mob", h.classId, game.progress);
-    if (drop) {
-      const rInfo = RARITY[drop.item.rarity];
-      spawnPickup("loot", e.x, e.z, 0, { itemId: drop.id, rarity: drop.item.rarity, label: `[${rInfo.name}] ${drop.item.name}` });
+    // Hell Mode Shadow APC final kill -> GUARANTEED Epic beam drop!
+    if (e.hellFoe) {
+      const remHell = game.enemies.filter((x) => x !== e && x.hellFoe && x.hp > 0).length;
+      if (remHell === 0) {
+        game.hellCleared = true;
+        if (game.progress.stats) game.progress.stats.hellClears = (game.progress.stats.hellClears || 0) + 1;
+        const epics = allClassItems(h.classId).filter((x) => x.item.rarity === "epic");
+        const owned = new Set(game.progress.unlocked || []);
+        const freshEpics = epics.filter((x) => !owned.has(x.id));
+        const pool = freshEpics.length ? freshEpics : epics;
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+        if (pick) {
+          const rInfo = RARITY[pick.item.rarity];
+          spawnPickup("loot", e.x, e.z, 0, { itemId: pick.id, rarity: "epic", label: `★ [深渊史诗] ${pick.item.name}` });
+        }
+        for (let k = 0; k < 4; k++) spawnPickup("coin", e.x, e.z, Math.round(160 * goldMul()));
+        game.screenFlash = 0.55;
+        sfx.epicBeam();
+        spawnShock(e.x, e.z, 76, ["#ffffff", "#ffd347", "#ff9b42", "#e879f9"]);
+        burstParticles(e.x, e.z, 26, 38, "#ffd347", 170, 250);
+        addPopup(e.x, e.z - 76, "★ 闪光！深渊史诗降临!! ★", "#ffd347", 1.38);
+        addCallout("EPIC SHINE!!", "深渊派对通关 · 必出史诗！", "#ffd347");
+        writeSave();
+      }
+    } else {
+      const drop = rollLoot(e.elite ? "elite" : "mob", h.classId, game.progress);
+      if (drop) {
+        const rInfo = RARITY[drop.item.rarity];
+        spawnPickup("loot", e.x, e.z, 0, { itemId: drop.id, rarity: drop.item.rarity, label: `[${rInfo.name}] ${drop.item.name}` });
+      }
     }
   }
 }

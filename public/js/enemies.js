@@ -1,9 +1,10 @@
 import { sfx } from "./audio.js";
 import { hurtAlly } from "./allies.js";
-import { damageHero, updateStatus } from "./combat.js";
+import { awardExp, damageHero, updateStatus } from "./combat.js";
 import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
 import { ROOMS } from "./data/rooms.js";
 import { addCallout, addPopup, addShake, burstParticles, spawnShock, spawnSlash } from "./fx.js";
+import { writeSave } from "./save.js";
 import { game } from "./state.js";
 import { spawnEnemy, spawnWave } from "./world.js";
 
@@ -194,13 +195,62 @@ export function updateEnemies(dt) {
     e.z = Math.max(FLOOR_TOP, Math.min(FLOOR_BOT, e.z));
   }
 
-  // Wave & room progression
+  // Wave, Hell Mode Pillar, Endless Tower & room progression
   const waves = game.activeWaves || r.waves;
   const hasNextInArea = game.roomIdx < ROOMS.length - 1 && (ROOMS[game.roomIdx + 1]?.area || 1) === (r.area || 1);
   if (game.enemies.length === 0 && !game.roomCleared) {
-    if (game.waveIdx + 1 < waves.length) {
+    // 1. Endless Tower (绝望之塔) floor clear -> heal + rewards + next floor countdown
+    if (r.tower && game.tower?.active) {
+      if (game.tower.nextTimer <= 0) {
+        const fl = game.tower.floor;
+        const goldMul = game.tower.affix?.gold || 1;
+        const gReward = Math.round((150 + fl * 65) * goldMul);
+        const expReward = 85 + fl * 32;
+        game.progress.gold += gReward;
+        awardExp(expReward);
+        if (fl > (game.progress.bestTowerFloor || 0)) game.progress.bestTowerFloor = fl;
+        h.hp = Math.min(h.maxHp, h.hp + Math.round(h.maxHp * 0.3));
+        h.lagHp = h.hp;
+        h.mp = Math.min(h.maxMp, h.mp + Math.round(h.maxMp * 0.4));
+        const bonusTicket = fl % 3 === 0;
+        if (bonusTicket) game.progress.hellTickets = Math.min(999, (game.progress.hellTickets || 0) + 1);
+        game.tower.nextTimer = 1.45;
+        sfx.questClear();
+        game.bannerText = `第 ${fl} 层突破!!`;
+        game.bannerSub = `+${gReward} 金币 · +${expReward} EXP${bonusTicket ? " · 深渊邀请函 +1!" : ""}`;
+        game.bannerTimer = 1.45;
+        addCallout(`FLOOR ${fl} CLEAR!`, bonusTicket ? "奖励深渊邀请函 +1" : `金币 +${gReward}`, "#e879f9");
+        writeSave();
+      }
+    } else if (game.waveIdx + 1 < waves.length) {
       spawnWave(game.waveIdx + 1);
       addPopup(h.x, h.z - 64, "援军来袭!", "#ff9b42", 1.05);
+    } else if (game.hellMode && !game.hellCleared && (r.key === "sanctum" || r.key === "frost_vault")) {
+      // 2. Hell Mode (深渊派对) Pillar & Shadow APC Squad in Stage 2!
+      const px = Math.round(r.width * 0.56);
+      if (!game.hellPillarSpawned) {
+        game.hellPillarSpawned = true;
+        game.props.push({ id: 99999, kind: "hell_pillar", x: px, z: 204, hp: 3, alive: true, flash: 0, shakeT: 0 });
+        sfx.epicBeam();
+        addShake(7);
+        spawnShock(px, 204, 72, ["#ffffff", "#e879f9", "#9333ea", "#ffd347"]);
+        game.bannerText = "深渊派对降临!!";
+        game.bannerSub = "击碎中央紫色深渊恶魔柱，迎战深渊强敌！";
+        game.bannerTimer = 2.6;
+        addCallout("HELL PARTY!!", "攻击击碎深渊恶魔柱!", "#e879f9");
+      } else if (game.hellPillarBroken && !game.hellSquadSpawned) {
+        game.hellSquadSpawned = true;
+        const squad = [
+          { type: "skeleton", elite: true, x: Math.max(90, px - 68), z: 190, customName: "深渊剑魂 · 索德罗斯", hellFoe: true, hpMul: 1.15 },
+          { type: "wraith", x: Math.min(r.width - 70, px + 88), z: 224, customName: "深渊魔枪 · 凯丽幻影", hellFoe: true, hpMul: 1.2 },
+          { type: "frost_knight", elite: true, x: Math.min(r.width - 90, px + 54), z: 184, customName: "深渊使徒 · 赫尔德影", hellFoe: true, hpMul: 1.15 },
+        ];
+        for (const s of squad) {
+          const foe = spawnEnemy(s);
+          game.enemies.push(foe);
+          burstParticles(foe.x, foe.z, 24, 16, "#e879f9", 110);
+        }
+      }
     } else if (hasNextInArea) {
       game.roomCleared = true;
       sfx.portal();
