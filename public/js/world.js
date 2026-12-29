@@ -189,6 +189,14 @@ export function loadRoom(idx) {
   game.ghosts = [];
   game.pillars = [];
   game.cutIn = null;
+  game.roomFade = 1;
+  game.bossSpeech = r.boss ? {
+    bossType: r.area === 2 ? "frost_boss" : "boss",
+    name: r.area === 2 ? "永冻霜骸领主 · 弗罗斯特" : "暗影牛头巨兽 · 巴尔萨泽",
+    text: r.area === 2 ? "「踏入永冻王座者，唯有化作永恒的冰雕！」" : "「蝼蚁，在深渊熔核的烈焰前颤抖吧！」",
+    color: r.area === 2 ? "#7ee8ff" : "#ff5263",
+    age: 0, dur: 2.8,
+  } : null;
   game.victoryCards = null;
   game.callouts = [];
   game.hero.x = 76;
@@ -247,6 +255,8 @@ export function openCharacterSelect() {
   game.ghosts = [];
   game.pillars = [];
   game.cutIn = null;
+  game.roomFade = 0;
+  game.bossSpeech = null;
   game.victoryCards = null;
   game.callouts = [];
 }
@@ -623,6 +633,11 @@ export function tick(dt) {
     for (const c of game.victoryCards.cards) {
       if (c.flipped && c.flipT < 1) c.flipT = Math.min(1, c.flipT + dt * 4.5);
     }
+  }
+  if (game.roomFade > 0) game.roomFade = Math.max(0, game.roomFade - dt * 3.5);
+  if (game.bossSpeech) {
+    game.bossSpeech.age += dt;
+    if (game.bossSpeech.age >= game.bossSpeech.dur) game.bossSpeech = null;
   }
   if (game.mode !== "play") return;
 

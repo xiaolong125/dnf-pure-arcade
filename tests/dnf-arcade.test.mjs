@@ -195,3 +195,44 @@ test("正统 DNF 玩法闭环：4档难度倍率、冒险任务领奖、赛丽�
   step(20);
   render();
 });
+
+test("第一批升级：过门转场黑幕、Boss 台词与狂暴演出、Z轴吸附及跨设备存档码", async () => {
+  const { exportSaveCode, importSaveCode } = await import("../public/js/save.js");
+  const { settings } = await import("../public/js/settings.js");
+
+  // 1. Room transition curtain fade + Boss entrance dialogue + Phase-2 enrage drama
+  fresh();
+  world.loadRoom(roomIndex("throne"));
+  assert.equal(game.roomFade, 1, "过图瞬间启动黑幕淡入");
+  assert.ok(game.bossSpeech?.text, "Boss 进房应触发开场台词");
+  step(25);
+  assert.equal(game.roomFade, 0, "淡入应在 ~0.3s 内自然结束");
+  const boss = game.enemies.find((e) => e.type === "boss");
+  boss.hp = Math.round(boss.maxHp * 0.3);
+  game.bossSpeech = null;
+  step(2);
+  assert.equal(boss.enraged, true);
+  assert.ok(game.bossSpeech?.text.includes("怒火"), "Boss 狂暴应触发二阶段专属台词");
+  render();
+
+  // 2. Z-axis assist pulls hero slightly toward slightly off-lane enemy when enabled
+  const h = fresh({ dx: 60 });
+  const e = game.enemies[0];
+  e.z = h.z + 24;
+  settings.zAssist = "on";
+  const zBefore = h.z;
+  tap("KeyJ"); step(1);
+  assert.ok(h.z > zBefore, "开启 Z 轴吸附后普攻应微调对齐敌人");
+  settings.zAssist = "auto";
+
+  // 3. Cross-device DNF1 save code export & import roundtrip
+  game.progress.gold = 4321;
+  game.progress.difficulty = "master";
+  const code = exportSaveCode();
+  assert.ok(code.startsWith("DNF1:"));
+  game.progress.gold = 0;
+  game.progress.difficulty = "normal";
+  importSaveCode(code);
+  assert.equal(game.progress.gold, 4321);
+  assert.equal(game.progress.difficulty, "master");
+});

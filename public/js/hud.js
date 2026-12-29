@@ -787,6 +787,24 @@ export function renderHUD() {
     ctx.restore();
   }
 
+  // Dramatic Boss Entrance & Phase-2 Enrage Dialogue Box
+  const bs = game.bossSpeech;
+  if (bs && !game.cutIn) {
+    const enter = Math.min(1, bs.age / 0.18);
+    const exit = bs.age > bs.dur - 0.35 ? Math.max(0, (bs.dur - bs.age) / 0.35) : 1;
+    const bx = 92, by = 198, bw = 296, bh = 32;
+    ctx.save();
+    ctx.globalAlpha = enter * exit;
+    drawDnfPanel(bx, by + (1 - enter) * 10, bw, bh, { border: bs.color, fillTop: "rgba(22, 10, 24, 0.94)", fillBot: "rgba(10, 6, 16, 0.96)", r: 5, lineWidth: 1.1 });
+    drawPortraitCircle(bs.bossType, bx + 18, by + 16 + (1 - enter) * 10, 12, bs.color, bs.color);
+    ctx.textAlign = "left";
+    ctx.fillStyle = bs.color; ctx.font = uiFont(7.2, true);
+    ctx.fillText(bs.name, bx + 36, by + 12 + (1 - enter) * 10);
+    ctx.fillStyle = "#fff4df"; ctx.font = uiFont(8.0, true);
+    ctx.fillText(bs.text, bx + 36, by + 24.5 + (1 - enter) * 10);
+    ctx.restore();
+  }
+
   // Awakening Cut-In rendered right on top of the HUD!
   renderAwakeningCutIn();
 }

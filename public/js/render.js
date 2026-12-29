@@ -1373,6 +1373,14 @@ export function render() {
     ctx.fillRect(0, 0, W, H);
   }
 
+  // Classic DNF room-transition dark curtain fade
+  if (game.roomFade > 0) {
+    ctx.save();
+    ctx.fillStyle = `rgba(6, 4, 12, ${Math.min(1, game.roomFade * 1.15)})`;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+
   if (game.hero && ["play", "pause", "menu", "revive"].includes(game.mode)) renderHUD();
   renderOverlay();
 }

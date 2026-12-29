@@ -11,7 +11,8 @@ import { releaseInput } from "./input.js";
 import { allClassItems, collectLoot, collectionStats, isUnlocked } from "./loot.js";
 import { FORGE_ATK, MAX_FORGE, MAX_POTS, MAX_TOKENS, buyForge, canEquip, expNeeded, forgeCost, level } from "./progress.js";
 import { QUESTS, activeQuest, claimQuest, questState } from "./quests.js";
-import { exportSave, importSave, resetCurrent, writeSave } from "./save.js";
+import { exportSave, exportSaveCode, importSave, importSaveCode, resetCurrent, writeSave } from "./save.js";
+import { saveSettings, settings } from "./settings.js";
 import { game } from "./state.js";
 import { startRun, travelTo } from "./world.js";
 
@@ -27,9 +28,9 @@ const PAGES = {
   forge: { name: "凯丽强化", rows: forgeRows, footer: forgeFooter },
   travel: { name: "城镇传送", rows: travelRows, footer: () => "随时直达任意城镇或雪域前哨，状态自动补满。" },
   music: { name: "音乐包", rows: musicRows, footer: musicFooter },
-  save: { name: "存档与模式", rows: saveRows, footer: () => "进度自动保存在当前浏览器中，建议定期导出备份。" },
+  save: { name: "设置与存档", rows: saveRows, footer: () => "支持调节音量/震屏/Z轴吸附，或一键复制存档码在手机与电脑间迁移。" },
 };
-const pageIds = () => (view.atTown ? Object.keys(PAGES) : ["equip", "quests"]);
+const pageIds = () => (view.atTown ? Object.keys(PAGES) : ["equip", "quests", "save"]);
 
 const plusOf = (id) => (game.progress.forged[id] ? ` +${game.progress.forged[id]}` : "");
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
@@ -326,7 +327,76 @@ function musicFooter() {
 function saveRows() {
   const p = game.progress, h = game.hero;
   const col = collectionStats(h.classId, p);
+  const vols = [1, 0.75, 0.5, 0.25, 0];
+  const nextVol = (v) => vols[(vols.findIndex((x) => Math.abs(x - v) < 0.05) + 1) % vols.length];
+  const zLabels = { auto: "自动（仅触屏开启）", on: "始终开启", off: "关闭" };
+  const zNext = { auto: "on", on: "off", off: "auto" };
+
   return [
+    {
+      html: `<b>🎵 背景音乐音量：${Math.round(settings.bgmVol * 100)}%</b><span>点击切换（100% / 75% / 50% / 25% / 静音）</span>`,
+      act: () => {
+        settings.bgmVol = nextVol(settings.bgmVol);
+        saveSettings();
+        bgm.refreshVolume();
+        return `背景音乐音量已设为 ${Math.round(settings.bgmVol * 100)}%`;
+      },
+    },
+    {
+      html: `<b>🔊 战斗音效音量：${Math.round(settings.sfxVol * 100)}%</b><span>点击切换（100% / 75% / 50% / 25% / 静音）</span>`,
+      act: () => {
+        settings.sfxVol = nextVol(settings.sfxVol);
+        saveSettings();
+        if (settings.sfxVol > 0) sfx.coin();
+        return `战斗音效音量已设为 ${Math.round(settings.sfxVol * 100)}%`;
+      },
+    },
+    {
+      html: `<b>💥 打击震屏效果：${settings.shake ? "开启" : "关闭"}</b><span>重击、觉醒与 Boss 砸地时的画面震动反馈</span>`,
+      act: () => {
+        settings.shake = !settings.shake;
+        saveSettings();
+        return settings.shake ? "已开启打击震屏" : "已关闭打击震屏";
+      },
+    },
+    {
+      html: `<b>🎯 近战 Z 轴智能吸附：${zLabels[settings.zAssist] || zLabels.auto}</b><span>手游级辅助：普攻时轻微向身前同排敌人对齐，避免摇杆错位打空</span>`,
+      act: () => {
+        settings.zAssist = zNext[settings.zAssist] || "auto";
+        saveSettings();
+        return `近战 Z 轴吸附已切换为：${zLabels[settings.zAssist]}`;
+      },
+    },
+    {
+      html: `<b>📋 一键复制存档码（手机 ↔ 电脑跨设备同步）</b><span>复制一串 DNF1 存档码，发到微信/备忘录即可在另一台设备粘贴恢复</span>`,
+      act: () => {
+        const code = exportSaveCode();
+        if (navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(code).then(() => {
+            view.note = "已复制存档码到剪贴板！在另一台设备粘贴导入即可";
+            draw();
+          }).catch(() => { prompt("请长按全选复制下方存档码：", code); });
+          return "正在复制存档码…";
+        }
+        prompt("请全选复制下方存档码：", code);
+        return "已弹出存档码窗口";
+      },
+    },
+    {
+      html: `<b>📥 粘贴导入存档码</b><span>粘贴此前复制的 DNF1 存档码，立即恢复全部角色与装备进度</span>`,
+      act: () => {
+        const code = prompt("请粘贴 DNF1 存档码（导入将覆盖当前进度）：");
+        if (!code) return "";
+        try {
+          importSaveCode(code);
+          closeMenu();
+          startRun();
+          return "";
+        } catch (err) {
+          return `存档码无效：${err.message}`;
+        }
+      },
+    },
     { html: `<b>装备获取模式：${p.lootMode ? "刷宝解锁模式" : "全装试玩模式"}</b><span>当前已收集图鉴 ${col.count}/${col.total}；点击切换为「${p.lootMode ? "全装试玩" : "刷宝解锁（未掉落装备锁定）"}」</span>`, act: () => {
       p.lootMode = !p.lootMode;
       if (p.lootMode) {
@@ -338,7 +408,7 @@ function saveRows() {
       }
       return p.lootMode ? "已切换为「刷宝解锁模式」：通过打怪/宝箱/Boss 爆装解锁！" : "已切换为「全装试玩模式」：全部装备自由搭配";
     } },
-    { html: "<b>导出存档</b><span>下载 JSON 备份文件</span>", act: () => {
+    { html: "<b>导出存档文件 (JSON)</b><span>下载本地 JSON 备份文件</span>", act: () => {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([exportSave()], { type: "application/json" }));
       a.download = "dnf-pure-arcade-save.json";
@@ -346,7 +416,7 @@ function saveRows() {
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       return "已导出";
     } },
-    { html: "<b>导入存档</b><span>用备份文件覆盖当前进度</span>", act: () => {
+    { html: "<b>导入存档文件 (JSON)</b><span>用备份文件覆盖当前进度</span>", act: () => {
       const input = document.createElement("input");
       input.type = "file";
       input.accept = ".json,application/json";

@@ -12,6 +12,7 @@ import { buffer, consumeBuffer, held, keys, touchStick } from "./input.js";
 import { openMenu } from "./menu.js";
 import { getHeroSprite, heroPose } from "./render.js";
 import { writeSave } from "./save.js";
+import { settings } from "./settings.js";
 import { spawnProjectile } from "./projectiles.js";
 import { game } from "./state.js";
 import { loadRoom, nearAnvil, nearSeria, restAtTown } from "./world.js";
@@ -102,9 +103,29 @@ function startAction(id) {
   if (act.start) runFx(act.start, 0);
 }
 
+function applyZAssist(h) {
+  const on = settings.zAssist === "on" || (settings.zAssist === "auto" && typeof document !== "undefined" && !!document.body?.classList?.contains("touch-on"));
+  if (!on || h.h > 0) return;
+  let best = null, bestScore = Infinity;
+  for (const e of game.enemies) {
+    if (e.hp <= 0) continue;
+    const dx = (e.x - h.x) * h.facing;
+    const dz = Math.abs(e.z - h.z);
+    if (dx >= -14 && dx <= 115 && dz > 3 && dz <= 38) {
+      const score = dz * 2 + Math.abs(dx);
+      if (score < bestScore) { bestScore = score; best = e; }
+    }
+  }
+  if (best) {
+    const stepZ = Math.max(-11, Math.min(11, best.z - h.z));
+    h.z = Math.max(FLOOR_TOP, Math.min(FLOOR_BOT, h.z + stepZ));
+  }
+}
+
 function startAttack(step, ix) {
   const h = game.hero, combo = CLASSES[h.classId].combo;
   if (ix !== 0) h.facing = Math.sign(ix);
+  applyZAssist(h);
   h.vx = h.facing * (ACTIONS[combo[step]].lunge + (ix !== 0 ? 36 : 0));
   startAction(combo[step]);
   h.comboNext = (step + 1) % combo.length;

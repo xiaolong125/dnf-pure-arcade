@@ -3,7 +3,7 @@ import { hurtAlly } from "./allies.js";
 import { damageHero, updateStatus } from "./combat.js";
 import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
 import { ROOMS } from "./data/rooms.js";
-import { addPopup, addShake, burstParticles, spawnShock, spawnSlash } from "./fx.js";
+import { addCallout, addPopup, addShake, burstParticles, spawnShock, spawnSlash } from "./fx.js";
 import { game } from "./state.js";
 import { spawnEnemy, spawnWave } from "./world.js";
 
@@ -339,8 +339,16 @@ function updateFrostBossAI(e, dt, dx, dz, absX, absZ, room) {
   if (!e.enraged && e.hp <= e.maxHp * 0.45) {
     e.enraged = true;
     sfx.bossRoar();
-    addShake(8);
+    addShake(9);
+    game.screenFlash = Math.max(game.screenFlash, 0.24);
+    spawnShock(e.x, e.z, 86, ["#ffffff", "#7ee8ff", "#3d9cff", "#d6f8ff"]);
+    burstParticles(e.x, e.z, 36, 26, "#7ee8ff", 160, 180);
     addPopup(e.x, e.z - 100, "永冻解放!!", "#7ee8ff", 1.38);
+    addCallout("PHASE 2!!", "永冻领主狂暴", "#7ee8ff");
+    game.bossSpeech = {
+      bossType: "frost_boss", name: "永冻霜骸领主 · 弗罗斯特",
+      text: "「绝对零度解放——万物尽归永冻！！」", color: "#7ee8ff", age: 0, dur: 2.6,
+    };
     if (!e.summonedAdds) {
       e.summonedAdds = true;
       game.enemies.push(spawnEnemy({ type: "wraith", x: 85, z: 185 }));
@@ -567,8 +575,16 @@ function updateBossAI(e, dt, dx, dz, absX, absZ, room) {
   if (!e.enraged && e.hp <= e.maxHp * 0.42) {
     e.enraged = true;
     sfx.bossRoar();
-    addShake(7);
+    addShake(9);
+    game.screenFlash = Math.max(game.screenFlash, 0.24);
+    spawnShock(e.x, e.z, 88, ["#ffffff", "#ff5e6c", "#ff2e4c", "#ffd347"]);
+    burstParticles(e.x, e.z, 36, 28, "#ff5e6c", 165, 200);
     addPopup(e.x, e.z - 96, "领主狂暴!!", "#ff3c4d", 1.35);
+    addCallout("PHASE 2!!", "深渊领主狂暴", "#ff5263");
+    game.bossSpeech = {
+      bossType: "boss", name: "暗影牛头巨兽 · 巴尔萨泽",
+      text: "「够了！感受深渊熔核真正的怒火吧！！」", color: "#ff5263", age: 0, dur: 2.6,
+    };
     if (!e.summonedAdds) {
       e.summonedAdds = true;
       game.enemies.push(spawnEnemy({ type: "goblin", x: 90, z: 185 }));

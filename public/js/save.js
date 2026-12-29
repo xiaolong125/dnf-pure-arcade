@@ -87,6 +87,26 @@ export function switchClass(classId) {
 export const hasProgress = () => started(game.progress);
 export const exportSave = () => JSON.stringify(save, null, 2);
 
+export function exportSaveCode() {
+  const json = JSON.stringify(save);
+  const bytes = new TextEncoder().encode(json);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return "DNF1:" + btoa(bin);
+}
+
+export function importSaveCode(raw) {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) throw new Error("存档码为空");
+  if (trimmed.startsWith("{")) return importSave(trimmed);
+  const payload = trimmed.startsWith("DNF1:") ? trimmed.slice(5) : trimmed;
+  const bin = atob(payload);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const json = new TextDecoder().decode(bytes);
+  return importSave(json);
+}
+
 export function importSave(text) {
   use(parse(text));
   game.saveBlocked = false;

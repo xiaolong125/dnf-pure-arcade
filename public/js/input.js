@@ -3,7 +3,7 @@ import { bgm } from "./bgm.js";
 import { H, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
 import { SKILLS } from "./data/skills.js";
-import { LINK_WINDOW, activeSlot, skillCost } from "./equipment.js";
+import { LINK_WINDOW, activeSlot, skillCooldown, skillCost } from "./equipment.js";
 import { CLASS_ORDER, TITLE_LAYOUT, VICTORY_LAYOUT } from "./hud.js";
 import { handleMenuKey, openMenu } from "./menu.js";
 import { currentClassId } from "./save.js";
@@ -334,7 +334,9 @@ export function syncTouchUI() {
   if (touchCache.atk !== atkIcon) {
     touchCache.atk = atkIcon;
     const atkBtn = document.getElementById("tb-atk");
-    if (atkBtn) atkBtn.textContent = atkIcon;
+    const lbl = atkBtn?.querySelector(".tbtn-lbl");
+    if (lbl) lbl.textContent = atkIcon;
+    else if (atkBtn) atkBtn.textContent = atkIcon;
   }
   const hpTxt = `红瓶x${h.hpPots}`, hpOff = h.hpPots <= 0;
   if (touchCache.hpTxt !== hpTxt || touchCache.hpOff !== hpOff) {
@@ -363,25 +365,32 @@ export function syncTouchUI() {
     const cast = activeSlot(h, slot), id = h.slots[cast];
     const shadow = cast !== slot ? `0 0 0 ${(2 + 6 * h.links[slot] / LINK_WINDOW).toFixed(1)}px #ffd347` : "";
     const cd = h.cds[id];
+    const maxCd = Math.max(0.01, skillCooldown(h, cast));
     const onCd = cd > 0;
+    const cdDeg = onCd ? Math.round((cd / maxCd) * 360) : 0;
     const disabled = !onCd && h.mp < skillCost(h, id);
     const short = SKILLS[id].short;
     const cdTxt = onCd ? (cd >= 100 ? `${cd}` : cd.toFixed(1)) : "";
     const prev = touchCache.slots[slot];
-    if (prev && prev.short === short && prev.onCd === onCd && prev.disabled === disabled && prev.cdTxt === cdTxt && prev.shadow === shadow) continue;
+    if (prev && prev.short === short && prev.onCd === onCd && prev.disabled === disabled && prev.cdTxt === cdTxt && prev.shadow === shadow && prev.cdDeg === cdDeg) continue;
     const el = document.getElementById("tb-" + slot);
     if (!el) continue;
     if (!prev || prev.shadow !== shadow) el.style.boxShadow = shadow;
     if (!prev || prev.short !== short) {
-      if (el.firstChild) el.firstChild.nodeValue = short;
+      const lbl = el.querySelector(".tbtn-lbl");
+      if (lbl) lbl.textContent = short;
+      else if (el.firstChild) el.firstChild.nodeValue = short;
     }
     if (!prev || prev.onCd !== onCd) el.classList.toggle("on-cd", onCd);
     if (!prev || prev.disabled !== disabled) el.classList.toggle("disabled", disabled);
-    if (onCd && (!prev || prev.cdTxt !== cdTxt)) {
+    if (onCd) {
       const span = el.querySelector(".cd-txt");
-      if (span) span.textContent = cdTxt;
+      if (span) {
+        if (!prev || prev.cdTxt !== cdTxt) span.textContent = cdTxt;
+        if (!prev || prev.cdDeg !== cdDeg) span.style.background = `conic-gradient(rgba(8,5,16,0.82) ${cdDeg}deg, rgba(8,5,16,0.22) ${cdDeg}deg)`;
+      }
     }
-    touchCache.slots[slot] = { short, onCd, disabled, cdTxt, shadow };
+    touchCache.slots[slot] = { short, onCd, disabled, cdTxt, shadow, cdDeg };
   }
 }
 

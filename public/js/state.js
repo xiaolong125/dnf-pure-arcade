@@ -21,6 +21,8 @@ export const game = {
   bannerSub: "",
   bannerTimer: 0,
   cutIn: null,
+  roomFade: 0,
+  bossSpeech: null,
   victoryCards: null,
   blessing: false,
   callouts: [],

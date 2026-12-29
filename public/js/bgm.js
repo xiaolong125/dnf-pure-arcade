@@ -1,3 +1,5 @@
+import { settings } from "./settings.js";
+
 // Hybrid DNF-Arcade BGM Engine:
 // 1. Supports user-supplied local MP3/OGG/M4A/WAV tracks via:
 //    - In-game Town menu ("音乐包") stored in browser IndexedDB (persists across reloads)
@@ -594,14 +596,18 @@ class BgmEngine {
 
   _targetSynthGain() {
     const activeId = this._activeTrackId();
-    if (this.muted || this.hidden || !activeId || this._usingExternalMedia()) return 0;
-    return 0.26 * (this.previewId ? 1 : this.duck);
+    if (this.muted || this.hidden || !activeId || this._usingExternalMedia() || settings.bgmVol <= 0) return 0;
+    return 0.26 * settings.bgmVol * (this.previewId ? 1 : this.duck);
   }
 
   _targetMediaVolume() {
     const activeId = this._activeTrackId();
-    if (this.muted || this.hidden || !activeId) return 0;
-    return Math.min(1, Math.max(0, 0.5 * (this.previewId ? 1 : this.duck)));
+    if (this.muted || this.hidden || !activeId || settings.bgmVol <= 0) return 0;
+    return Math.min(1, Math.max(0, 0.5 * settings.bgmVol * (this.previewId ? 1 : this.duck)));
+  }
+
+  refreshVolume() {
+    this._syncAudioOutputs();
   }
 
   _syncMedia() {

@@ -1,8 +1,10 @@
 import { sfx } from "./audio.js";
 import { CLASSES } from "./data/classes.js";
+import { settings } from "./settings.js";
 import { game } from "./state.js";
 
 export function addShake(amount) {
+  if (!settings.shake) return;
   game.shake = Math.max(game.shake, amount);
 }
 

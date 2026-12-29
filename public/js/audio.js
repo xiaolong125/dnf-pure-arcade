@@ -1,4 +1,5 @@
 import { bgm } from "./bgm.js";
+import { settings } from "./settings.js";
 
 class SoundEngine {
   constructor() {
@@ -32,7 +33,8 @@ class SoundEngine {
     bgm.onUserGesture();
   }
   _noise(dur, vol = 0.14, hp = 600, lp = 4200) {
-    if (this.muted || !this.ctx) return;
+    if (this.muted || !this.ctx || settings.sfxVol <= 0) return;
+    vol *= settings.sfxVol;
     const t = this.ctx.currentTime;
     const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
     const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -49,7 +51,8 @@ class SoundEngine {
     src.start(t);
   }
   _tone(type, f0, f1, dur, vol = 0.14, delay = 0) {
-    if (this.muted || !this.ctx) return;
+    if (this.muted || !this.ctx || settings.sfxVol <= 0) return;
+    vol *= settings.sfxVol;
     const t = this.ctx.currentTime + delay;
     const osc = this.ctx.createOscillator();
     osc.type = type;
