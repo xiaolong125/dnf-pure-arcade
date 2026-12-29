@@ -199,7 +199,7 @@ function landHero() {
   burstParticles(h.x, h.z, 2, 6, "#8c829e", 45, 160);
 }
 
-const SLOT_PRIORITY = ["awaken", "weapon", "relic", "launcher"];
+const SLOT_PRIORITY = ["awaken", "weapon", "weapon2", "relic", "launcher", "talent"];
 function tryStartSkill(ix) {
   const h = game.hero;
   return SLOT_PRIORITY.some((slot) => (h.h <= 4 || ACTIONS[h.slots[activeSlot(h, slot)]].land) && consumeSkill(slot, ix));
@@ -341,9 +341,14 @@ function updateAction(h, act, dt, ix, iz, wantAttack) {
     return;
   }
   const chained = Object.keys(h.links).find((slot) => h.slots[slot] === h.state);
-  if (chained && buffer[chained] > 0 && activeSlot(h, chained) !== chained) {
-    if (t >= (act.linkAt ?? act.cancelAt) && (!act.land || h.landed)) { if (consumeSkill(chained, ix)) return; }
-    else buffer[chained] = 0.14;
+  if (chained) {
+    const nextSlot = CHAINS[chained];
+    const wantChain = (buffer[chained] > 0 && activeSlot(h, chained) !== chained) || (nextSlot && buffer[nextSlot] > 0);
+    if (wantChain) {
+      const targetSlot = nextSlot && buffer[nextSlot] > 0 ? nextSlot : chained;
+      if (t >= (act.linkAt ?? act.cancelAt) && (!act.land || h.landed)) { if (consumeSkill(targetSlot, ix)) return; }
+      else buffer[targetSlot] = 0.14;
+    }
   }
   if (act.cancelAt && t >= act.cancelAt) {
     if (tryStartSkill(ix)) return;
@@ -400,10 +405,11 @@ export function updateHero(dt) {
   }
 
   let ix = 0, iz = 0;
-  if (keys.KeyA || keys.ArrowLeft) ix -= 1;
-  if (keys.KeyD || keys.ArrowRight) ix += 1;
-  if (keys.KeyW || keys.ArrowUp) iz -= 1;
-  if (keys.KeyS || keys.ArrowDown) iz += 1;
+  const isDnf = settings.keyScheme === "dnf";
+  if (keys.ArrowLeft || (!isDnf && keys.KeyA)) ix -= 1;
+  if (keys.ArrowRight || (!isDnf && keys.KeyD)) ix += 1;
+  if (keys.ArrowUp || (!isDnf && keys.KeyW)) iz -= 1;
+  if (keys.ArrowDown || (!isDnf && keys.KeyS)) iz += 1;
   if (touchStick.active) {
     if (touchStick.ix !== 0) ix = touchStick.ix;
     if (touchStick.iz !== 0) iz = touchStick.iz;

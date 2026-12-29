@@ -362,3 +362,77 @@ test("狂战士技能重制与角色技能语音引擎", async () => {
   const awkLine = voice.playSkill("swordsman", "awaken", { isAwaken: true });
   assert.ok(awkLine && awkLine.includes("魔狱血刹"), "觉醒应返回魔狱血刹台词");
 });
+
+test("正统 DNF 电脑键位：方向键移动，X 普攻、C 跳跃、Space 后跳，ASDFGH / QWERTY 释放全部技能", async () => {
+  const { settings } = await import("../public/js/settings.js");
+  const prevScheme = settings.keyScheme;
+  settings.keyScheme = "dnf";
+  try {
+    const h = fresh({ dx: 60 });
+    const x0 = h.x;
+    down("ArrowRight"); step(8); up("ArrowRight");
+    assert.ok(h.x > x0 + 5, "方向键右应控制人物向右移动");
+
+    // W/A/S/D should cast skills instead of walking!
+    const h2 = fresh({ dx: 60 });
+    h2.mp = 200;
+    tap("KeyA"); step(2);
+    assert.equal(h2.state, h2.slots.launcher, "A 键应释放职业一技（上挑）");
+
+    const h3 = fresh({ dx: 60 });
+    h3.mp = 200;
+    tap("KeyS"); step(2);
+    assert.equal(h3.state, h3.slots.talent, "S 键应直接释放职业二技（十字斩）");
+
+    const h4 = fresh({ dx: 60 });
+    h4.mp = 200;
+    tap("KeyD"); step(2);
+    assert.equal(h4.state, h4.slots.weapon, "D 键应释放武器一技（崩山击）");
+
+    const h5 = fresh({ dx: 60 });
+    h5.mp = 200;
+    tap("KeyF"); step(2);
+    assert.equal(h5.state, h5.slots.weapon2, "F 键在战斗区应直接释放武器二技（怒气爆发）");
+
+    const h6 = fresh({ dx: 60 });
+    h6.mp = 200;
+    tap("KeyG"); step(2);
+    assert.equal(h6.state, h6.slots.relic, "G 键应释放遗物技（嗜魂封魔斩）");
+
+    const h7 = fresh({ dx: 60 });
+    h7.mp = 200;
+    tap("KeyH"); step(2);
+    assert.equal(h7.state, h7.slots.awaken, "H 键应释放觉醒大招（魔狱血刹）");
+
+    // Top row QWERTY mirrors all 6 skills cleanly
+    const h8 = fresh({ dx: 60 });
+    h8.mp = 200;
+    tap("KeyQ"); step(2); assert.equal(h8.state, h8.slots.launcher, "Q 键应释放职业一技");
+    const h9 = fresh({ dx: 60 });
+    h9.mp = 200;
+    tap("KeyW"); step(2); assert.equal(h9.state, h9.slots.talent, "W 键应释放职业二技");
+    const h10 = fresh({ dx: 60 });
+    h10.mp = 200;
+    tap("KeyE"); step(2); assert.equal(h10.state, h10.slots.weapon, "E 键应释放武器一技");
+    const h11 = fresh({ dx: 60 });
+    h11.mp = 200;
+    tap("KeyR"); step(2); assert.equal(h11.state, h11.slots.weapon2, "R 键应释放武器二技");
+    const h12 = fresh({ dx: 60 });
+    h12.mp = 200;
+    tap("KeyT"); step(2); assert.equal(h12.state, h12.slots.relic, "T 键应释放遗物技");
+    const h13 = fresh({ dx: 60 });
+    h13.mp = 200;
+    tap("KeyY"); step(2); assert.equal(h13.state, h13.slots.awaken, "Y 键应释放觉醒大招");
+
+    // X attacks, C jumps, Space backsteps
+    const h14 = fresh({ dx: 60 });
+    tap("KeyX"); step(2); assert.equal(h14.state, "atk1", "X 键应普通攻击");
+    const h15 = fresh({ dx: 60 });
+    tap("KeyC"); step(2); assert.equal(h15.state, "jump", "C 键应跳跃");
+    const h16 = fresh({ dx: 60 });
+    tap("Space"); step(2); assert.equal(h16.state, "dodge", "Space 键应后跳");
+    render(); // verifies DNF 6-slot bottom HUD renders cleanly
+  } finally {
+    settings.keyScheme = prevScheme;
+  }
+});

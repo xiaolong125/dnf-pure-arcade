@@ -10,6 +10,7 @@ import { expNeeded, level } from "./progress.js";
 import { activeQuest } from "./quests.js";
 import { charProgress, currentClassId, hasCharProgress, hasProgress } from "./save.js";
 import { ctx, linearGrad, monoFont, radialGrad, roundRectPath, setSmooth, uiFont } from "./screen.js";
+import { settings } from "./settings.js";
 import { game } from "./state.js";
 
 export const CLASS_ORDER = ["swordsman", "striker", "ranger", "mage"];
@@ -57,10 +58,18 @@ function drawSkillIcon(slotKind, classId, cx, cy, col, ready) {
     // Rising crescent uppercut arc + upward arrow
     ctx.beginPath(); ctx.arc(-1, 2, 7.5, -Math.PI * 0.85, Math.PI * 0.08); ctx.lineWidth = 2.0; ctx.stroke();
     ctx.beginPath(); ctx.moveTo(2, -7); ctx.lineTo(5, -4); ctx.moveTo(2, -7); ctx.lineTo(-1, -4); ctx.lineWidth = 1.3; ctx.stroke();
+  } else if (slotKind === "talent") {
+    // Crossed twin blood-slash X emblem
+    ctx.beginPath(); ctx.moveTo(-6, -6); ctx.lineTo(6, 6); ctx.moveTo(6, -6); ctx.lineTo(-6, 6); ctx.lineWidth = 2.0; ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 2.2, 0, Math.PI * 2); ctx.fill();
   } else if (slotKind === "weapon") {
     // Shattering impact star / crossed blades
     ctx.beginPath(); ctx.moveTo(-7, 5); ctx.lineTo(7, -6); ctx.moveTo(-7, -6); ctx.lineTo(7, 5); ctx.lineWidth = 1.6; ctx.stroke();
     ctx.beginPath(); ctx.arc(0, 0, 3.2, 0, Math.PI * 2); ctx.fill();
+  } else if (slotKind === "weapon2") {
+    // Explosive rage eruption ring + spikes
+    ctx.beginPath(); ctx.arc(0, 0, 5.2, 0, Math.PI * 2); ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(0, -5); ctx.moveTo(0, 5); ctx.lineTo(0, 8); ctx.moveTo(-8, 0); ctx.lineTo(-5, 0); ctx.moveTo(5, 0); ctx.lineTo(8, 0); ctx.stroke();
   } else if (slotKind === "relic") {
     // Swirling arcane cyclone / diamond emblem
     ctx.beginPath(); ctx.ellipse(0, 0, 7.5, 3.4, -0.35, 0, Math.PI * 1.65); ctx.lineWidth = 1.5; ctx.stroke();
@@ -654,22 +663,48 @@ export function renderHUD() {
   ctx.fillStyle = "#fff"; ctx.fillText(mpTxt, rx0 + 3, hy + 22.7);
 
   // Ornate Skill Hotkeys with Graphical ARPG Icons & Radial Cooldown Sweep (Center)
-  const slots = [{ kind: "attack", label: CLASSES[h.classId]?.atkIcon || "普攻", key: "J", cd: 0, maxCd: 1, mp: 0, col: CLASSES[h.classId]?.accent || "#f0e8ff" }];
-  for (const [slot, key] of [["launcher", "K"], ["weapon", "U"], ["relic", "I"], ["awaken", "O"]]) {
-    const cast = activeSlot(h, slot), id = h.slots[cast], sk = SKILLS[id];
-    slots.push({
-      kind: slot,
-      label: sk.short || sk.icon, key, cd: h.cds[id], maxCd: skillCooldown(h, cast), mp: skillCost(h, id), col: sk.color,
-      link: cast !== slot ? h.links[slot] / LINK_WINDOW : 0,
-      isAwaken: slot === "awaken",
-    });
+  const isDnf = settings.keyScheme === "dnf";
+  const slots = [];
+  if (isDnf) {
+    // Authentic DNF 6-skill quickbar: A S D F G H (also mapped to Q W E R T Y), X=Attack, C=Jump, Space=Backstep
+    for (const [slot, key, altKey] of [
+      ["launcher", "A", "Q"],
+      ["talent",   "S", "W"],
+      ["weapon",   "D", "E"],
+      ["weapon2",  "F", "R"],
+      ["relic",    "G", "T"],
+      ["awaken",   "H", "Y"],
+    ]) {
+      const id = h.slots[slot], sk = SKILLS[id];
+      slots.push({
+        kind: slot,
+        label: sk.short || sk.icon, key, altKey,
+        cd: h.cds[id], maxCd: skillCooldown(h, slot), mp: skillCost(h, id), col: sk.color,
+        link: 0,
+        isAwaken: slot === "awaken",
+      });
+    }
+  } else {
+    slots.push({ kind: "attack", label: CLASSES[h.classId]?.atkIcon || "普攻", key: "J", cd: 0, maxCd: 1, mp: 0, col: CLASSES[h.classId]?.accent || "#f0e8ff" });
+    for (const [slot, key] of [["launcher", "K"], ["weapon", "U"], ["relic", "I"], ["awaken", "O"]]) {
+      const cast = activeSlot(h, slot), id = h.slots[cast], sk = SKILLS[id];
+      slots.push({
+        kind: slot,
+        label: sk.short || sk.icon, key, cd: h.cds[id], maxCd: skillCooldown(h, cast), mp: skillCost(h, id), col: sk.color,
+        link: cast !== slot ? h.links[slot] / LINK_WINDOW : 0,
+        isAwaken: slot === "awaken",
+      });
+    }
   }
-  const sx0 = 144, pitch = 42;
+  const sx0 = isDnf ? 141 : 144;
+  const sw = isDnf ? 33 : 37;
+  const pitch = isDnf ? 35.5 : 42;
   slots.forEach((s, idx) => {
     const x = sx0 + idx * pitch;
     const y = hy + 3.5;
+    const cx = x + sw * 0.5;
     const ready = s.cd <= 0 && h.mp >= s.mp;
-    roundRectPath(x, y, 37, 22, 3);
+    roundRectPath(x, y, sw, 22, 3);
     ctx.fillStyle = ready
       ? linearGrad(x, y, x, y + 22, [[0, s.isAwaken ? "#3a1b4f" : "#2b223d"], [1, "#140f22"]], "#241d33")
       : "#13101c";
@@ -683,29 +718,34 @@ export function renderHUD() {
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
       ctx.globalAlpha = 0.22;
-      ctx.fillStyle = radialGrad(x + 18.5, y + 9, 1, x + 18.5, y + 9, 14, [[0, s.col], [1, "rgba(0,0,0,0)"]], s.col);
-      ctx.fillRect(x + 1, y + 1, 35, 19);
+      ctx.fillStyle = radialGrad(cx, y + 9, 1, cx, y + 9, 13, [[0, s.col], [1, "rgba(0,0,0,0)"]], s.col);
+      ctx.fillRect(x + 1, y + 1, sw - 2, 19);
       ctx.restore();
       ctx.fillStyle = "rgba(255, 255, 255, 0.11)";
-      ctx.fillRect(x + 2, y + 1, 33, 5);
+      ctx.fillRect(x + 2, y + 1, sw - 4, 5);
     }
-    drawSkillIcon(s.kind, h.classId, x + 18.5, y + 9.2, s.col, ready);
+    drawSkillIcon(s.kind, h.classId, cx, y + 9.2, s.col, ready);
 
     if (s.link) {
       ctx.fillStyle = "#ffd347";
-      ctx.fillRect(x + 1.5, y + 1.2, Math.round(34 * s.link), 2.2);
+      ctx.fillRect(x + 1.5, y + 1.2, Math.round((sw - 3) * s.link), 2.2);
     }
 
+    if (s.altKey) {
+      ctx.textAlign = "right";
+      ctx.fillStyle = "rgba(195, 185, 220, 0.55)"; ctx.font = monoFont(4.9, true);
+      ctx.fillText(s.altKey, x + sw - 2.2, y + 6.4);
+    }
     ctx.textAlign = "left";
-    ctx.fillStyle = "#f2ebff"; ctx.font = monoFont(6.1, true);
-    ctx.fillText(s.key, x + 2.8, y + 20.1);
+    ctx.fillStyle = "#f2ebff"; ctx.font = monoFont(5.9, true);
+    ctx.fillText(s.key, x + 2.3, y + 20.1);
     ctx.textAlign = "center";
-    ctx.fillStyle = ready ? "#ebe4fa" : "#786f8c"; ctx.font = uiFont(5.6, true);
-    ctx.fillText(s.label.slice(0, 2), x + 18.5, y + 20.1);
+    ctx.fillStyle = ready ? "#ebe4fa" : "#786f8c"; ctx.font = uiFont(5.4, true);
+    ctx.fillText(s.label.slice(0, 2), cx, y + 20.1);
     if (s.mp > 0) {
       ctx.textAlign = "right";
-      ctx.fillStyle = "#6cc2ff"; ctx.font = monoFont(5.6, true);
-      ctx.fillText(`${s.mp}`, x + 34.4, y + 20.1);
+      ctx.fillStyle = "#6cc2ff"; ctx.font = monoFont(5.2, true);
+      ctx.fillText(`${s.mp}`, x + sw - 2.2, y + 20.1);
     }
     ctx.textAlign = "left";
 
@@ -713,17 +753,17 @@ export function renderHUD() {
     if (s.cd > 0) {
       const frac = Math.min(1, s.cd / Math.max(0.01, s.maxCd));
       ctx.save();
-      roundRectPath(x + 0.6, y + 0.6, 35.8, 20.8, 2.5);
+      roundRectPath(x + 0.6, y + 0.6, sw - 1.2, 20.8, 2.5);
       ctx.clip();
       ctx.fillStyle = "rgba(6, 4, 14, 0.78)";
       ctx.beginPath();
-      ctx.moveTo(x + 18.5, y + 11);
-      ctx.arc(x + 18.5, y + 11, 24, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+      ctx.moveTo(cx, y + 11);
+      ctx.arc(cx, y + 11, 24, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
       ctx.closePath(); ctx.fill();
       ctx.restore();
-      ctx.fillStyle = "#ffffff"; ctx.font = monoFont(8.4, true);
+      ctx.fillStyle = "#ffffff"; ctx.font = monoFont(8.0, true);
       ctx.textAlign = "center";
-      ctx.fillText(s.cd >= 100 ? `${s.cd}` : s.cd.toFixed(1), x + 18.5, y + 14.2);
+      ctx.fillText(s.cd >= 100 ? `${s.cd}` : s.cd.toFixed(1), cx, y + 14.2);
       ctx.textAlign = "left";
     }
   });

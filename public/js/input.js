@@ -8,9 +8,10 @@ import { CLASS_ORDER, TITLE_LAYOUT, VICTORY_LAYOUT } from "./hud.js";
 import { handleMenuKey, openMenu } from "./menu.js";
 import { currentClassId } from "./save.js";
 import { canvas } from "./screen.js";
+import { settings } from "./settings.js";
 import { game } from "./state.js";
 import { voice } from "./voice.js";
-import { continueFromOverlay, flipVictoryCard, selectClass, startRun } from "./world.js";
+import { continueFromOverlay, flipVictoryCard, nearAnvil, nearSeria, selectClass, startRun } from "./world.js";
 
 const isOverlay = () => ["title", "revive", "victory", "gameover"].includes(game.mode);
 export const isRotatedLandscape = () => document.body.classList.contains("rotated-landscape");
@@ -74,7 +75,7 @@ let lastDirTap = { dir: 0, time: -99 };
 export const held = { dashTap: false, attack: false, attackTime: 0 };
 export const touchStick = { active: false, id: null, ix: 0, iz: 0, sprint: false };
 
-const ACTION_MAP = {
+const ACTION_MAP_WASD = {
   KeyJ: "attack", KeyX: "attack",
   Space: "jump", KeyC: "jump",
   KeyK: "launcher", KeyZ: "launcher",
@@ -86,6 +87,30 @@ const ACTION_MAP = {
   Digit1: "use_hp", Digit2: "use_mp",
 };
 
+// Authentic DNF PC keyboard layout: Arrow keys move, X attack, C jump, Space backstep,
+// A S D F G H & Q W E R T Y cast all 6 skills directly!
+const ACTION_MAP_DNF = {
+  KeyX: "attack", KeyJ: "attack",
+  KeyC: "jump",
+  Space: "dodge", KeyV: "dodge", KeyL: "dodge",
+  KeyA: "launcher", KeyQ: "launcher",
+  KeyS: "talent", KeyW: "talent",
+  KeyD: "weapon", KeyE: "weapon",
+  KeyF: "weapon2", KeyR: "weapon2",
+  KeyG: "relic", KeyT: "relic",
+  KeyH: "awaken", KeyY: "awaken",
+  Enter: "interact",
+  Digit1: "use_hp", Digit2: "use_mp",
+};
+
+function actionForCode(code) {
+  if (settings.keyScheme === "dnf") {
+    if (code === "KeyF" && game.mode === "play" && (nearAnvil() || nearSeria())) return "interact";
+    return ACTION_MAP_DNF[code] || null;
+  }
+  return ACTION_MAP_WASD[code] || null;
+}
+
 export const BUFFER_WINDOW = {
   attack: 0.14,
   jump: 0.16,
@@ -94,7 +119,9 @@ export const BUFFER_WINDOW = {
   use_mp: 0.20,
   dodge: 0.22,
   launcher: 0.26,
+  talent: 0.28,
   weapon: 0.28,
+  weapon2: 0.28,
   relic: 0.28,
   awaken: 0.30,
 };
@@ -173,14 +200,17 @@ window.addEventListener("keydown", (e) => {
 
   if (!e.repeat) {
     const now = performance.now() / 1000;
-    if (e.code === "KeyD" || e.code === "ArrowRight") {
+    const isDnf = settings.keyScheme === "dnf";
+    const rightKey = e.code === "ArrowRight" || (!isDnf && e.code === "KeyD");
+    const leftKey = e.code === "ArrowLeft" || (!isDnf && e.code === "KeyA");
+    if (rightKey) {
       if (lastDirTap.dir === 1 && now - lastDirTap.time < 0.26) held.dashTap = true;
       lastDirTap = { dir: 1, time: now };
-    } else if (e.code === "KeyA" || e.code === "ArrowLeft") {
+    } else if (leftKey) {
       if (lastDirTap.dir === -1 && now - lastDirTap.time < 0.26) held.dashTap = true;
       lastDirTap = { dir: -1, time: now };
     }
-    const act = ACTION_MAP[e.code];
+    const act = actionForCode(e.code);
     if (act) queueAction(act);
   }
   keys[e.code] = true;
@@ -188,7 +218,9 @@ window.addEventListener("keydown", (e) => {
 
 window.addEventListener("keyup", (e) => {
   keys[e.code] = false;
-  if (!keys.KeyA && !keys.KeyD && !keys.ArrowLeft && !keys.ArrowRight) held.dashTap = false;
+  const isDnf = settings.keyScheme === "dnf";
+  const anyHoriz = keys.ArrowLeft || keys.ArrowRight || (!isDnf && (keys.KeyA || keys.KeyD));
+  if (!anyHoriz) held.dashTap = false;
 });
 
 export function releaseInput() {

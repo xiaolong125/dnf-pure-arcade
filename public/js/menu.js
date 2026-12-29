@@ -560,6 +560,16 @@ function saveRows() {
       },
     },
     {
+      html: `<b>⌨️ 电脑键盘方案：${settings.keyScheme === "dnf" ? "正统 DNF（↑↓←→ 移动 + ASDFGH / QWERTY 技能）" : "WASD 街机（WASD 移动 + JKUIOL 技能）"}</b><span>正统 DNF 模式：↑↓←→ 移动、X 普攻、C 跳跃、Space 后跳、ASDFGH / QWERTY 放全技能</span>`,
+      act: () => {
+        settings.keyScheme = settings.keyScheme === "dnf" ? "wasd" : "dnf";
+        saveSettings();
+        return settings.keyScheme === "dnf"
+          ? "已切换为「正统 DNF 键位」：↑↓←→ 移动，X 普攻，C 跳，Space 后跳，ASDFGH / QWERTY 技能！"
+          : "已切换为「WASD 街机键位」：WASD 移动，J 普攻，Space 跳，L 后跳，KUIO 技能";
+      },
+    },
+    {
       html: `<b>🎯 近战 Z 轴智能吸附：${zLabels[settings.zAssist] || zLabels.auto}</b><span>手游级辅助：普攻时轻微向身前同排敌人对齐，避免摇杆错位打空</span>`,
       act: () => {
         settings.zAssist = zNext[settings.zAssist] || "auto";
@@ -804,9 +814,13 @@ function renderCharacterAndBag(rows) {
       ${modRow("击杀回蓝", `+${m.killMp} MP`, m.killMp > 0)}
     </div>
     <div class="skill-strip">
-      <div><kbd>K</kbd> ${skillTag("launcher")} → ${SKILLS[h.slots.talent].name}</div>
-      <div><kbd>U</kbd> ${skillTag("weapon")} → ${SKILLS[h.slots.weapon2].name}</div>
-      <div><kbd>I</kbd> ${skillTag("relic")}　<kbd>O</kbd> ${skillTag("awaken")}</div>
+      ${settings.keyScheme === "dnf"
+        ? `<div><kbd>A/Q</kbd> ${skillTag("launcher")}　<kbd>S/W</kbd> ${SKILLS[h.slots.talent].name}</div>
+           <div><kbd>D/E</kbd> ${skillTag("weapon")}　<kbd>F/R</kbd> ${SKILLS[h.slots.weapon2].name}</div>
+           <div><kbd>G/T</kbd> ${skillTag("relic")}　<kbd>H/Y</kbd> ${skillTag("awaken")}</div>`
+        : `<div><kbd>K</kbd> ${skillTag("launcher")} → ${SKILLS[h.slots.talent].name}</div>
+           <div><kbd>U</kbd> ${skillTag("weapon")} → ${SKILLS[h.slots.weapon2].name}</div>
+           <div><kbd>I</kbd> ${skillTag("relic")}　<kbd>O</kbd> ${skillTag("awaken")}</div>`}
     </div>
   </section>`;
 
