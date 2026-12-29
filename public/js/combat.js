@@ -7,7 +7,7 @@ import { ROOMS } from "./data/rooms.js";
 import { applyLoadout } from "./equipment.js";
 import { addCallout, addPopup, addShake, burstParticles, registerCombo, spawnImpact, spawnPickup, spawnShock } from "./fx.js";
 import { rollLoot } from "./loot.js";
-import { gainExp } from "./progress.js";
+import { gainExp, grantCard } from "./progress.js";
 import { writeSave } from "./save.js";
 import { game } from "./state.js";
 
@@ -20,6 +20,8 @@ export function bonusMul(e, backAttack, opts) {
   if (e.h > 2) mul += m.air;
   if (h.hp <= h.maxHp * 0.35) mul += m.lowHp;
   if (opts.skill) mul += m.skillDmg;
+  if ((opts.awaken || h.state === h.slots?.awaken) && m.awakenDmg) mul += m.awakenDmg;
+  if (!opts.ally && h.enchant?.dmgBonus) mul += h.enchant.dmgBonus;
   if (game.blessing) mul *= 1.15;
   if (e.staggeredT > 0) mul *= 1.3;
   return mul;
@@ -36,7 +38,8 @@ export function strikeEnemy(e, opts, dir) {
   const hero = game.hero;
   const backAttack = (e.facing === dir);
   const counter = (e.state === "windup" || e.state === "attack" || e.state === "roar" || e.state === "rush" || e.state === "cast");
-  const crit = Math.random() < (0.24 + (backAttack ? 0.15 : 0)) || (hero.critNext > 0 && !opts.ally);
+  const critRate = 0.24 + (hero.mods?.crit || 0) + (backAttack ? 0.15 : 0);
+  const crit = Math.random() < critRate || (hero.critNext > 0 && !opts.ally);
   let dmg = Math.round(hero.atk * (opts.mult || 1.0) * bonusMul(e, backAttack, opts) * (0.93 + Math.random() * 0.14));
   if (backAttack) dmg = Math.round(dmg * 1.15);
   if (counter) dmg = Math.round(dmg * 1.2);
@@ -52,6 +55,10 @@ export function strikeEnemy(e, opts, dir) {
   onDamageDealt(dmg);
   if (opts.status) applyStatus(e, opts.status);
   if (opts.mpGain) hero.mp = Math.min(hero.maxMp, hero.mp + opts.mpGain);
+  if (!opts.ally && hero.enchant) {
+    if (hero.enchant.status && e.hp > 0) applyStatus(e, hero.enchant.status);
+    if (hero.enchant.mpHit) hero.mp = Math.min(hero.maxMp, hero.mp + hero.enchant.mpHit);
+  }
 
   // Poise / Stagger build-up on Elite & Boss enemies
   let brokeStagger = false;
@@ -107,7 +114,7 @@ export function strikeEnemy(e, opts, dir) {
     addCallout("BACK ATTACK", "背击 +15%", "#66d9ff");
   }
 
-  const fxColor = crit ? "#ffd347" : CLASSES[hero.classId].look?.spark || "#ff5263";
+  const fxColor = crit ? "#ffd347" : (!opts.ally && hero.enchant ? hero.enchant.color : CLASSES[hero.classId].look?.spark || "#ff5263");
   burstParticles(e.x - dir * 6, e.z, e.h + 26, opts.heavy ? 12 : 6, fxColor, opts.heavy ? 135 : 95);
   spawnImpact(e.x - dir * 6, e.z, e.h + 28, dir, fxColor, !!opts.heavy || crit);
 
@@ -292,11 +299,23 @@ export function onEnemyKilled(e) {
     burstParticles(e.x, e.z, 26, 30, "#ff4757", 145, 220);
     spawnPickup("epic", Math.max(80, Math.min(ROOMS[game.roomIdx].width - 80, e.x)), Math.max(FLOOR_TOP + 18, Math.min(FLOOR_BOT - 14, e.z)));
     addPopup(e.x, e.z - 80, "BOSS 击破!!", "#ffd347", 1.45);
+    // Boss signature Enchantment Card drop
+    const cardId = e.type === "frost_boss" ? "ice_boss" : "fire_boss";
+    if (grantCard(game.progress, cardId, 1)) {
+      const cName = cardId === "ice_boss" ? "永冻霜骸领主宝珠" : "烈焰牛头领主宝珠";
+      const cCol = cardId === "ice_boss" ? "#5ce1ff" : "#ff6b35";
+      addPopup(e.x, e.z - 98, `掉落附魔卡: ${cName}`, cCol, 1.05);
+      addCallout("BOSS CARD!", `获得${cName}`, cCol);
+      writeSave();
+    }
   } else {
     const goldVal = Math.round((e.elite ? GOLD_TABLE.elite : (GOLD_TABLE[e.type] || 50)) * goldMul());
     spawnPickup("coin", e.x, e.z, goldVal);
     if (e.elite || Math.random() < 0.24) {
       spawnPickup(Math.random() < 0.6 ? "hp" : "mp", e.x, e.z);
+    }
+    if (e.elite && Math.random() < 0.25 && grantCard(game.progress, "shadow_card", 1)) {
+      addPopup(e.x, e.z - 64, "掉落宝珠: 暗影魔能宝珠", "#c57cff", 0.96);
     }
     const drop = rollLoot(e.elite ? "elite" : "mob", h.classId, game.progress);
     if (drop) {
@@ -330,6 +349,7 @@ export function damageHero(amount, fromX, knockX = 95, knockUp = 0, attacker = n
   }
   const stone = hero.buffs.stone > 0;
   if (stone) amount = Math.round(amount * 0.6);
+  if (hero.mods?.dmgReduce > 0) amount = Math.max(1, Math.round(amount * (1 - Math.min(0.45, hero.mods.dmgReduce))));
   hero.hp = Math.max(0, hero.hp - amount);
   hero.flash = 0.14;
   hero.invuln = 0.65;

@@ -2,6 +2,7 @@
 import { CLASSES } from "./data/classes.js";
 import { DIFFICULTIES } from "./data/difficulty.js";
 import { EQUIP_SLOTS } from "./data/items.js";
+import { ENCHANT_CARDS, SP_NODE_MAP, TITLE_MAP, isTitleUnlocked } from "./data/progression.js";
 import { allClassItems, starterItems } from "./loot.js";
 
 export const MAX_LEVEL = 60;
@@ -26,6 +27,10 @@ export function newProgress(classId) {
     lootPity: 0,
     hints: [],
     claimedQuests: [],
+    sp: {}, // nodeId -> level (0..5)
+    title: null, // equipped overhead title id
+    cards: {}, // enchantCardId -> count
+    enchants: {}, // weaponId -> enchantCardId
     stats: { kills: 0, bestCombo: 0, boss1Kills: 0, boss2Kills: 0, masterClears: 0 },
   };
 }
@@ -54,6 +59,54 @@ export function buyForge(classId, p, id) {
   if (now >= MAX_FORGE || p.gold < cost) return false;
   p.gold -= cost;
   p.forged[id] = now + 1;
+  return true;
+}
+
+// SP Skill Tree helpers: +2 SP per level gained, +1 bonus SP per dungeon clear
+export const totalSp = (p) => Math.max(0, (level(p) - 1) * 2 + (p?.clears || 0));
+export const spentSp = (p) => Object.values(p?.sp || {}).reduce((s, v) => s + (v || 0), 0);
+export const freeSp = (p) => Math.max(0, totalSp(p) - spentSp(p));
+
+export function upgradeSp(p, nodeId) {
+  const node = SP_NODE_MAP[nodeId];
+  if (!p || !node) return false;
+  if (!p.sp) p.sp = {};
+  const cur = p.sp[nodeId] || 0;
+  if (cur >= node.maxLv || freeSp(p) < 1) return false;
+  p.sp[nodeId] = cur + 1;
+  return true;
+}
+
+export function resetSp(p) {
+  if (!p) return false;
+  if (spentSp(p) <= 0) return false;
+  p.sp = {};
+  return true;
+}
+
+export function equipTitle(p, titleId) {
+  if (!p) return false;
+  if (titleId === null) { p.title = null; return true; }
+  if (!isTitleUnlocked(p, titleId)) return false;
+  p.title = titleId;
+  return true;
+}
+
+export function grantCard(p, cardId, count = 1) {
+  if (!p || !Object.hasOwn(ENCHANT_CARDS, cardId) || count <= 0) return false;
+  if (!p.cards) p.cards = {};
+  p.cards[cardId] = (p.cards[cardId] || 0) + count;
+  return true;
+}
+
+export function applyEnchant(classId, p, weaponId, cardId) {
+  if (!p || !canEquip(classId, "weapon", weaponId) || !Object.hasOwn(ENCHANT_CARDS, cardId)) return false;
+  if (!p.cards || (p.cards[cardId] || 0) <= 0) return false;
+  if (!p.enchants) p.enchants = {};
+  if (p.enchants[weaponId] === cardId) return false;
+  p.cards[cardId] -= 1;
+  if (p.cards[cardId] <= 0) delete p.cards[cardId];
+  p.enchants[weaponId] = cardId;
   return true;
 }
 
@@ -95,6 +148,33 @@ export function sanitizeProgress(classId, raw) {
       boss2Kills: int(raw.stats.boss2Kills, 1e5),
       masterClears: int(raw.stats.masterClears, 1e5),
     };
+  }
+  if (raw.sp && typeof raw.sp === "object") {
+    let budget = totalSp(p);
+    for (const id in raw.sp) {
+      const node = SP_NODE_MAP[id];
+      if (!node || budget <= 0) continue;
+      const v = Math.min(budget, int(raw.sp[id], node.maxLv));
+      if (v > 0) { p.sp[id] = v; budget -= v; }
+    }
+  }
+  if (typeof raw.title === "string" && Object.hasOwn(TITLE_MAP, raw.title) && isTitleUnlocked(p, raw.title)) {
+    p.title = raw.title;
+  }
+  if (raw.cards && typeof raw.cards === "object") {
+    for (const id in raw.cards) {
+      if (!Object.hasOwn(ENCHANT_CARDS, id)) continue;
+      const cnt = int(raw.cards[id], 999);
+      if (cnt > 0) p.cards[id] = cnt;
+    }
+  }
+  if (raw.enchants && typeof raw.enchants === "object") {
+    for (const wid in raw.enchants) {
+      const cid = raw.enchants[wid];
+      if (canEquip(classId, "weapon", wid) && Object.hasOwn(ENCHANT_CARDS, cid)) {
+        p.enchants[wid] = cid;
+      }
+    }
   }
   return p;
 }

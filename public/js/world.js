@@ -471,7 +471,7 @@ function updateWorldEffects(dt) {
         if (e.hp <= 0 || p.hitIds.has(e.id)) continue;
         if (Math.abs(e.x - p.x) <= 36 && Math.abs(e.z - p.z) <= 32) {
           p.hitIds.add(e.id);
-          const dmg = Math.round(h.atk * 4.5 * bonusMul(e, false, { skill: true }));
+          const dmg = Math.round(h.atk * 4.5 * bonusMul(e, false, { skill: true, awaken: true }));
           e.hp = Math.max(0, e.hp - dmg);
           onDamageDealt(dmg);
           e.flash = 0.14; e.shakeT = 0.16;

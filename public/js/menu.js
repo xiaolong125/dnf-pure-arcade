@@ -4,12 +4,16 @@ import { awardExp } from "./combat.js";
 import { CLASSES } from "./data/classes.js";
 import { DIFFICULTIES, DIFFICULTY_ORDER, currentDifficulty } from "./data/difficulty.js";
 import { EQUIP_SLOTS, RARITY } from "./data/items.js";
+import { ENCHANT_CARDS, ENCHANT_CARD_IDS, SP_NODES, TITLES, TITLE_MAP, isTitleUnlocked } from "./data/progression.js";
 import { ROOMS } from "./data/rooms.js";
 import { SKILLS } from "./data/skills.js";
 import { applyLoadout, computeStats, equip, itemSkill, skillCooldown, skillCost } from "./equipment.js";
 import { releaseInput } from "./input.js";
 import { allClassItems, collectLoot, collectionStats, isUnlocked } from "./loot.js";
-import { FORGE_ATK, MAX_FORGE, MAX_POTS, MAX_TOKENS, buyForge, canEquip, expNeeded, forgeCost, level } from "./progress.js";
+import {
+  FORGE_ATK, MAX_FORGE, MAX_POTS, MAX_TOKENS,
+  applyEnchant, buyForge, canEquip, equipTitle, expNeeded, forgeCost, freeSp, grantCard, level, resetSp, spentSp, totalSp, upgradeSp,
+} from "./progress.js";
 import { QUESTS, activeQuest, claimQuest, questState } from "./quests.js";
 import { exportSave, exportSaveCode, importSave, importSaveCode, resetCurrent, writeSave } from "./save.js";
 import { saveSettings, settings } from "./settings.js";
@@ -22,6 +26,8 @@ const view = { atTown: false, page: "equip", slot: "weapon", index: 0, note: "" 
 
 const PAGES = {
   equip: { name: "人物与背包", rows: equipRows, footer: equipFooter },
+  skills: { name: "SP 技能树", rows: skillTreeRows, footer: skillTreeFooter },
+  titles: { name: "称号与附魔", rows: titleEnchantRows, footer: titleEnchantFooter },
   quests: { name: "冒险任务", rows: questRows, footer: questFooter },
   shop: { name: "赛丽亚商店", rows: shopRows, footer: shopFooter },
   difficulty: { name: "副本难度", rows: difficultyRows, footer: () => "提升难度会提高怪物血量与攻击，并大幅提升金币、经验与装备掉率。" },
@@ -30,7 +36,7 @@ const PAGES = {
   music: { name: "音乐包", rows: musicRows, footer: musicFooter },
   save: { name: "设置与存档", rows: saveRows, footer: () => "支持调节音量/震屏/Z轴吸附，或一键复制存档码在手机与电脑间迁移。" },
 };
-const pageIds = () => (view.atTown ? Object.keys(PAGES) : ["equip", "quests", "save"]);
+const pageIds = () => (view.atTown ? Object.keys(PAGES) : ["equip", "skills", "titles", "quests", "save"]);
 
 const plusOf = (id) => (game.progress.forged[id] ? ` +${game.progress.forged[id]}` : "");
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
@@ -71,9 +77,106 @@ function itemSvg(slot, id, color = "#d8d0ea") {
 // DNF-style Fame / Combat Power score for the Character Sheet header
 export function combatPower(stats, p) {
   const m = stats.mods;
-  const bonus = 1 + m.skillDmg + m.back * 0.5 + m.air * 0.5 + m.weaponCd * 0.7 + m.mpCost * 0.4 + m.dodgeCd * 0.4 + m.lowHp * 0.4 + m.thorns * 0.15;
+  const bonus = 1 + m.skillDmg + m.back * 0.5 + m.air * 0.5 + m.weaponCd * 0.7 + m.mpCost * 0.4 + m.dodgeCd * 0.4 + m.lowHp * 0.4 + m.thorns * 0.15
+    + (m.crit || 0) * 0.8 + (m.dmgReduce || 0) * 0.7 + (m.awakenDmg || 0) * 0.35 + (stats.enchant?.dmgBonus || 0) * 1.1;
   const forgePts = Object.values(p?.forged || {}).reduce((s, v) => s + v * 35, 0);
   return Math.round((stats.atk * 28 + stats.maxHp * 1.4 + stats.maxMp * 1.8) * bonus + forgePts);
+}
+
+function skillTreeRows() {
+  const p = game.progress, h = game.hero;
+  const avail = freeSp(p);
+  const rows = SP_NODES.map((n) => {
+    const cur = p.sp?.[n.id] || 0;
+    const full = cur >= n.maxLv;
+    const dots = "◆".repeat(cur) + "◇".repeat(n.maxLv - cur);
+    return {
+      cls: full ? "worn" : avail <= 0 ? "off" : "",
+      html: `<b style="color:${n.color}">[${n.tag}] ${esc(n.name)} · LV.${cur}/${n.maxLv}</b><i style="color:${full ? "#7ef0a6" : avail > 0 ? "#ffd347" : "#8f88a3"}">${dots} · ${full ? "已满级" : avail > 0 ? "消耗 1 SP 升级" : "SP 不足"}</i><span>每级 ${esc(n.perLv)} · ${esc(n.desc)}</span>`,
+      act: () => {
+        if (full) return `${n.name} 已强化至最高级`;
+        if (!upgradeSp(p, n.id)) return "可用 SP 不足（每升 1 级获得 2 SP，每次通关获得 1 SP）";
+        applyLoadout(h);
+        sfx.forgeSuccess();
+        return `习得「${n.name}」LV.${p.sp[n.id]}！`;
+      },
+    };
+  });
+  rows.push({
+    cls: spentSp(p) > 0 ? "" : "off",
+    html: `<b style="color:#8fe4ff">↺ 免费洗点（重置全部 SP 技能点）</b><i>已分配 ${spentSp(p)} / 总计 ${totalSp(p)} SP</i><span>100% 全额返还所有已消耗 SP，随时自由切换流派</span>`,
+    act: () => {
+      if (!resetSp(p)) return "当前尚未分配任何 SP 技能点";
+      applyLoadout(h);
+      sfx.coin();
+      return `已重置全部技能点，返还 ${freeSp(p)} SP！`;
+    },
+  });
+  return rows;
+}
+
+function skillTreeFooter() {
+  const p = game.progress;
+  return `剩余可用 <em>${freeSp(p)} SP</em>（总计 ${totalSp(p)} SP）　每升 1 级获得 2 SP，每次通关额外获得 1 SP`;
+}
+
+function titleEnchantRows() {
+  const p = game.progress, h = game.hero;
+  const wid = h.loadout.weapon;
+  const wItem = EQUIP_SLOTS.weapon.items[wid];
+  const curEnchant = p.enchants?.[wid] ? ENCHANT_CARDS[p.enchants[wid]] : null;
+  const rows = [];
+
+  // Titles section
+  for (const t of TITLES) {
+    const unlocked = isTitleUnlocked(p, t.id);
+    const worn = p.title === t.id;
+    rows.push({
+      cls: worn ? "worn" : !unlocked ? "off" : "",
+      html: `<b style="color:${unlocked ? t.color : "#8a829e"}">${unlocked ? "★" : "🔒"} 称号 · 【${esc(t.name)}】</b><i style="color:${worn ? "#ffd347" : unlocked ? "#7ef0a6" : "#8f88a3"}">${worn ? "已佩戴（点击卸下）" : unlocked ? "点击佩戴" : "未解锁"}</i><span>加成：${esc(t.bonusText)} · 条件：${esc(t.unlockText)}</span>`,
+      act: () => {
+        if (!unlocked) return `尚未解锁：${t.unlockText}`;
+        if (worn) {
+          equipTitle(p, null);
+          applyLoadout(h);
+          return `已卸下称号【${t.name}】`;
+        }
+        equipTitle(p, t.id);
+        applyLoadout(h);
+        sfx.questClear();
+        return `已佩戴发光称号【${t.name}】！（角色头顶生效）`;
+      },
+    });
+  }
+
+  // Boss Enchantment Cards section
+  for (const cid of ENCHANT_CARD_IDS) {
+    const c = ENCHANT_CARDS[cid];
+    const cnt = p.cards?.[cid] || 0;
+    const applied = curEnchant?.id === cid;
+    rows.push({
+      cls: applied ? "worn" : cnt <= 0 ? "off" : "",
+      html: `<b style="color:${c.color}">✦ 附魔宝珠 · ${esc(c.name)} (${c.element})</b><i style="color:${applied ? "#7ef0a6" : cnt > 0 ? "#ffd347" : "#8f88a3"}">持有 x${cnt}${applied ? " · 当前武器已附魔" : cnt > 0 ? ` · 点击附魔到「${esc(wItem?.name || "")}」` : ""}</i><span>${esc(c.desc)} · 获取：${esc(c.source)}</span>`,
+      act: () => {
+        if (applied) return `「${wItem?.name}」已经附魔了 ${c.name}`;
+        if (cnt <= 0) return `尚未持有 ${c.name}（${c.source}）`;
+        if (!applyEnchant(h.classId, p, wid, cid)) return "附魔失败";
+        applyLoadout(h);
+        sfx.epicBeam();
+        return `附魔成功！「${wItem?.name}」获得了【${c.element}】魔力！`;
+      },
+    });
+  }
+  return rows;
+}
+
+function titleEnchantFooter() {
+  const p = game.progress, h = game.hero;
+  const wid = h.loadout.weapon;
+  const wItem = EQUIP_SLOTS.weapon.items[wid];
+  const tDef = p.title ? TITLE_MAP[p.title] : null;
+  const enc = p.enchants?.[wid] ? ENCHANT_CARDS[p.enchants[wid]] : null;
+  return `当前称号：<em>${tDef ? `【${tDef.name}】` : "无"}</em>　当前武器「${esc(wItem?.name || "")}」附魔：<em>${enc ? enc.name : "无"}</em>`;
 }
 
 function forgeRows() {
@@ -226,6 +329,17 @@ function shopRows() {
         applyLoadout(h);
         sfx.forgeSuccess();
         return `强化券生效！${wItem?.name} 强化至 +${wLv + 1}！`;
+      },
+    },
+    {
+      cls: p.gold < 800 ? "off" : "",
+      html: `<b style="color:#c57cff">✦ 暗影魔能宝珠（武器附魔卡）</b><i>800 金币 · 持有 x${p.cards?.shadow_card || 0}</i><span>在「称号与附魔」页附魔武器：赋予暗属性 +8% 伤害与命中回蓝</span>`,
+      act: () => {
+        if (p.gold < 800) return `金币不足，还差 ${800 - p.gold}`;
+        p.gold -= 800;
+        grantCard(p, "shadow_card", 1);
+        sfx.epicBeam();
+        return "购买成功！暗影魔能宝珠 +1（请前往「称号与附魔」页使用）";
       },
     },
   ];
@@ -565,22 +679,24 @@ function renderCharacterAndBag(rows) {
     const sk = SKILLS[h.slots[slotKey]];
     return `${sk.name}(${skillCost(h, h.slots[slotKey])}蓝/${skillCooldown(h, slotKey).toFixed(1)}s)`;
   };
+  const titleDef = p.title ? TITLE_MAP[p.title] : null;
+  const encDef = curStats.enchant;
 
   const charSheetHtml = `<section class="char-sheet">
     <div class="char-head">
-      <div class="char-title"><b>${esc(cls.name)}</b><span class="lv-pill">LV.${lv}</span></div>
+      <div class="char-title"><b>${esc(cls.name)}</b><span class="lv-pill">LV.${lv}</span>${titleDef ? `<span class="lv-pill" style="color:${titleDef.color};border-color:${titleDef.color}">【${esc(titleDef.name)}】</span>` : ""}</div>
       <span class="fame-pill">战力 ${fame}</span>
     </div>
     <div class="exp-wrap">
       <div class="exp-bar"><i style="width:${expPct}%"></i></div>
-      <div class="exp-meta"><span>EXP ${p.exp} / ${need}</span><span>通关 ${p.clears} 次</span></div>
+      <div class="exp-meta"><span>EXP ${p.exp} / ${need}</span><span>剩余 SP ${freeSp(p)} · 通关 ${p.clears} 次</span></div>
     </div>
     <div class="paperdoll">
       <div class="pd-col">${pdSlot("weapon")}${pdSlot("armor")}</div>
       <div class="pd-center">
         <img class="pd-port" src="assets/portraits/${esc(h.classId)}.png" alt="${esc(cls.name)}" />
         <div class="pd-grad"></div>
-        <div class="pd-role">${esc(cls.role)}</div>
+        <div class="pd-role">${esc(cls.role)}${encDef ? ` · <span style="color:${encDef.color}">${encDef.tag}附魔</span>` : ""}</div>
       </div>
       <div class="pd-col">${pdSlot("relic")}${pdSlot("ring")}</div>
     </div>
@@ -589,17 +705,17 @@ function renderCharacterAndBag(rows) {
       <div class="stat-row"><span>攻击力</span>${fmtDiff(curStats.atk, nextStats.atk)}</div>
       <div class="stat-row"><span>生命上限</span>${fmtDiff(curStats.maxHp, nextStats.maxHp)}</div>
       <div class="stat-row"><span>魔法上限</span><b>${curStats.maxMp}</b></div>
-      <div class="stat-row"><span>移速/冲刺</span><b>${cls.walk[0]}/${cls.run[0]}</b></div>
-      <div class="stat-row"><span>基础暴击</span><b>24%</b></div>
+      <div class="stat-row"><span>移速/冲刺</span><b>${Math.round(cls.walk[0] * (1 + (m.moveSpd || 0)))}/${Math.round(cls.run[0] * (1 + (m.moveSpd || 0)))}</b></div>
+      ${modRow("暴击率", `${Math.round((0.24 + (m.crit || 0)) * 100)}%`, (m.crit || 0) > 0)}
       ${modRow("技能增伤", `+${(m.skillDmg * 100).toFixed(1)}%`, m.skillDmg > 0)}
+      ${modRow("伤害减免", `-${pct(m.dmgReduce || 0)}`, (m.dmgReduce || 0) > 0)}
+      ${modRow("武器附魔", encDef ? `${encDef.element}+${pct(encDef.dmgBonus)}` : "无", !!encDef)}
       ${modRow("背击增伤", `+${pct(m.back)}`, m.back > 0)}
       ${modRow("浮空增伤", `+${pct(m.air)}`, m.air > 0)}
-      ${modRow("战技减CD", `-${pct(m.weaponCd)}`, m.weaponCd > 0)}
+      ${modRow("战技减CD", `-${pct((m.weaponCd || 0) + (m.allCd || 0))}`, (m.weaponCd || 0) + (m.allCd || 0) > 0)}
       ${modRow("技能减蓝", `-${pct(m.mpCost)}`, m.mpCost > 0)}
-      ${modRow("后跳减CD", `-${pct(m.dodgeCd)}`, m.dodgeCd > 0)}
       ${modRow("金币/经验", `+${pct(m.gold)}`, m.gold > 0)}
       ${modRow("击杀回蓝", `+${m.killMp} MP`, m.killMp > 0)}
-      ${modRow("近战反伤", pct(m.thorns), m.thorns > 0)}
     </div>
     <div class="skill-strip">
       <div><kbd>K</kbd> ${skillTag("launcher")} → ${SKILLS[h.slots.talent].name}</div>
@@ -704,8 +820,10 @@ function draw() {
   const page = PAGES[view.page], rows = page.rows();
   if (view.index >= rows.length) view.index = Math.max(0, rows.length - 1);
   const readyQuest = activeQuest(game.progress)?.ready;
+  const hasSp = freeSp(game.progress) > 0;
   const tabs = pageIds().map((id) => {
-    const dot = id === "quests" && readyQuest ? `<span style="color:#ffd347;margin-left:3px;">●</span>` : "";
+    const dot = (id === "quests" && readyQuest) || (id === "skills" && hasSp)
+      ? `<span style="color:#ffd347;margin-left:3px;">●</span>` : "";
     return `<button data-page="${id}" class="${id === view.page ? "on" : ""}">${PAGES[id].name}${dot}</button>`;
   }).join("");
   const body = view.page === "equip"

@@ -365,7 +365,7 @@ export function updateHero(dt) {
   // Pure DNF natural MP regeneration for all classes (Mage regenerates even faster while standing/casting)
   const settled = h.state === "idle" || h.state === "air_atk" || h.state in ACTIONS;
   const mpRate = cls.manaFlow ? ((settled || h.buffs.ward > 0) ? cls.manaFlow : 3.5) : 3.8;
-  h.mp = Math.min(h.maxMp, h.mp + mpRate * dt);
+  h.mp = Math.min(h.maxMp, h.mp + mpRate * (1 + (h.mods?.mpRegen || 0)) * dt);
 
   for (const k in h.cds) h.cds[k] = Math.max(0, h.cds[k] - dt);
   for (const k in h.links) h.links[k] = Math.max(0, h.links[k] - dt);
@@ -427,7 +427,8 @@ export function updateHero(dt) {
       startHeroState("jump");
       h.vh = -285;
       h.h = 1;
-      h.airSpeed = (wantSprint ? cls.airRun : cls.airWalk) * (1 + haste.move);
+      const moveMul = 1 + haste.move + (h.mods?.moveSpd || 0);
+      h.airSpeed = (wantSprint ? cls.airRun : cls.airWalk) * moveMul;
       h.airSwings = 0;
       h.vx = ix * h.airSpeed;
       h.vz = iz * 64;
@@ -438,9 +439,10 @@ export function updateHero(dt) {
     } else {
       if (ix !== 0) h.facing = Math.sign(ix);
       const [spdX, spdZ] = wantSprint ? cls.run : cls.walk;
+      const moveMul = 1 + haste.move + (h.mods?.moveSpd || 0);
       h.sprinting = wantSprint && (ix !== 0 || iz !== 0);
-      h.vx = ix * spdX * (1 + haste.move);
-      h.vz = iz * spdZ * (1 + haste.move);
+      h.vx = ix * spdX * moveMul;
+      h.vz = iz * spdZ * moveMul;
       if (ix !== 0 || iz !== 0) {
         h.state = "run";
         if (h.sprinting && Math.random() < 0.25) {

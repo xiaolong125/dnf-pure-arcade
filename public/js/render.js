@@ -3,6 +3,7 @@ import { IMG, SLASH_FRAMES, SLASH_FRAME_COUNT, SLASH_KINDS, SLASH_SIZE } from ".
 import { isBlade, renderBlade, renderBladeIdle, renderBladeTrail } from "./blade.js";
 import { FLOOR_BOT, FLOOR_TOP, H, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
+import { TITLE_MAP } from "./data/progression.js";
 import { ROOMS } from "./data/rooms.js";
 import { ACTIONS, ATTACKS } from "./data/skills.js";
 import { renderCoatTails, renderGunTwirl, renderHaste } from "./gunfire.js";
@@ -1272,6 +1273,49 @@ export function render() {
         });
         if (h.state === "idle") gait?.idle?.(h);
         if (h.buffs.ward > 0) renderWard(h);
+
+        // Weapon Enchantment orbiting elemental motes (deterministic, no Math.random)
+        if (h.enchant) {
+          const sx = h.x - game.camX, sy = h.z - h.h - 28;
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          for (let i = 0; i < 3; i++) {
+            const a = game.time * 3.8 + (i * Math.PI * 2) / 3;
+            const ox = sx + Math.cos(a) * 19;
+            const oy = sy + Math.sin(a) * 7.5 + Math.sin(game.time * 5 + i) * 2.5;
+            ctx.globalAlpha = 0.65 + 0.25 * Math.sin(game.time * 6 + i * 2);
+            ctx.fillStyle = radialGrad(ox, oy, 0.5, ox, oy, 5.5, [
+              [0, "#ffffff"], [0.45, h.enchant.color], [1, "rgba(0,0,0,0)"],
+            ], h.enchant.color);
+            ctx.beginPath(); ctx.arc(ox, oy, 5.5, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // Overhead glowing DNF Title badge above hero
+        const titleDef = game.progress?.title ? TITLE_MAP[game.progress.title] : null;
+        if (titleDef && game.mode !== "title") {
+          const sx = h.x - game.camX;
+          const ty = h.z - h.h - 70 + Math.sin(game.time * 3.2) * 1.4;
+          const txt = `【${titleDef.name}】`;
+          const pulse = 0.72 + 0.28 * Math.sin(game.time * 4.4);
+          ctx.save();
+          ctx.font = uiFont(6.8, true);
+          const tw = Math.max(46, txt.length * 6.9 + 8);
+          roundRectPath(sx - tw / 2, ty - 8.5, tw, 11.5, 3);
+          ctx.fillStyle = "rgba(10, 8, 22, 0.84)";
+          ctx.fill();
+          ctx.strokeStyle = titleDef.color;
+          ctx.globalAlpha = 0.7 + 0.3 * pulse;
+          ctx.lineWidth = 0.85;
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+          ctx.textAlign = "center";
+          ctx.fillStyle = titleDef.color;
+          ctx.fillText(txt, sx, ty - 0.5);
+          ctx.textAlign = "left";
+          ctx.restore();
+        }
       },
     });
   }

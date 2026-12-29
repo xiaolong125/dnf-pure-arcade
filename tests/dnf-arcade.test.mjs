@@ -236,3 +236,61 @@ test("第一批升级：过门转场黑幕、Boss 台词与狂暴演出、Z轴�
   assert.equal(game.progress.gold, 4321);
   assert.equal(game.progress.difficulty, "master");
 });
+
+test("第二批长线养成：SP 技能树加点/洗点、头顶发光称号与 Boss 附魔卡", async () => {
+  const { applyEnchant, equipTitle, freeSp, grantCard, resetSp, totalSp, upgradeSp } = await import("../public/js/progress.js");
+  const { skillCooldown, skillCost } = await import("../public/js/equipment.js");
+  const { exportSaveCode, importSaveCode } = await import("../public/js/save.js");
+
+  const h = fresh({ dx: 60 });
+  const baseCd = skillCooldown(h, "weapon");
+  const baseAwakenMp = skillCost(h, h.slots.awaken);
+
+  // Level up to LV.4 -> 6 SP
+  game.progress.level = 4;
+  assert.equal(totalSp(game.progress), 6);
+  assert.equal(freeSp(game.progress), 6);
+  assert.equal(upgradeSp(game.progress, "crit_mastery"), true);
+  assert.equal(upgradeSp(game.progress, "haste_mastery"), true);
+  assert.equal(upgradeSp(game.progress, "awaken_mastery"), true);
+  assert.equal(freeSp(game.progress), 3);
+  applyLoadout(h);
+  assert.ok(h.mods.crit > 0, "暴击精通应提高暴击率");
+  assert.ok(skillCooldown(h, "weapon") < baseCd, "迅捷步法应缩短技能 CD");
+  assert.ok(skillCost(h, h.slots.awaken) < baseAwakenMp, "觉醒强化应降低觉醒蓝耗");
+
+  // Title unlock & equip
+  assert.equal(equipTitle(game.progress, "shadow_slayer"), false, "未击败 Boss 前不可佩戴暗影终结者称号");
+  game.progress.stats.boss1Kills = 1;
+  assert.equal(equipTitle(game.progress, "shadow_slayer"), true);
+  const atkBeforeTitle = h.atk;
+  applyLoadout(h);
+  assert.ok(h.atk >= atkBeforeTitle + 4, "佩戴称号应提升面板攻击");
+
+  // Boss Enchantment Card drop & weapon enchant
+  assert.equal(grantCard(game.progress, "fire_boss", 1), true);
+  const wid = h.loadout.weapon;
+  assert.equal(applyEnchant(h.classId, game.progress, wid, "fire_boss"), true);
+  applyLoadout(h);
+  assert.equal(h.enchant?.id, "fire_boss");
+  const e = game.enemies[0];
+  e.hp = 500;
+  strikeEnemy(e, { mult: 1 }, 1);
+  assert.ok(e.status.burn > 0, "火属性附魔命中应附加灼烧效果");
+
+  // Render with overhead title & enchant wisps must NOT call Math.random()
+  const origRand = Math.random;
+  let randCalls = 0;
+  Math.random = () => { randCalls++; return 0.5; };
+  try { render(); } finally { Math.random = origRand; }
+  assert.equal(randCalls, 0, "称号与附魔光效渲染绝不能消耗随机数");
+
+  // Save code roundtrip preserves SP, title, cards & enchants
+  const code = exportSaveCode();
+  assert.equal(resetSp(game.progress), true);
+  assert.equal(freeSp(game.progress), 6);
+  importSaveCode(code);
+  assert.equal(game.progress.sp.crit_mastery, 1);
+  assert.equal(game.progress.title, "shadow_slayer");
+  assert.equal(game.progress.enchants[wid], "fire_boss");
+});
