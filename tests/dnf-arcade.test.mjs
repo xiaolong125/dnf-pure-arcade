@@ -436,3 +436,60 @@ test("正统 DNF 电脑键位：方向键移动，X 普攻、C 跳跃、Space �
     settings.keyScheme = prevScheme;
   }
 });
+
+test("装备爆率重平衡与诺顿分解机：普通通关不再必出史诗、多余装备入包分解得晶块与史诗灵魂", async () => {
+  const { BOSS_EPIC_PITY, collectLoot, rollBossClearDrop } = await import("../public/js/loot.js");
+  const { dismantleBagIndex, dismantleByRarities } = await import("../public/js/progress.js");
+  const { exportSaveCode, importSaveCode } = await import("../public/js/save.js");
+
+  fresh({ classId: "swordsman" });
+  const p = game.progress;
+  p.difficulty = "normal";
+  p.epicPity = 0;
+
+  // Normal boss clear with roll=0.5 (> 0.12) does NOT drop Epic, increments pity
+  const nonEpic = rollBossClearDrop("swordsman", p, { roll: 0.5 });
+  assert.equal(nonEpic.isEpic, false, "普通难度高 roll 不应必出史诗");
+  assert.equal(p.epicPity, 1);
+
+  // Pity guarantees Epic after BOSS_EPIC_PITY misses
+  p.epicPity = BOSS_EPIC_PITY;
+  const pityHit = rollBossClearDrop("swordsman", p, { roll: 0.99 });
+  assert.equal(pityHit.isEpic, true, "达到保底次数后领主必闪史诗");
+  assert.equal(p.epicPity, 0);
+
+  // Extra/duplicate loot stored in p.bag when toBag: true
+  const r1 = collectLoot(p, "rusty_greatsword", { toBag: true });
+  assert.equal(r1.storedInBag, true);
+  collectLoot(p, "gale_rapier", { toBag: true }); // first unlock
+  const r2 = collectLoot(p, "gale_rapier", { toBag: true }); // duplicate into bag
+  assert.equal(r2.storedInBag, true);
+  collectLoot(p, "crimson_sword", { toBag: true });
+  collectLoot(p, "crimson_sword", { toBag: true }); // duplicate epic into bag
+  assert.equal(p.bag.length, 3);
+
+  // Single dismantle (non-crit) yields exact materials
+  const d1 = dismantleBagIndex(p, 0, { critRoll: 0.9 });
+  assert.equal(d1.cubes, 8);
+  assert.equal(d1.gold, 65);
+  assert.equal(p.bag.length, 2);
+
+  // Batch dismantle remaining rare + epic
+  const batch = dismantleByRarities(p, ["rare", "epic"]);
+  assert.equal(batch.count, 2);
+  assert.ok(p.mats.cubes >= 8 + 22 + 65, "分解应产出无色小晶块");
+  assert.ok(p.mats.souls >= 1 + 5, "分解蓝/史诗应产出史诗灵魂");
+  assert.equal(p.bag.length, 0);
+
+  // Save code roundtrip preserves bag, mats & epicPity
+  collectLoot(p, "rusty_greatsword", { toBag: true });
+  p.epicPity = 3;
+  const code = exportSaveCode();
+  p.mats = { cubes: 0, souls: 0 };
+  p.bag = [];
+  importSaveCode(code);
+  assert.ok(game.progress.mats.cubes >= 95);
+  assert.ok(game.progress.mats.souls >= 6);
+  assert.equal(game.progress.bag.length, 1);
+  assert.equal(game.progress.epicPity, 3);
+});

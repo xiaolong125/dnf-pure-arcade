@@ -9,10 +9,10 @@ import { ROOMS } from "./data/rooms.js";
 import { SKILLS } from "./data/skills.js";
 import { applyLoadout, computeStats, equip, itemSkill, skillCooldown, skillCost } from "./equipment.js";
 import { releaseInput } from "./input.js";
-import { allClassItems, collectLoot, collectionStats, isUnlocked } from "./loot.js";
+import { allClassItems, collectLoot, collectionStats, findLootItem, isUnlocked } from "./loot.js";
 import {
-  FORGE_ATK, MAX_FORGE, MAX_POTS, MAX_TOKENS,
-  applyEnchant, buyForge, canEquip, equipTitle, expNeeded, forgeCost, freeSp, grantCard, level, resetSp, spentSp, totalSp, upgradeSp,
+  DISMANTLE_YIELD, FORGE_ATK, MAX_BAG_ITEMS, MAX_FORGE, MAX_POTS, MAX_TOKENS,
+  applyEnchant, buyForge, canEquip, dismantleBagIndex, dismantleByRarities, equipTitle, expNeeded, forgeCost, freeSp, grantCard, level, resetSp, spentSp, totalSp, upgradeSp,
 } from "./progress.js";
 import { QUESTS, activeQuest, claimQuest, questState } from "./quests.js";
 import { exportSave, exportSaveCode, importSave, importSaveCode, resetCurrent, writeSave } from "./save.js";
@@ -28,15 +28,16 @@ const view = { atTown: false, page: "equip", slot: "weapon", index: 0, note: "" 
 const PAGES = {
   equip: { name: "人物与背包", rows: equipRows, footer: equipFooter },
   dungeon: { name: "地下城选图", rows: dungeonRows, footer: dungeonFooter },
+  dismantle: { name: "诺顿分解", rows: dismantleRows, footer: dismantleFooter },
   skills: { name: "SP 技能树", rows: skillTreeRows, footer: skillTreeFooter },
   titles: { name: "称号与附魔", rows: titleEnchantRows, footer: titleEnchantFooter },
   quests: { name: "冒险任务", rows: questRows, footer: questFooter },
   shop: { name: "赛丽亚商店", rows: shopRows, footer: shopFooter },
-  difficulty: { name: "副本难度", rows: difficultyRows, footer: () => "提升难度会提高怪物血量与攻击，并大幅提升金币、经验与装备掉率。" },
+  difficulty: { name: "副本难度", rows: difficultyRows, footer: () => "提升难度会提高怪物血量与攻击，并大幅提升金币、经验与史诗掉率。" },
   forge: { name: "凯丽强化", rows: forgeRows, footer: forgeFooter },
   travel: { name: "城镇传送", rows: travelRows, footer: () => "随时直达任意城镇或雪域前哨，状态自动补满。" },
   music: { name: "音乐包", rows: musicRows, footer: musicFooter },
-  save: { name: "设置与存档", rows: saveRows, footer: () => "支持调节音量/震屏/Z轴吸附，或一键复制存档码在手机与电脑间迁移。" },
+  save: { name: "设置与存档", rows: saveRows, footer: () => "支持调节音量/键盘方案/震屏/Z轴吸附，或一键复制存档码在手机与电脑间迁移。" },
 };
 const pageIds = () => (view.atTown ? Object.keys(PAGES) : ["equip", "skills", "titles", "quests", "save"]);
 
@@ -147,6 +148,108 @@ function renderDungeonMap() {
       </article>
     </div>
   </div>`;
+}
+
+function dismantleRows() {
+  const p = game.progress, h = game.hero;
+  const bag = p.bag || [];
+  const mats = p.mats || (p.mats = { cubes: 0, souls: 0 });
+  const counts = { common: 0, rare: 0, epic: 0 };
+  for (const e of bag) {
+    const f = findLootItem(e.itemId);
+    if (f) counts[f.item.rarity] = (counts[f.item.rarity] || 0) + 1;
+  }
+  const wid = h.loadout.weapon, wItem = EQUIP_SLOTS.weapon.items[wid], wLv = p.forged[wid] || 0;
+
+  const rows = [
+    {
+      cls: counts.common + counts.rare === 0 ? "off" : "worn",
+      html: `<b style="color:#7ef0a6">🔨 一键分解全部普通 + 稀有装备</b><i>共 ${counts.common + counts.rare} 件（白 ${counts.common} / 蓝 ${counts.rare}）</i><span>批量分解多余白蓝装，产出无色小晶块、灵魂与金币（15% 大成功双倍暴击！）</span>`,
+      act: () => {
+        const res = dismantleByRarities(p, ["common", "rare"]);
+        if (!res.count) return "当前背包没有待分解的普通或稀有装备";
+        sfx.forgeSuccess();
+        return `分解成功！共分解 ${res.count} 件 → 无色小晶块 +${res.cubes}、史诗灵魂 +${res.souls}、金币 +${res.gold}${res.jackpots ? `（大成功 ×${res.jackpots}！）` : ""}`;
+      },
+    },
+    {
+      cls: bag.length === 0 ? "off" : "",
+      html: `<b style="color:#ffd347">⚡ 一键全部分解（含多余史诗）</b><i>共 ${bag.length}/${MAX_BAG_ITEMS} 件（含史诗 ${counts.epic} 件）</i><span>把多余的重复史诗也熔炼成高额「史诗灵魂」，用来保底自选未拥有史诗！</span>`,
+      act: () => {
+        const res = dismantleByRarities(p, ["common", "rare", "epic"]);
+        if (!res.count) return "待分解背包为空（刷图打怪、开宝箱或翻牌获得的重复装备会存放在这里）";
+        sfx.epicBeam();
+        return `全部分解完成！分解 ${res.count} 件 → 晶块 +${res.cubes}、史诗灵魂 +${res.souls}、金币 +${res.gold}${res.jackpots ? `（大成功 ×${res.jackpots}！）` : ""}`;
+      },
+    },
+    // Material Exchange Shop (Clear Cubes & Epic Souls)
+    {
+      cls: mats.cubes < 30 ? "off" : "",
+      html: `<b style="color:#f0abfc">🔥 晶块兑换：深渊派对邀请函 +1</b><i>30 无色小晶块（持有 ${mats.cubes}）</i><span>多余装备变废为宝！兑换深渊门票去地下城选图刷必出史诗深渊柱</span>`,
+      act: () => {
+        if (mats.cubes < 30) return `无色小晶块不足（还差 ${30 - mats.cubes} 个，分解装备即可获取）`;
+        mats.cubes -= 30;
+        p.hellTickets = Math.min(999, (p.hellTickets || 0) + 1);
+        sfx.shopBuy();
+        return `兑换成功！深渊派对邀请函 +1（当前 x${p.hellTickets}）`;
+      },
+    },
+    {
+      cls: mats.cubes < 45 || mats.souls < 2 || wLv >= MAX_FORGE ? "off" : "",
+      html: `<b style="color:#58d5ff">✦ 灵魂兑换：凯丽直通强化 +1</b><i>45 晶块 + 2 史诗灵魂</i><span>立即令当前武器「${esc(wItem?.name || "")}」免费强化 +1（当前 +${wLv}）</span>`,
+      act: () => {
+        if (wLv >= MAX_FORGE) return "当前武器已强化至最高 +12";
+        if (mats.cubes < 45 || mats.souls < 2) return `材料不足（需要 45 晶块 + 2 灵魂，当前 ${mats.cubes} 晶块 / ${mats.souls} 灵魂）`;
+        mats.cubes -= 45; mats.souls -= 2;
+        p.forged[wid] = wLv + 1;
+        applyLoadout(h);
+        sfx.forgeSuccess();
+        return `强化成功！${wItem?.name} 强化至 +${wLv + 1}！`;
+      },
+    },
+    {
+      cls: mats.souls < 10 ? "off" : "",
+      html: `<b style="color:#ffcf40">👑 史诗灵魂跨界罐（100% 必出本职业史诗）</b><i>10 史诗灵魂（持有 ${mats.souls}）</i><span>优先解锁尚未收集的本职业史诗装备，非酋终极保底！</span>`,
+      act: () => {
+        if (mats.souls < 10) return `史诗灵魂不足（还差 ${10 - mats.souls} 个，分解稀有/史诗装备获取）`;
+        mats.souls -= 10;
+        const epics = allClassItems(h.classId).filter((x) => x.item.rarity === "epic");
+        const owned = new Set(p.unlocked || []);
+        const fresh = epics.filter((x) => !owned.has(x.id));
+        const pool = fresh.length ? fresh : epics;
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+        const res = collectLoot(p, pick.id, { toBag: true });
+        sfx.epicBeam();
+        return res?.isNew
+          ? `★ 史诗跨界成功！解锁 [史诗] ${res.item.name}！`
+          : `开出 [史诗] ${res.item.name}（已收入待分解背包）`;
+      },
+    },
+  ];
+
+  // List individual items sitting in p.bag for single-click disassembly
+  bag.forEach((entry, idx) => {
+    const found = findLootItem(entry.itemId);
+    if (!found) return;
+    const rar = RARITY[found.item.rarity];
+    const y = DISMANTLE_YIELD[found.item.rarity] || DISMANTLE_YIELD.common;
+    rows.push({
+      html: `<b style="color:${rar.color}">[${rar.name}] ${esc(found.item.name)}</b><i>点击分解 → +${y.cubes}晶块${y.souls ? ` +${y.souls}灵魂` : ""} +${y.gold}G</i><span>${EQUIP_SLOTS[found.slot].name} · 多余装备，可点击单独分解</span>`,
+      act: () => {
+        const res = dismantleBagIndex(p, idx);
+        if (!res) return "";
+        sfx.breakProp();
+        return `分解 [${rar.name}] ${found.item.name} → 晶块 +${res.cubes}${res.souls ? `、灵魂 +${res.souls}` : ""}、金币 +${res.gold}${res.jackpot ? "（大成功双倍！）" : ""}`;
+      },
+    });
+  });
+  return rows;
+}
+
+function dismantleFooter() {
+  const p = game.progress;
+  const m = p.mats || { cubes: 0, souls: 0 };
+  return `无色小晶块 <em>${m.cubes || 0}</em>　史诗灵魂 <em>${m.souls || 0}</em>　待分解装备 <em>${(p.bag || []).length}/${MAX_BAG_ITEMS}</em>　（刷图重复装备自动存入此处）`;
 }
 
 function skillTreeRows() {
@@ -377,11 +480,13 @@ function shopRows() {
         const fresh = pool.filter((x) => !owned.has(x.id));
         const src = fresh.length ? fresh : pool;
         const pick = src[Math.floor(Math.random() * src.length)];
-        const res = collectLoot(p, pick.id);
+        const res = collectLoot(p, pick.id, { toBag: true });
         sfx.epicBeam();
         return res?.isNew
           ? `★ 欧皇开罐！获得 [${res.rarity.name}] ${res.item.name}（已收入背包）！`
-          : `开出 [${res.rarity.name}] ${res.item.name}（已拥有，折算返还 ${res.bonusGold} 金币）`;
+          : res?.storedInBag
+            ? `开出 [${res.rarity.name}] ${res.item.name}（重复，已放入诺顿分解包）`
+            : `开出 [${res.rarity.name}] ${res.item.name}（已拥有，折算返还 ${res.bonusGold} 金币）`;
       },
     },
     {
@@ -890,6 +995,8 @@ function renderCharacterAndBag(rows) {
   }
 
   // Consumables & Currency Pocket Bar
+  const bagCnt = (p.bag || []).length;
+  const mats = p.mats || { cubes: 0, souls: 0 };
   const pocketHtml = `<div class="pocket-bar">
     <div class="pocket-items">
       <button class="pocket-btn" data-pot="hp" ${h.hpPots <= 0 || h.hp >= h.maxHp ? "disabled" : ""} title="立刻回复 45% HP">
@@ -898,9 +1005,12 @@ function renderCharacterAndBag(rows) {
       <button class="pocket-btn" data-pot="mp" ${h.mpPots <= 0 || h.mp >= h.maxMp ? "disabled" : ""} title="立刻回复 55% MP">
         <img src="assets/props/mp.png" alt="MP"/>蓝瓶 x${h.mpPots}/${MAX_POTS}
       </button>
+      ${view.atTown ? `<button class="pocket-btn" data-page="dismantle" title="前往诺顿分解机分解多余装备">🔨 分解${bagCnt ? ` (${bagCnt})` : ""}</button>` : ""}
     </div>
     <div class="pocket-stat">
       <span>复活币 <em>x${game.tokens}</em></span>
+      <span>晶块 <em>${mats.cubes || 0}</em></span>
+      <span>灵魂 <em>${mats.souls || 0}</em></span>
       <span>金币 <em>${p.gold} G</em></span>
     </div>
   </div>`;
@@ -921,9 +1031,12 @@ function draw() {
   if (view.index >= rows.length) view.index = Math.max(0, rows.length - 1);
   const readyQuest = activeQuest(game.progress)?.ready;
   const hasSp = freeSp(game.progress) > 0;
+  const bagCnt = (game.progress.bag || []).length;
   const tabs = pageIds().map((id) => {
     const dot = (id === "quests" && readyQuest) || (id === "skills" && hasSp)
-      ? `<span style="color:#ffd347;margin-left:3px;">●</span>` : "";
+      ? `<span style="color:#ffd347;margin-left:3px;">●</span>`
+      : id === "dismantle" && bagCnt > 0
+        ? `<span style="color:#7ef0a6;margin-left:3px;">(${bagCnt})</span>` : "";
     return `<button data-page="${id}" class="${id === view.page ? "on" : ""}">${PAGES[id].name}${dot}</button>`;
   }).join("");
   const body = view.page === "equip"

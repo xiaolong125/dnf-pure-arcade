@@ -33,6 +33,9 @@ export function newProgress(classId) {
     enchants: {}, // weaponId -> enchantCardId
     hellTickets: 2, // 深渊派对邀请函
     bestTowerFloor: 0, // 绝望之塔最高层数
+    epicPity: 0, // 领主未出史诗保底计数
+    bag: [], // 待分解多余装备 [{ uid, itemId }]
+    mats: { cubes: 0, souls: 0 }, // 无色小晶块 / 史诗灵魂
     stats: { kills: 0, bestCombo: 0, boss1Kills: 0, boss2Kills: 0, masterClears: 0, hellClears: 0 },
   };
 }
@@ -112,6 +115,67 @@ export function applyEnchant(classId, p, weaponId, cardId) {
   return true;
 }
 
+export const MAX_BAG_ITEMS = 40;
+export const DISMANTLE_YIELD = {
+  common: { cubes: 8, souls: 0, gold: 65 },
+  rare: { cubes: 22, souls: 1, gold: 160 },
+  epic: { cubes: 65, souls: 5, gold: 420 },
+};
+
+export function addToBag(p, itemId) {
+  if (!p || !itemId) return false;
+  if (!Array.isArray(p.bag)) p.bag = [];
+  if (p.bag.length >= MAX_BAG_ITEMS) return false;
+  const uid = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  p.bag.push({ uid, itemId });
+  return true;
+}
+
+function itemRarityOf(itemId) {
+  for (const def of Object.values(EQUIP_SLOTS)) {
+    if (Object.hasOwn(def.items, itemId)) return def.items[itemId].rarity || "common";
+  }
+  return null;
+}
+
+export function dismantleBagIndex(p, index, { critRoll = Math.random() } = {}) {
+  if (!p || !Array.isArray(p.bag) || index < 0 || index >= p.bag.length) return null;
+  const entry = p.bag[index];
+  const rar = itemRarityOf(entry.itemId);
+  if (!rar) { p.bag.splice(index, 1); return null; }
+  const base = DISMANTLE_YIELD[rar] || DISMANTLE_YIELD.common;
+  const jackpot = critRoll < 0.15;
+  const mul = jackpot ? 2 : 1;
+  const cubes = base.cubes * mul;
+  const souls = base.souls * mul;
+  const gold = base.gold * mul;
+  if (!p.mats) p.mats = { cubes: 0, souls: 0 };
+  p.mats.cubes = Math.min(99999, (p.mats.cubes || 0) + cubes);
+  p.mats.souls = Math.min(9999, (p.mats.souls || 0) + souls);
+  p.gold += gold;
+  p.bag.splice(index, 1);
+  return { itemId: entry.itemId, rarity: rar, cubes, souls, gold, jackpot };
+}
+
+export function dismantleByRarities(p, rarities) {
+  if (!p || !Array.isArray(p.bag) || !p.bag.length) return { count: 0, cubes: 0, souls: 0, gold: 0, jackpots: 0 };
+  const allow = new Set(rarities);
+  let count = 0, cubes = 0, souls = 0, gold = 0, jackpots = 0;
+  for (let i = p.bag.length - 1; i >= 0; i--) {
+    const rar = itemRarityOf(p.bag[i].itemId);
+    if (!rar || !allow.has(rar)) continue;
+    const res = dismantleBagIndex(p, i);
+    if (res) {
+      count += 1;
+      cubes += res.cubes;
+      souls += res.souls;
+      gold += res.gold;
+      if (res.jackpot) jackpots += 1;
+    }
+  }
+  return { count, cubes, souls, gold, jackpots };
+}
+
 export function canEquip(classId, slot, id) {
   if (id === null) return slot === "armor" || slot === "ring";
   const items = EQUIP_SLOTS[slot].items;
@@ -154,6 +218,19 @@ export function sanitizeProgress(classId, raw) {
   }
   p.hellTickets = raw.hellTickets !== undefined ? int(raw.hellTickets, 999) : 2;
   p.bestTowerFloor = int(raw.bestTowerFloor, 999);
+  p.epicPity = int(raw.epicPity, 20);
+  if (Array.isArray(raw.bag)) {
+    p.bag = raw.bag
+      .filter((e) => e && typeof e.itemId === "string" && validIds.has(e.itemId))
+      .slice(0, MAX_BAG_ITEMS)
+      .map((e, i) => ({ uid: typeof e.uid === "string" ? e.uid : `b_${i}`, itemId: e.itemId }));
+  }
+  if (raw.mats && typeof raw.mats === "object") {
+    p.mats = {
+      cubes: int(raw.mats.cubes, 99999),
+      souls: int(raw.mats.souls, 9999),
+    };
+  }
   if (raw.sp && typeof raw.sp === "object") {
     let budget = totalSp(p);
     for (const id in raw.sp) {

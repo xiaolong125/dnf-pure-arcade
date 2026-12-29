@@ -12,7 +12,7 @@ import { addCallout, addPopup, addShake, burstParticles, registerCombo, spawnImp
 import { updateHero } from "./hero.js";
 import { updateHints } from "./hints.js";
 import { tickBuffers } from "./input.js";
-import { classEpicWeapon, collectLoot, rollLoot } from "./loot.js";
+import { classEpicWeapon, collectLoot, rollBossClearDrop, rollLoot } from "./loot.js";
 import { MAX_FORGE, MAX_POTS, MAX_TOKENS, START_POTS, START_TOKENS } from "./progress.js";
 import { updateProjectiles } from "./projectiles.js";
 import { currentClassId, switchClass, writeSave } from "./save.js";
@@ -401,8 +401,12 @@ export function flipVictoryCard(idx) {
     sfx.coin();
   } else if (c.kind === "loot") {
     if (c.itemId) {
-      const res = collectLoot(game.progress, c.itemId);
-      vc.notice = res?.isNew ? `★ 解锁装备 ${res.item.name}！` : `重复装备折算 +${res?.bonusGold || 260} 金币！`;
+      const res = collectLoot(game.progress, c.itemId, { toBag: true });
+      vc.notice = res?.isNew
+        ? `★ 解锁装备 [${res.rarity.name}] ${res.item.name}！`
+        : res?.storedInBag
+          ? `获得 [${res.rarity.name}] ${res.item.name}（已放入待分解背包）`
+          : `重复装备折算 +${res?.bonusGold || 260} 金币！`;
     } else {
       game.progress.gold += c.value;
       vc.notice = `获得 ${c.value} 金币！`;
@@ -654,29 +658,37 @@ function updateWorldEffects(dt) {
         }
         sfx.potion();
       } else if (pk.kind === "loot") {
-        const res = collectLoot(game.progress, pk.itemId);
+        const res = collectLoot(game.progress, pk.itemId, { toBag: true });
         if (res) {
           sfx.potion();
           burstParticles(pk.x, pk.z, 18, 20, res.rarity.color, 95, -100);
           if (res.isNew) {
             addPopup(pk.x, pk.z - 42, `★ 解锁 [${res.rarity.name}] ${res.item.name}`, res.rarity.color, 1.15);
+          } else if (res.storedInBag) {
+            addPopup(pk.x, pk.z - 42, `收入分解包: [${res.rarity.name}] ${res.item.name}`, res.rarity.color, 1.0);
           } else {
-            addPopup(pk.x, pk.z - 42, `${res.item.name} 重复 +${res.bonusGold} 金币`, "#ffd347", 1.05);
+            addPopup(pk.x, pk.z - 42, `${res.item.name} 折算 +${res.bonusGold} 金币`, "#ffd347", 1.05);
           }
           writeSave();
         }
       } else if (pk.kind === "epic") {
-        const epicName = CLASSES[h.classId]?.epicName || "[史诗] 赤炎魔剑";
-        const epicItem = classEpicWeapon(h.classId, new Set(game.progress.unlocked || []));
-        if (epicItem && Array.isArray(game.progress.unlocked) && !game.progress.unlocked.includes(epicItem.id)) {
-          game.progress.unlocked.push(epicItem.id);
-        }
+        const { isEpic, drop } = rollBossClearDrop(h.classId, game.progress);
+        const dropRes = drop ? collectLoot(game.progress, drop.id, { toBag: true }) : null;
         game.progress.gold += r.area === 2 ? 1200 : 800;
+        if (!game.progress.mats) game.progress.mats = { cubes: 0, souls: 0 };
+        game.progress.mats.cubes += r.area === 2 ? 12 : 8;
         awardExp(r.area === 2 ? 420 : 280);
         game.epicCollected = true;
-        game.score += 10000;
-        sfx.epicBeam();
-        addPopup(pk.x, pk.z - 40, `获得 ${epicName}!`, "#ffd347", 1.3);
+        game.score += isEpic ? 10000 : 6500;
+        if (isEpic && dropRes) {
+          sfx.epicBeam();
+          addPopup(pk.x, pk.z - 44, `★ 闪光！[史诗] ${dropRes.item.name} !! ★`, "#ffd347", 1.35);
+          addCallout("EPIC SHINE!!", `领主闪光掉落 ${dropRes.item.name}!`, "#ffd347");
+        } else {
+          sfx.questClear();
+          const label = dropRes ? `通关获得 [${dropRes.rarity.name}] ${dropRes.item.name} + 无色晶块` : "领主击破 · 通关奖励!";
+          addPopup(pk.x, pk.z - 40, label, dropRes?.rarity?.color || "#8fe4ff", 1.15);
+        }
         game.mode = "victory";
         game.overlayAt = game.time;
         game.progress.clears += 1;
