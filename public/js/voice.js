@@ -50,7 +50,7 @@ const SKILL_TIER = {
   mag_meteor: "awaken",
 };
 
-const ASSET_VER = typeof location !== "undefined" && location?.protocol?.startsWith("http") ? "?v=20261229b12" : "";
+const ASSET_VER = typeof location !== "undefined" && location?.protocol?.startsWith("http") ? "?v=20261229b13" : "";
 const IDB_NAME = "dnf-pure-custom-voice";
 const IDB_STORE = "clips";
 
@@ -186,7 +186,7 @@ class VoiceEngine {
   clipSource(id) {
     const custom = this.customClips.get(id);
     if (custom) return { kind: "custom", name: custom.name };
-    return { kind: "builtin", name: "真人战斗呐喊 (CC0)" };
+    return { kind: "builtin", name: "日系专业声优 (効果音ラボ)" };
   }
 
   async setCustomClip(id, blobOrFile, filename) {
@@ -253,7 +253,7 @@ class VoiceEngine {
     if (!isAwaken && now - this.lastSkillAt < 260) return null;
     this.lastSkillAt = now;
     const clipId = this.clipForSkill(classId, skillId, isAwaken);
-    this.playClip(clipId, { urgent: isAwaken, gain: isAwaken ? 1.12 : 0.96, rateJitter: isAwaken ? 0 : 0.05 });
+    this.playClip(clipId, { urgent: isAwaken, gain: isAwaken ? 1.12 : 0.96, rateJitter: isAwaken ? 0 : 0.02 });
     return clipId;
   }
 
@@ -264,7 +264,7 @@ class VoiceEngine {
     this.lastKiaiAt = now;
     const cls = ["swordsman", "striker", "ranger", "mage"].includes(classId) ? classId : "swordsman";
     const clipId = `${cls}_light`;
-    this.playClip(clipId, { urgent: false, gain: 0.78, rateJitter: 0.06 });
+    this.playClip(clipId, { urgent: false, gain: 0.78, rateJitter: 0.025 });
     return clipId;
   }
 
@@ -275,7 +275,7 @@ class VoiceEngine {
     this.lastKiaiAt = now;
     const cls = ["swordsman", "striker", "ranger", "mage"].includes(classId) ? classId : "swordsman";
     const clipId = `${cls}_light`;
-    this.playClip(clipId, { urgent: false, gain: 0.68, rateJitter: 0.07 });
+    this.playClip(clipId, { urgent: false, gain: 0.68, rateJitter: 0.025 });
     return clipId;
   }
 }

@@ -630,11 +630,11 @@ function voicePackRows() {
   const rows = [
     {
       cls: "worn",
-      html: `<b style="color:#ffd347">🔊 试听当前职业觉醒 / 怒吼语音</b><i>内置真人战斗配音 (CC0)</i><span>点击立刻试听当前职业的强力技能怒吼（也可直接替换为你本地的 DNF 原版 .ogg / .mp3 语音）</span>`,
+      html: `<b style="color:#ffd347">🔊 试听当前职业觉醒 / 必杀语音</b><i>内置日系专业声优 (効果音ラボ)</i><span>点击立刻试听当前职业的日系声优战斗配音（也可直接替换为你本地的 DNF 原版 .ogg / .mp3 语音）</span>`,
       act: () => {
         sfx.unlock();
         voice.attach(sfx.ctx, sfx.out);
-        const clipId = curCls === "swordsman" ? "swordsman_rage" : `${curCls}_awaken`;
+        const clipId = `${curCls}_awaken`;
         voice.playClip(clipId, { urgent: true, gain: 1.1 });
         return `正在试听「${VOICE_META[clipId]?.name || clipId}」`;
       },
@@ -674,7 +674,7 @@ function voicePackRows() {
   }
   rows.push({
     cls: voice.customClips.size ? "" : "off",
-    html: `<b>恢复默认真人战斗呐喊</b><span>清空已导入的自定义语音包，恢复内置 CC0 真人战斗配音</span>`,
+    html: `<b>恢复默认日系声优配音</b><span>清空已导入的自定义语音包，恢复内置日系专业声优战斗语音</span>`,
     act: () => {
       if (!voice.customClips.size) return "当前全部为内置真人战斗呐喊，无需重置";
       if (!confirm("确定清空所有已导入的自定义语音吗？")) return "";
