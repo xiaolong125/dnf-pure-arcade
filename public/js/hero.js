@@ -15,6 +15,7 @@ import { writeSave } from "./save.js";
 import { settings } from "./settings.js";
 import { spawnProjectile } from "./projectiles.js";
 import { game } from "./state.js";
+import { voice } from "./voice.js";
 import { loadRoom, nearAnvil, nearSeria, restAtTown } from "./world.js";
 
 const DODGE_BASE_CD = 0.45; // Pure DNF Backstep (后跳) short CD (no stamina bar! Perfect Backstep resets it instantly)
@@ -79,7 +80,7 @@ function startHeroState(st) {
 }
 
 const AWAKEN_SUBS = {
-  swordsman: "BLOOD DEMON AWAKENING",
+  swordsman: "EXTREME OVERKILL · 魔狱血刹",
   striker: "THUNDER EMPEROR AWAKENING",
   ranger: "CRIMSON REAPER AWAKENING",
   mage: "ASTRAL METEOR AWAKENING",
@@ -90,7 +91,8 @@ function startAction(id) {
   startHeroState(id);
   h.superArmor = !!act.armor;
   if (act.invuln) h.invuln = Math.max(h.invuln, act.invuln);
-  if (id === h.slots?.awaken && SKILLS[id]) {
+  const isAwaken = id === h.slots?.awaken && !!SKILLS[id];
+  if (isAwaken) {
     game.cutIn = {
       classId: h.classId,
       title: SKILLS[id].name,
@@ -99,6 +101,11 @@ function startAction(id) {
       age: 0,
       dur: 1.05,
     };
+  }
+  if (SKILLS[id]) {
+    voice.playSkill(h.classId, id, { isAwaken, audioCtx: sfx.ctx, audioOut: sfx.out });
+  } else if (id === "atk3" || id === "str_atk4" || id === "rng_atk3" || id === "mag_atk3") {
+    voice.playComboFinisher(h.classId);
   }
   if (act.start) runFx(act.start, 0);
 }

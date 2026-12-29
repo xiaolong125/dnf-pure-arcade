@@ -340,3 +340,25 @@ test("第三批终局玩法：地下城选图、深渊派对恶魔柱必掉史�
   assert.equal(game.tower.floor, 2, "倒计时结束后应自动进入第2层");
   render();
 });
+
+test("狂战士技能重制与角色技能语音引擎", async () => {
+  const { CLASSES } = await import("../public/js/data/classes.js");
+  const { SKILLS } = await import("../public/js/data/skills.js");
+  const { voice } = await import("../public/js/voice.js");
+
+  assert.equal(CLASSES.swordsman.name, "狂战士");
+  assert.equal(SKILLS.upper.name, "上挑");
+  assert.equal(SKILLS.swd_rush.name, "十字斩");
+  assert.equal(SKILLS.slam.name, "崩山击");
+  assert.equal(SKILLS.swd_sweep.name, "怒气爆发");
+  assert.equal(SKILLS.dash3.name, "崩山裂地斩");
+  assert.equal(SKILLS.whirl.name, "嗜魂封魔斩");
+  assert.equal(SKILLS.blood_oath.name, "暴走");
+  assert.equal(SKILLS.awaken.name, "魔狱血刹");
+
+  voice.lastSkillAt = 0;
+  const line = voice.playSkill("swordsman", "slam");
+  assert.ok(line && line.includes("崩山击"), "崩山击应返回狂战士专属台词");
+  const awkLine = voice.playSkill("swordsman", "awaken", { isAwaken: true });
+  assert.ok(awkLine && awkLine.includes("魔狱血刹"), "觉醒应返回魔狱血刹台词");
+});

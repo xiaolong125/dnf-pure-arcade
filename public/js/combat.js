@@ -10,6 +10,7 @@ import { allClassItems, rollLoot } from "./loot.js";
 import { gainExp, grantCard } from "./progress.js";
 import { writeSave } from "./save.js";
 import { game } from "./state.js";
+import { voice } from "./voice.js";
 
 const isBossEnemy = (e) => e.type === "boss" || e.type === "frost_boss";
 
@@ -381,6 +382,7 @@ function perfectDodge(hero) {
   hero.critNext = 2.5;
   if (game.slowMoTimer <= 0) { game.slowMoTimer = 0.35; game.timeScale = 0.35; }
   sfx.launch();
+  voice.playPerfectBackstep(hero.classId);
   addPopup(hero.x, hero.z - 62, "完美后跳! 冷却重置", "#8fe4ff", 1.15);
   addCallout("PERFECT!", "完美后跳 · 必暴击", "#8fe4ff");
   burstParticles(hero.x, hero.z, 26, 18, "#8fe4ff", 120, 0);

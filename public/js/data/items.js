@@ -8,12 +8,12 @@ export const RARITY = {
 
 // `skill` is the first U press, `skill2` is the second U press within the chain window
 export const WEAPONS = {
-  // 赤鬼刃客
-  rusty_greatsword: { name: "锈铁阔剑", rarity: "common", classId: "swordsman", atk: 0, vfxColor: "#ff5c6c", skill: "slam", skill2: "swd_sweep", desc: "攻守均衡的阔剑，两招均可破霸体" },
-  gale_rapier: { name: "疾风细剑", rarity: "rare", classId: "swordsman", atk: -2, vfxColor: "#7ef0a6", skill: "swd_stabs", skill2: "dash3", desc: "连刺起手接三段高速突进" },
-  crimson_sword: { name: "赤炎魔剑", rarity: "epic", classId: "swordsman", atk: 5, vfxColor: "#ff6b35", skill: "fire_wave", skill2: "swd_blaze", extraPillars: 2, desc: "觉醒额外召出 2 根剑柱" },
-  frost_greatsword: { name: "霜寒巨剑", rarity: "rare", classId: "swordsman", atk: -1, vfxColor: "#58d5ff", skill: "swd_icicle", skill2: "swd_frost", desc: "冰棱接霜月剑气，附带减速 4 秒" },
-  blood_katana: { name: "噬血妖刀", rarity: "epic", classId: "swordsman", atk: 5, vfxColor: "#ff2e63", skill: "swd_bloodmoon", skill2: "swd_phantom", mods: { killMp: 4 }, desc: "击杀回复 4 点蓝" },
+  // 狂战士 (狱血魔神)
+  rusty_greatsword: { name: "锈铁阔剑", rarity: "common", classId: "swordsman", atk: 0, vfxColor: "#ff5c6c", skill: "slam", skill2: "swd_sweep", desc: "狂战标配巨剑：崩山击接怒气爆发，两招均可破霸体" },
+  gale_rapier: { name: "疾风细剑", rarity: "rare", classId: "swordsman", atk: -2, vfxColor: "#7ef0a6", skill: "swd_stabs", skill2: "dash3", desc: "嗜血狂斩起手接崩山裂地斩三段突进" },
+  crimson_sword: { name: "赤炎魔剑", rarity: "epic", classId: "swordsman", atk: 5, vfxColor: "#ff6b35", skill: "fire_wave", skill2: "swd_blaze", extraPillars: 2, desc: "血气之刃接鲜血暴掠，魔狱血刹额外召出 2 根血柱" },
+  frost_greatsword: { name: "霜寒巨剑", rarity: "rare", classId: "swordsman", atk: -1, vfxColor: "#58d5ff", skill: "swd_icicle", skill2: "swd_frost", desc: "寒血地裂接极冰血斩，附带减速 4 秒" },
+  blood_katana: { name: "噬血妖刀", rarity: "epic", classId: "swordsman", atk: 5, vfxColor: "#ff2e63", skill: "swd_bloodmoon", skill2: "swd_phantom", mods: { killMp: 4 }, desc: "血之狂暴接嗜魂之手，击杀回复 4 点蓝" },
   // 雷鸣拳皇
   brass_gauntlets: { name: "黄铜重拳套", rarity: "common", classId: "striker", atk: 0, vfxColor: "#ffb84d", skill: "str_inch", skill2: "str_ram", desc: "刚猛破防的霸体寸拳与撼山撞" },
   cyclone_greaves: { name: "疾风战胫", rarity: "rare", classId: "striker", atk: -1, vfxColor: "#5eead4", skill: "str_kick", skill2: "str_moon", desc: "高速腾空连环飞踢穿怪" },

@@ -9,6 +9,7 @@ import { handleMenuKey, openMenu } from "./menu.js";
 import { currentClassId } from "./save.js";
 import { canvas } from "./screen.js";
 import { game } from "./state.js";
+import { voice } from "./voice.js";
 import { continueFromOverlay, flipVictoryCard, selectClass, startRun } from "./world.js";
 
 const isOverlay = () => ["title", "revive", "victory", "gameover"].includes(game.mode);
@@ -406,6 +407,7 @@ export function tickBuffers(dt) {
 }
 
 export function updateMuteBtn() {
+  voice.muted = sfx.muted;
   const icon = sfx.muted ? "🔇" : "🔊";
   const lbl = sfx.muted ? " 静音" : " 音效";
   const btn = document.getElementById("btn-mute");

@@ -4,6 +4,7 @@ const SETTINGS_KEY = "dnf-pure-arcade-settings";
 const DEFAULTS = {
   bgmVol: 1,
   sfxVol: 1,
+  voiceVol: 1,
   shake: true,
   zAssist: "auto", // "auto" (enabled on touch) | "on" | "off"
 };
@@ -15,6 +16,7 @@ function loadSettings() {
     return {
       bgmVol: typeof raw.bgmVol === "number" && Number.isFinite(raw.bgmVol) ? Math.max(0, Math.min(1, raw.bgmVol)) : 1,
       sfxVol: typeof raw.sfxVol === "number" && Number.isFinite(raw.sfxVol) ? Math.max(0, Math.min(1, raw.sfxVol)) : 1,
+      voiceVol: typeof raw.voiceVol === "number" && Number.isFinite(raw.voiceVol) ? Math.max(0, Math.min(1, raw.voiceVol)) : 1,
       shake: raw.shake !== false,
       zAssist: ["auto", "on", "off"].includes(raw.zAssist) ? raw.zAssist : "auto",
     };

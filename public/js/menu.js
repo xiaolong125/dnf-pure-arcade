@@ -18,6 +18,7 @@ import { QUESTS, activeQuest, claimQuest, questState } from "./quests.js";
 import { exportSave, exportSaveCode, importSave, importSaveCode, resetCurrent, writeSave } from "./save.js";
 import { saveSettings, settings } from "./settings.js";
 import { game } from "./state.js";
+import { voice } from "./voice.js";
 import { launchDungeon, startRun, startTower, travelTo } from "./world.js";
 
 const panel = document.getElementById("menu");
@@ -539,6 +540,15 @@ function saveRows() {
         saveSettings();
         if (settings.sfxVol > 0) sfx.coin();
         return `战斗音效音量已设为 ${Math.round(settings.sfxVol * 100)}%`;
+      },
+    },
+    {
+      html: `<b>🗣️ 角色技能语音：${Math.round((settings.voiceVol ?? 1) * 100)}%</b><span>释放技能与觉醒时触发角色热血语音（点击切换音量/关闭）</span>`,
+      act: () => {
+        settings.voiceVol = nextVol(settings.voiceVol ?? 1);
+        saveSettings();
+        if (settings.voiceVol > 0) voice.playSkill(h.classId, h.slots.weapon, { isAwaken: true, audioCtx: sfx.ctx, audioOut: sfx.out });
+        return settings.voiceVol > 0 ? `技能语音音量已设为 ${Math.round(settings.voiceVol * 100)}%` : "已关闭角色技能语音";
       },
     },
     {

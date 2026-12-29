@@ -1,5 +1,6 @@
 import { bgm } from "./bgm.js";
 import { settings } from "./settings.js";
+import { voice } from "./voice.js";
 
 class SoundEngine {
   constructor() {
@@ -31,6 +32,7 @@ class SoundEngine {
       bgm.attach(this.ctx, this.out);
     }
     bgm.onUserGesture();
+    voice.unlock();
   }
   _noise(dur, vol = 0.14, hp = 600, lp = 4200) {
     if (this.muted || !this.ctx || settings.sfxVol <= 0) return;
