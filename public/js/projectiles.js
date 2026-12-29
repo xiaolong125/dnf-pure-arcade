@@ -1,6 +1,7 @@
 import { renderArcaneOrb, staffHeight } from "./arcane.js";
 import { SLASH_FRAMES, SLASH_SIZE } from "./assets.js";
 import { sfx } from "./audio.js";
+import { renderBloodCrossWave } from "./blade.js";
 import { applyZoneHit } from "./combat.js";
 import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
 import { ROOMS } from "./data/rooms.js";
@@ -22,6 +23,7 @@ import { renderOrb } from "./strikes.js";
 // `life` (seconds, instead of speed and range) stays put, or with `follow` on the hero; `inert` only hurts when it explodes.
 // `homing` steers across the lanes in px/s, `weave` swings that many px around its line.
 const KINDS = {
+  bloodCrossWave: { speed: 340, range: 220, rx: 24, rz: 32, up: 32, bladeCross: true, trail: "#ff1e3c" },
   fireWave:     { speed: 330, range: 300, rx: 16, rz: 26, up: 30, frames: "wave", trail: "#ff8c2e" },
   thunderWave:  { speed: 350, range: 290, rx: 16, rz: 26, up: 30, orb: true, trail: "#5cc8ff" },
   bullet:       { speed: 460, range: 320, rx: 14, rz: 28, up: 34, look: "tracer", flash: [11, GOLD, "gold"], burst: ["spark", 0.16], trail: "#ffd347", singleHit: true },
@@ -142,6 +144,7 @@ function seek(p, k, dt) {
 
 export function renderProjectile(p, front = false) {
   const k = KINDS[p.kind];
+  if (k.bladeCross) return renderBloodCrossWave(p);
   if (k.orb) return renderOrb(p, Math.round(p.x - game.camX), Math.round(p.z - k.up));
   if (k.look) return renderBullet(p, k);
   if (k.arcane) {

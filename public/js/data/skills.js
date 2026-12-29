@@ -34,8 +34,8 @@ export const ATTACKS = {
     sprite: { phases: [[0.12, "windup"], [0.24, "slam"], [1, "rec1"]] }, lunge: 88, drag: 0.03,
     start: [["sfx", "swing", 0.82]],
     events: [{ at: 0.12, fx: [
-      ["sfx", "slam"], ["slash", "cleave"], ["shock", 40, 46],
-      ["burst", 38, 4, 14, "#ff6b4a", 120, 280],
+      ["sfx", "heavySlash"], ["slash", "cleave"], ["shock", 40, 48],
+      ["burst", 38, 12, 18, "#ff1e3c", 135, 260],
     ] }],
     hits: [{ from: 0.12, to: 0.24, reach: 70, zTol: 30, mult: 1.62, kbX: 155, launch: 175, heavy: true, hitStop: 0.105, shake: 6, mpGain: 8 }],
     cancelAt: 0.22, recoverAt: 0.28, end: 0.36,
@@ -143,15 +143,15 @@ export const SKILLS = {
     cancelAt: 0.20, end: 0.28,
   },
   slam: {
-    name: "崩山击", short: "崩山", icon: "崩", desc: "跃起重砸引爆漫天血气岩浆冲击波，附带出血灼伤并破霸体", cd: 4.5, mp: 18, color: "#ff4757",
+    name: "崩山击", short: "崩山", icon: "崩", desc: "低空跃起巨剑重砸，炸出宽阔血气血池与四溅血浪并破霸体", cd: 4.5, mp: 18, color: "#ff2a4d",
     sprite: { rise: "windup", fall: "slam" }, armor: true, ghosts: true, steerZ: 35,
-    start: [["push", 155], ["leap", 195], ["sfx", "jump"], ["popup", 62, "崩山击!", "#ff5e6c", 1.15]],
+    start: [["push", 160], ["leap", 190], ["sfx", "jump"], ["popup", 62, "崩山击!", "#ff425e", 1.18]],
     land: {
       fx: [
-        ["stop"], ["sfx", "slam"], ["shake", 9], ["touchdown"], ["slash", "bloodMountain", 0.58], ["shock", 34, 92],
-        ["burst", 34, 8, 32, "#ff1e3c", 170, 320], ["burst", 34, 4, 18, "#ff7a45", 135, 260],
+        ["stop"], ["sfx", "bloodBoom"], ["shake", 9.5], ["touchdown"], ["slash", "bloodMountain", 0.64], ["shock", 36, 98],
+        ["burst", 36, 10, 34, "#ff1838", 180, 320], ["burst", 36, 6, 18, "#ff8260", 145, 260],
       ],
-      hit: { reach: 98, back: 30, zTol: 42, mult: 3.1, kbX: 130, launch: 235, heavy: true, breakArmor: true, hitStop: 0.13, shake: 9, status: { burn: 2.5 } },
+      hit: { reach: 102, back: 32, zTol: 44, mult: 3.1, kbX: 130, launch: 235, heavy: true, breakArmor: true, hitStop: 0.13, shake: 9.5, status: { burn: 2.5 } },
     },
     linkAt: 0, end: 0.52,
   },
@@ -171,12 +171,12 @@ export const SKILLS = {
     end: 0.52,
   },
   awaken: {
-    name: "魔狱血刹", short: "血刹", icon: "煞", desc: "狱血魔神觉醒！凝结魔狱巨型血剑贯落血海，血柱连环喷发", cd: 12.0, mp: 35, color: "#ff2e5c",
-    sprite: { first: "windup", until: 0.22, then: "slam" }, armor: true, invuln: 0.9, drag: 0,
-    start: [["stop"], ["dim", 0.68], ["sfx", "awaken"], ["shake", 6.5], ["slash", "bloodAwaken", 0.92], ["popup", 68, "魔狱血刹!!", "#ff4768", 1.38]],
-    chargeUntil: 0.20,
-    events: [{ at: 0.22, fx: [["sfx", "slam"], ["shake", 11], ["flash", 0.22], ["shock", 84, 110], ["burst", 84, 14, 34, "#ff1e3c", 190, 260], ["pillars"]] }],
-    end: 0.74,
+    name: "魔狱血刹", short: "血刹", icon: "煞", desc: "狱血魔神觉醒！魔狱血魔巨剑贯落血海，冲天血柱连环喷发", cd: 12.0, mp: 35, color: "#ff1c3c",
+    sprite: { first: "windup", until: 0.24, then: "slam" }, armor: true, invuln: 0.92, drag: 0,
+    start: [["stop"], ["dim", 0.70], ["sfx", "awaken"], ["shake", 7], ["slash", "bloodAwaken", 0.96], ["popup", 68, "魔狱血刹!!", "#ff3858", 1.4]],
+    chargeUntil: 0.22,
+    events: [{ at: 0.24, fx: [["sfx", "bloodBoom"], ["shake", 11.5], ["flash", 0.24], ["shock", 96, 118], ["burst", 96, 16, 36, "#ff1838", 195, 260], ["pillars"]] }],
+    end: 0.76,
   },
 
   // ---- weapon arts (Berserker)
@@ -412,7 +412,7 @@ export const SKILLS = {
     sprite: { first: "windup", until: 0.12, then: "atk2" }, drag: 0.02,
     start: [["sfx", "cast", 0.75], ["slash", "sigilVoid", 0.45], ["popup", 62, "双星轨!", "#e2b8ff", 1.05]],
     events: [{ at: 0.12, fx: [["sfx", "launch"], ["shake", 4], ["slash", "castFlash", 0.2],
-      ...[1, -1].map((phase) => ["projectile", "twinStar", { phase, mult: 1.45, kbX: 60, launch: 120, heavy: true, hitStop: 0.045 }])] }],
+      ...[1, -1].map((phase) => ["projectile", "twinStar", { phase, mult: 1.40, kbX: 60, launch: 120, heavy: true, hitStop: 0.045 }])] }],
     end: 0.42,
   },
   mag_meteor: {
@@ -473,20 +473,21 @@ export const SKILLS = {
 
   // ---- relic skills, berserker (狂战士)
   whirl: {
-    name: "嗜魂封魔斩", short: "大吸", icon: "吸", cd: 5, mp: 18, color: "#ff4264", desc: "前方展开巨大血气黑红漩涡强力吸聚敌人，随后血刃十字斩爆",
-    sprite: { first: "windup", until: 0.42, then: "slam" }, armor: true, drag: 0,
-    start: [["stop"], ["sfx", "portal"], ["slash", "bloodVortex", 0.62], ["popup", 62, "嗜魂封魔斩!", "#ff5270", 1.15]],
+    name: "嗜魂封魔斩", short: "大吸", icon: "吸", cd: 5, mp: 18, color: "#ff2a4d", desc: "身前展开巨型黑红血气旋风四段强吸聚怪，随后巨型血刃一刀劈飞",
+    sprite: { first: "windup", until: 0.48, then: "atk1" }, armor: true, drag: 0,
+    start: [["stop"], ["sfx", "portal"], ["slash", "bloodVortex", 0.72], ["popup", 62, "嗜魂封魔斩!", "#ff425e", 1.18]],
     events: [
-      { at: 0.06, fx: [["sfx", "swing", 0.9], ["burst", 42, 26, 12, "#ff1e3c", 95, 60]] },
-      { at: 0.18, fx: [["rehit"], ["sfx", "swing", 1.05], ["burst", 42, 26, 12, "#ff1e3c", 95, 60]] },
-      { at: 0.30, fx: [["rehit"], ["sfx", "swing", 1.2], ["burst", 42, 26, 14, "#ff2e4c", 105, 60]] },
-      { at: 0.42, fx: [["rehit"], ["sfx", "slam"], ["shake", 8], ["slash", "bloodCross", 0.36], ["shock", 42, 76], ["burst", 42, 18, 24, "#ff1e3c", 160, 220]] },
+      { at: 0.06, fx: [["sfx", "swing", 0.88], ["burst", 54, 28, 12, "#ff1838", 105, 60]] },
+      { at: 0.17, fx: [["rehit"], ["sfx", "swing", 1.0], ["burst", 54, 28, 12, "#ff1838", 105, 60]] },
+      { at: 0.28, fx: [["rehit"], ["sfx", "swing", 1.12], ["burst", 54, 28, 14, "#ff2a4d", 115, 60]] },
+      { at: 0.39, fx: [["rehit"], ["sfx", "swing", 1.24], ["burst", 54, 28, 14, "#ff2a4d", 115, 60]] },
+      { at: 0.50, fx: [["rehit"], ["sfx", "heavySlash"], ["sfx", "bloodBoom"], ["shake", 9], ["slash", "bloodCross", 0.38], ["shock", 56, 86], ["burst", 56, 20, 28, "#ff1838", 175, 220]] },
     ],
     hits: [
-      { from: 0.06, to: 0.38, radial: true, reach: 96, back: 44, zTol: 44, mult: 0.48, pull: 185, juggleLift: 80, hitStop: 0.025 },
-      { from: 0.42, to: 0.56, radial: true, reach: 96, back: 44, zTol: 44, mult: 1.45, kbX: 130, launch: 205, heavy: true, breakArmor: true, hitStop: 0.09, status: { burn: 2.5 } },
+      { from: 0.06, to: 0.46, radial: true, reach: 112, back: 46, zTol: 48, mult: 0.36, pull: 215, juggleLift: 75, hitStop: 0.022 },
+      { from: 0.50, to: 0.64, radial: true, reach: 112, back: 46, zTol: 48, mult: 1.65, kbX: 155, launch: 215, heavy: true, breakArmor: true, hitStop: 0.10, status: { burn: 2.5 } },
     ],
-    end: 0.62,
+    end: 0.72,
   },
   summon_bones: {
     name: "血魔召唤", short: "血魔", icon: "魔", cd: 14, mp: 25, color: "#ff5e7a", desc: "召来血骸战士助战 8 秒，并替你吸引敌人",
@@ -648,16 +649,19 @@ export const SKILLS = {
 
   // ---- class skills (H)
   swd_rush: {
-    name: "十字斩", short: "十字", icon: "十", cd: 5, mp: 14, color: "#ff2e4c", desc: "高速突进挥出巨大猩红十字血斩并引爆出血，可取消接其他技能",
-    sprite: { first: "dash", until: 0.12, then: "atk2" }, armor: true, ghosts: true, drag: 0.015,
-    dash: { until: 0.18, speed: 380, steerZ: 60, trail: { chance: 0.75, fx: ["burst", -10, 24, 2, "#ff1e3c", 60, 80] } },
-    start: [["sfx", "swing", 1.3], ["slash", "bloodCross", 0.42], ["popup", 62, "十字斩!", "#ff3c58", 1.15]],
+    name: "十字斩", short: "十字", icon: "十", cd: 5, mp: 14, color: "#ff1e3c", desc: "原地竖劈接横斩画出血红「十」字，向前推出巨大血刃十字波并出血",
+    sprite: { first: "atk1", until: 0.13, then: "atk2" }, armor: true, drag: 0.02,
+    start: [["push", 95], ["sfx", "crossSlash"], ["slash", "bloodCross", 0.40], ["popup", 62, "十字斩!", "#ff2e4c", 1.18]],
     events: [
-      { at: 0.12, fx: [["rehit"], ["sfx", "slam"], ["shake", 4.5], ["burst", 42, 30, 16, "#ff1e3c", 130, 160]] },
+      { at: 0.13, fx: [
+        ["rehit"], ["sfx", "heavySlash"], ["shake", 5],
+        ["burst", 40, 32, 16, "#ff1838", 135, 160],
+        ["projectile", "bloodCrossWave", { mult: 1.1, kbX: 75, launch: 115, heavy: true, hitStop: 0.055, status: { burn: 2.5 } }],
+      ] },
     ],
     hits: [
-      { from: 0, to: 0.12, reach: 66, back: 20, zTol: 32, mult: 1.05, kbX: 28, hitStop: 0.045 },
-      { from: 0.12, to: 0.24, reach: 78, back: 22, zTol: 34, mult: 1.15, kbX: 65, launch: 120, heavy: true, hitStop: 0.075, status: { burn: 2.5 } },
+      { from: 0.02, to: 0.12, reach: 68, back: 18, zTol: 32, mult: 0.95, kbX: 24, hitStop: 0.045 },
+      { from: 0.13, to: 0.24, reach: 78, back: 18, zTol: 34, mult: 0.85, kbX: 55, launch: 115, heavy: true, hitStop: 0.065, status: { burn: 2.5 } },
     ],
     cancelAt: 0.26, end: 0.36,
   },
@@ -683,18 +687,22 @@ export const SKILLS = {
 
   // ---- second weapon skills (Y) and the newer weapons, berserker (狂战士)
   swd_sweep: {
-    name: "怒气爆发", short: "怒气", icon: "怒", cd: 6, mp: 16, color: "#ff2640", desc: "周身地面连环喷涌猩红血气岩浆柱，两段破霸体浮空炸裂",
-    sprite: { first: "windup", until: 0.14, then: "upper" }, armor: true, drag: 0,
-    start: [["stop"], ["sfx", "awaken"], ["popup", 62, "怒气爆发!!", "#ff3858", 1.22]],
+    name: "怒气爆发", short: "怒气", icon: "怒", cd: 6, mp: 16, color: "#ff1c3c", desc: "震裂脚下炸出沸腾血池，四段高频冲天血浆火山浮空连爆并破霸体",
+    sprite: { first: "windup", until: 0.10, then: "upper" }, armor: true, drag: 0,
+    start: [["stop"], ["sfx", "awaken"], ["popup", 62, "怒气爆发!!", "#ff2a4d", 1.25]],
     events: [
-      { at: 0.14, fx: [["sfx", "slam"], ["shake", 8.5], ["slash", "outrageBreak", 0.56], ["shock", 0, 88], ["burst", 0, 14, 28, "#ff1e3c", 170, 260]] },
-      { at: 0.28, fx: [["rehit"], ["sfx", "slam"], ["shake", 7.5], ["burst", 0, 24, 24, "#ff6848", 180, 240]] },
+      { at: 0.10, fx: [["sfx", "bloodBoom"], ["shake", 9], ["slash", "outrageBreak", 0.66], ["shock", 0, 96], ["burst", 0, 16, 26, "#ff1838", 175, 260]] },
+      { at: 0.19, fx: [["rehit"], ["sfx", "slam"], ["shake", 6.5], ["burst", 0, 26, 18, "#ff6848", 165, 240]] },
+      { at: 0.28, fx: [["rehit"], ["sfx", "slam"], ["shake", 6.5], ["burst", 0, 32, 18, "#ff1838", 175, 240]] },
+      { at: 0.37, fx: [["rehit"], ["sfx", "bloodBoom"], ["shake", 8.5], ["shock", 0, 102], ["burst", 0, 36, 26, "#ff7852", 190, 240]] },
     ],
     hits: [
-      { from: 0.14, to: 0.26, radial: true, reach: 86, back: 86, zTol: 44, mult: 1.45, kbX: 45, launch: 215, heavy: true, breakArmor: true, hitStop: 0.065, shake: 7 },
-      { from: 0.28, to: 0.42, radial: true, reach: 92, back: 92, zTol: 46, mult: 1.55, kbX: 165, launch: 195, heavy: true, breakArmor: true, hitStop: 0.095, shake: 8, status: { burn: 3 } },
+      { from: 0.10, to: 0.18, radial: true, reach: 90, back: 90, zTol: 46, mult: 0.78, kbX: 22, launch: 215, heavy: true, breakArmor: true, hitStop: 0.035, shake: 6 },
+      { from: 0.19, to: 0.27, radial: true, reach: 94, back: 94, zTol: 46, mult: 0.78, kbX: 20, juggleLift: 175, hitStop: 0.03, shake: 5 },
+      { from: 0.28, to: 0.36, radial: true, reach: 94, back: 94, zTol: 46, mult: 0.80, kbX: 24, juggleLift: 185, hitStop: 0.03, shake: 5 },
+      { from: 0.37, to: 0.47, radial: true, reach: 98, back: 98, zTol: 48, mult: 1.12, kbX: 175, launch: 205, heavy: true, breakArmor: true, hitStop: 0.09, shake: 8.5, status: { burn: 3 } },
     ],
-    end: 0.48,
+    end: 0.50,
   },
   swd_stabs: {
     name: "嗜血狂斩", short: "狂斩", icon: "斩", cd: 5.5, mp: 16, color: "#ff5c78", desc: "开启双刀血气连斩六下，攻距更远",

@@ -50,7 +50,11 @@ const SKILL_TIER = {
   mag_meteor: "awaken",
 };
 
-const ASSET_VER = typeof location !== "undefined" && location?.protocol?.startsWith("http") ? "?v=20261229b15" : "";
+const ASSET_VER = typeof location !== "undefined" && location?.protocol?.startsWith("http") ? "?v=20261229b16" : "";
+const ALT_CLIPS = {
+  swordsman_heavy: ["swordsman_heavy", "swordsman_heavy2"],
+  swordsman_rage: ["swordsman_rage", "swordsman_rage2"],
+};
 const IDB_NAME = "dnf-pure-custom-voice";
 const IDB_STORE = "clips";
 
@@ -174,7 +178,8 @@ class VoiceEngine {
 
   _preloadAll() {
     this.loading = true;
-    for (const id of VOICE_CLIPS) {
+    const allIds = [...new Set([...VOICE_CLIPS, ...Object.values(ALT_CLIPS).flat()])];
+    for (const id of allIds) {
       fetch(`assets/voice/${id}.mp3${ASSET_VER}`)
         .then((r) => (r.ok ? r.arrayBuffer() : null))
         .then((ab) => (ab && this.ctx ? this.ctx.decodeAudioData(ab) : null))
@@ -186,7 +191,7 @@ class VoiceEngine {
   clipSource(id) {
     const custom = this.customClips.get(id);
     if (custom) return { kind: "custom", name: custom.name };
-    return { kind: "builtin", name: "日系专业声优 (効果音ラボ)" };
+    return { kind: "builtin", name: "暗黑日系声优 (ユーフルカ)" };
   }
 
   async setCustomClip(id, blobOrFile, filename) {
@@ -223,7 +228,16 @@ class VoiceEngine {
     if (!clipId || this.muted || (settings.voiceVol ?? 1) <= 0) return false;
     if (!this.ctx) return false;
     const custom = this.customClips.get(clipId);
-    const buf = custom?.buffer || this.buffers.get(clipId);
+    let buf = custom?.buffer || null;
+    if (!buf) {
+      const alts = ALT_CLIPS[clipId];
+      if (alts) {
+        this._altIdx = ((this._altIdx || 0) + 1) % alts.length;
+        buf = this.buffers.get(alts[this._altIdx]) || this.buffers.get(clipId);
+      } else {
+        buf = this.buffers.get(clipId);
+      }
+    }
     if (!buf) return false;
     try {
       if (this.activeSrc) {

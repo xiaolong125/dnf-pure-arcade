@@ -2,11 +2,45 @@ import { bgm } from "./bgm.js";
 import { settings } from "./settings.js";
 import { voice } from "./voice.js";
 
+const SFX_SAMPLES = ["slash", "heavy_slash", "cross_slash", "explosion", "charge"];
+const SFX_VER = typeof location !== "undefined" && location?.protocol?.startsWith("http") ? "?v=20261229b16" : "";
+
 class SoundEngine {
   constructor() {
     this.ctx = null;
     this.out = null;
     this.muted = false;
+    this.samples = new Map();
+    this.samplesLoading = false;
+  }
+  _preloadSamples() {
+    if (this.samplesLoading || !this.ctx || typeof fetch !== "function" || typeof location === "undefined" || !location?.protocol?.startsWith("http")) return;
+    this.samplesLoading = true;
+    for (const id of SFX_SAMPLES) {
+      fetch(`assets/sfx/${id}.mp3${SFX_VER}`)
+        .then((r) => (r.ok ? r.arrayBuffer() : null))
+        .then((ab) => (ab && this.ctx && typeof this.ctx.decodeAudioData === "function" ? this.ctx.decodeAudioData(ab) : null))
+        .then((buf) => { if (buf) this.samples.set(id, buf); })
+        .catch(() => {});
+    }
+  }
+  _playSample(id, vol = 0.72, rate = 1.0) {
+    if (this.muted || !this.ctx || settings.sfxVol <= 0) return false;
+    const buf = this.samples.get(id);
+    if (!buf) return false;
+    try {
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = Math.max(0.75, Math.min(1.35, rate));
+      const g = this.ctx.createGain();
+      g.gain.value = Math.min(1.2, vol * settings.sfxVol);
+      src.connect(g);
+      g.connect(this.out || this.ctx.destination);
+      src.start(0);
+      return true;
+    } catch {
+      return false;
+    }
   }
   unlock() {
     if (!this.ctx) {
@@ -29,6 +63,7 @@ class SoundEngine {
     }
     if (this.ctx) {
       if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+      this._preloadSamples();
       bgm.attach(this.ctx, this.out);
       voice.attach(this.ctx, this.out);
     }
@@ -68,8 +103,23 @@ class SoundEngine {
     osc.start(t); osc.stop(t + dur + 0.01);
   }
   swing(pitch = 1) {
-    this._noise(0.09, 0.11, 900 * pitch, 3400 * pitch);
-    this._tone("triangle", 340 * pitch, 110 * pitch, 0.08, 0.08);
+    if (!this._playSample("slash", 0.54, 0.92 + (pitch - 1) * 0.45)) {
+      this._noise(0.09, 0.11, 900 * pitch, 3400 * pitch);
+      this._tone("triangle", 340 * pitch, 110 * pitch, 0.08, 0.08);
+    }
+  }
+  crossSlash() {
+    this._playSample("cross_slash", 0.68, 1.0);
+    this._noise(0.09, 0.11, 1400, 4800);
+  }
+  heavySlash() {
+    this._playSample("heavy_slash", 0.78, 0.98);
+    this._tone("sawtooth", 145, 38, 0.20, 0.18);
+  }
+  bloodBoom() {
+    this._playSample("explosion", 0.76, 1.06);
+    this._noise(0.24, 0.22, 80, 1000);
+    this._tone("sawtooth", 110, 24, 0.30, 0.24);
   }
   punch(pitch = 1) {
     this._noise(0.07, 0.14, 1200 * pitch, 4800);
@@ -106,14 +156,15 @@ class SoundEngine {
     this._noise(0.10, 0.14, 800, 4800);
   }
   slam() {
-    this._noise(0.28, 0.30, 80, 1100);
-    this._tone("sawtooth", 120, 26, 0.32, 0.28);
-    this._tone("triangle", 190, 45, 0.24, 0.18, 0.03);
+    this._playSample("heavy_slash", 0.58, 0.88);
+    this._noise(0.28, 0.26, 80, 1100);
+    this._tone("sawtooth", 120, 26, 0.32, 0.24);
+    this._tone("triangle", 190, 45, 0.24, 0.16, 0.03);
   }
   awaken() {
-    this._tone("sawtooth", 140, 420, 0.35, 0.16);
-    this._tone("square", 220, 660, 0.28, 0.10, 0.08);
-    this._noise(0.35, 0.22, 160, 2400);
+    this._playSample("charge", 0.72, 1.0);
+    this._tone("sawtooth", 140, 420, 0.35, 0.14);
+    this._tone("square", 220, 660, 0.28, 0.09, 0.08);
   }
   jump() { this._tone("triangle", 180, 380, 0.09, 0.09); }
   hurt() {

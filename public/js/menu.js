@@ -690,7 +690,7 @@ function voicePackRows() {
 
 function voicePackFooter() {
   const customCnt = VOICE_CLIPS.filter((id) => voice.clipSource(id).kind === "custom").length;
-  return `已导入自定义语音 <em>${customCnt}/${VOICE_CLIPS.length}</em>　提示：用 DNF Extractor 解包客户端 <em>SoundPacks/sounds_char_swordman.npk</em> 得到的 .ogg 即可直接导入！`;
+  return `已导入自定义语音 <em>${customCnt}/${VOICE_CLIPS.length}</em>　内置音声：ユーフルカ / 効果音ラボ　·　支持导入你自己的 DNF <em>sounds_char_swordman.npk</em> 解包 .ogg！`;
 }
 
 function saveRows() {

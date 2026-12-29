@@ -1,4 +1,4 @@
-// Authentic DNF Berserker (狂战士 · 狱血魔神) blood-magic VFX renderer.
+// Authentic Original-DNF Berserker (狂战士 · 狱血魔神) blood-magic VFX renderer.
 // Every effect is 100% deterministic (zero Math.random) so combat RNG & replay determinism stay intact.
 import { EMBER, block, bolt, noise, ring } from "./pixels.js";
 import { ctx, linearGrad, radialGrad, setSmooth } from "./screen.js";
@@ -7,79 +7,111 @@ import { game } from "./state.js";
 const CRIMSON = ["#4a0616", "#d9163a", "#ff7a92", "#fff2e6"];
 const MAGMA = ["#38040e", "#ff1e3c", "#ff7a45", "#fff4cc"];
 
-// Helper: draw a glowing tapered energy slash bar between (x1,y1) and (x2,y2)
+// Helper: draw a glowing tapered crimson blood-energy slash between (x1,y1) and (x2,y2)
 function bloodBeam(x1, y1, x2, y2, width, alpha = 1) {
   if (width <= 0.3 || alpha <= 0.01) return;
   ctx.save();
   ctx.lineCap = "round";
-  // Dark crimson blood outer shadow
-  ctx.globalAlpha = alpha * 0.72;
-  ctx.strokeStyle = "#4d0414";
-  ctx.lineWidth = width * 1.95;
+  ctx.globalAlpha = alpha * 0.78;
+  ctx.strokeStyle = "#480212";
+  ctx.lineWidth = width * 2.05;
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
 
-  // Vibrant additive crimson glow
   ctx.globalCompositeOperation = "lighter";
-  ctx.globalAlpha = alpha * 0.85;
-  ctx.strokeStyle = "#ff1f42";
-  ctx.lineWidth = width * 1.15;
+  ctx.globalAlpha = alpha * 0.88;
+  ctx.strokeStyle = "#ff1838";
+  ctx.lineWidth = width * 1.18;
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
 
-  // Incandescent rose-white razor core
-  ctx.globalAlpha = alpha * 0.95;
-  ctx.strokeStyle = "#ffe6ec";
+  ctx.globalAlpha = alpha * 0.96;
+  ctx.strokeStyle = "#ffe8ee";
   ctx.lineWidth = Math.max(1.2, width * 0.38);
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
   ctx.restore();
 }
 
-// Helper: draw a boiling crimson blood-lava geyser column at (cx, cy)
+// Helper: draw a thick boiling crimson blood-lava eruption geyser + popping blood bubbles
 function bloodColumn(cx, cy, w, h, t, seed) {
   if (h <= 2 || w <= 1) return;
   ctx.save();
-  // Dark crimson body silhouette
-  ctx.globalAlpha = 0.82 * Math.min(1, (1 - t) * 2.2);
+  ctx.globalAlpha = 0.86 * Math.min(1, (1 - t) * 2.2);
   const bodyGrad = linearGrad(cx, cy - h, cx, cy, [
-    [0, "rgba(180, 12, 42, 0)"],
-    [0.25, "rgba(190, 14, 46, 0.88)"],
-    [0.75, "rgba(95, 6, 22, 0.95)"],
-    [1, "rgba(50, 4, 14, 0.92)"],
+    [0, "rgba(195, 10, 38, 0)"],
+    [0.2, "rgba(210, 14, 46, 0.92)"],
+    [0.72, "rgba(105, 6, 24, 0.96)"],
+    [1, "rgba(52, 3, 14, 0.94)"],
   ], "#8a0c24");
   ctx.fillStyle = bodyGrad;
   ctx.beginPath();
-  ctx.moveTo(cx - w * 0.55, cy);
-  ctx.quadraticCurveTo(cx - w * 0.42, cy - h * 0.55, cx - w * 0.14, cy - h);
-  ctx.lineTo(cx + w * 0.14, cy - h);
-  ctx.quadraticCurveTo(cx + w * 0.42, cy - h * 0.55, cx + w * 0.55, cy);
+  ctx.moveTo(cx - w * 0.62, cy);
+  ctx.quadraticCurveTo(cx - w * 0.48, cy - h * 0.55, cx - w * 0.18, cy - h);
+  ctx.lineTo(cx + w * 0.18, cy - h);
+  ctx.quadraticCurveTo(cx + w * 0.48, cy - h * 0.55, cx + w * 0.62, cy);
   ctx.closePath();
   ctx.fill();
 
-  // Additive glowing blood-magma core
   ctx.globalCompositeOperation = "lighter";
-  ctx.globalAlpha = 0.88 * Math.min(1, (1 - t) * 2.0);
-  const coreGrad = linearGrad(cx, cy - h * 0.95, cx, cy, [
-    [0, "rgba(255, 80, 96, 0)"],
-    [0.2, "#ff3858"],
-    [0.65, "#ff785c"],
-    [1, "#fff0d6"],
-  ], "#ff3858");
+  ctx.globalAlpha = 0.86 * Math.min(1, (1 - t) * 2.0);
+  const coreGrad = linearGrad(cx, cy - h * 0.96, cx, cy, [
+    [0, "rgba(255, 70, 92, 0)"],
+    [0.2, "#ff2a4d"],
+    [0.65, "#ff6852"],
+    [1, "#ffebd0"],
+  ], "#ff2a4d");
   ctx.fillStyle = coreGrad;
   ctx.beginPath();
-  ctx.moveTo(cx - w * 0.28, cy);
-  ctx.quadraticCurveTo(cx - w * 0.2, cy - h * 0.5, cx, cy - h * 0.96);
-  ctx.quadraticCurveTo(cx + w * 0.2, cy - h * 0.5, cx + w * 0.28, cy);
+  ctx.moveTo(cx - w * 0.32, cy);
+  ctx.quadraticCurveTo(cx - w * 0.22, cy - h * 0.5, cx, cy - h * 0.96);
+  ctx.quadraticCurveTo(cx + w * 0.22, cy - h * 0.5, cx + w * 0.32, cy);
   ctx.closePath();
   ctx.fill();
 
-  // Boiling blood droplets bursting out the top
+  // Boiling crimson blood bubbles bursting upward out of the column
   for (let i = 0; i < 4; i++) {
-    const p = (t * 1.6 + i * 0.23) % 1;
-    const dx = (noise(seed + i * 13) * 0.9) * w * (0.6 + p * 0.8);
-    const dy = -h * (0.45 + p * 0.72) + p * p * 18;
-    const r = (1 - p) * (2.2 + (i % 2) * 1.2);
-    ctx.globalAlpha = (1 - p) * 0.9;
-    ctx.fillStyle = i % 2 === 0 ? "#ff2a4b" : "#ffba8a";
+    const p = (t * 1.75 + i * 0.24) % 1;
+    const dx = noise(seed + i * 13) * w * (0.65 + p * 0.85);
+    const dy = -h * (0.35 + p * 0.78) + p * p * 22;
+    const r = (1 - p) * (3.2 + (i % 2) * 1.6);
+    ctx.globalAlpha = (1 - p) * 0.92;
+    ctx.fillStyle = i % 2 === 0 ? "#ff1c3c" : "#ff9678";
     ctx.beginPath(); ctx.arc(cx + dx, cy + dy, r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// Flying giant red 「十」 Gore Cross wave projectile (launched by 十字斩!)
+export function renderBloodCrossWave(p) {
+  const sx = Math.round(p.x - game.camX);
+  const sy = Math.round(p.z - 32);
+  const fade = Math.min(1, p.left / 55);
+  const pulse = 0.88 + 0.12 * Math.sin(p.age * 28);
+  const hSpan = 34 * pulse, vSpan = 36 * pulse;
+  ctx.save();
+  setSmooth(true);
+  ctx.translate(sx, sy);
+  if (p.dir < 0) ctx.scale(-1, 1);
+
+  // Dark crimson trailing afterimage
+  ctx.globalAlpha = 0.45 * fade;
+  ctx.fillStyle = radialGrad(-8, 0, 2, -8, 0, 42, [
+    [0, "#ff2244"], [0.55, "rgba(175, 8, 34, 0.45)"], [1, "rgba(0,0,0,0)"],
+  ], "#ff2244");
+  ctx.beginPath(); ctx.arc(-8, 0, 42, 0, Math.PI * 2); ctx.fill();
+
+  // Iconic bold DNF 「十」 Blood Cross flying forward!
+  bloodBeam(0, -vSpan, 4, vSpan, 8.2 * pulse, fade);
+  bloodBeam(-hSpan, 2, hSpan * 1.12, -2, 8.6 * pulse, fade);
+
+  // Razor leading edge glint + trailing crimson droplets
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = 0.92 * fade;
+  ctx.fillStyle = "#fff0f4";
+  ctx.beginPath(); ctx.arc(2, 0, 5.5, 0, Math.PI * 2); ctx.fill();
+  for (let i = 0; i < 4; i++) {
+    const dx = -12 - i * 11;
+    const dy = Math.sin(p.age * 16 + i * 2.1) * 14;
+    ctx.fillStyle = i % 2 ? "#ff2244" : "#ff8da0";
+    ctx.beginPath(); ctx.arc(dx, dy, 2.4 * (1 - i * 0.18), 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
 }
@@ -92,272 +124,296 @@ const DRAW = {
     ring(dx, dz, 10 + t * 18, 4 + t * 6, 2, { pal: EMBER, gone: t * 0.8 });
   },
 
-  // 十字斩 (Gore Cross): Huge glowing crimson X/Cross slash that expands & detonates
-  bloodCross: (t, seed) => {
+  // 十字斩 (True DNF Gore Cross): Vertical cleave -> Horizontal cross slash right in front!
+  bloodCross: (t) => {
     setSmooth(true);
-    const cx = 42, cy = -34;
-    const grow = Math.min(1, t / 0.26);
-    const fade = t < 0.55 ? 1 : Math.max(0, 1 - (t - 0.55) / 0.45);
-    const span = (30 + t * 24) * grow;
-    const w = (7.5 - t * 4.2) * Math.min(1, grow * 1.4);
+    const cx = 38, cy = -34;
+    const grow = Math.min(1, t / 0.22);
+    const fade = t < 0.52 ? 1 : Math.max(0, 1 - (t - 0.52) / 0.48);
+    const vSpan = (36 + t * 18) * grow;
+    const w = (9 - t * 4.5) * Math.min(1, grow * 1.4);
 
-    // Blood mist bloom behind the cross
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = 0.42 * fade;
-    ctx.fillStyle = radialGrad(cx, cy, 2, cx, cy, span * 1.15, [
-      [0, "#ff4766"], [0.45, "rgba(210, 16, 48, 0.55)"], [1, "rgba(0,0,0,0)"],
-    ], "#ff2e4c");
-    ctx.beginPath(); ctx.arc(cx, cy, span * 1.15, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 0.46 * fade;
+    ctx.fillStyle = radialGrad(cx, cy, 2, cx, cy, vSpan * 1.25, [
+      [0, "#ff3858"], [0.45, "rgba(200, 10, 42, 0.58)"], [1, "rgba(0,0,0,0)"],
+    ], "#ff2244");
+    ctx.beginPath(); ctx.arc(cx, cy, vSpan * 1.25, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
 
-    // Vertical-tilted slash first, horizontal cross slash snaps in right after
-    bloodBeam(cx - span * 0.22, cy - span * 1.05, cx + span * 0.22, cy + span * 0.95, w, fade);
-    if (t > 0.08) {
-      const hGrow = Math.min(1, (t - 0.08) / 0.2);
-      const hSpan = (38 + t * 26) * hGrow;
-      bloodBeam(cx - hSpan, cy + 4, cx + hSpan, cy - 8, w * 1.08, fade);
+    // Vertical slash first, then snapping horizontal cross slash!
+    bloodBeam(cx - 5, cy - vSpan, cx + 5, cy + vSpan, w, fade);
+    if (t > 0.14) {
+      const hGrow = Math.min(1, (t - 0.14) / 0.18);
+      const hSpan = (44 + t * 22) * hGrow;
+      bloodBeam(cx - hSpan, cy + 3, cx + hSpan, cy - 5, w * 1.12, fade);
     }
-    // Center cross flash star + flying blood crystals
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = 0.9 * fade;
+    ctx.globalAlpha = 0.92 * fade;
     ctx.fillStyle = "#fff0f4";
-    ctx.beginPath(); ctx.arc(cx, cy - 2, 4 + (1 - t) * 5, 0, Math.PI * 2); ctx.fill();
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + 0.4 + t * 0.6;
-      const d = 10 + t * 44;
-      ctx.fillStyle = i % 2 ? "#ff2648" : "#ff9aa8";
-      ctx.beginPath(); ctx.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.72, 2.2 * fade, 0, Math.PI * 2); ctx.fill();
-    }
+    ctx.beginPath(); ctx.arc(cx, cy, 4.5 + (1 - t) * 5.5, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
-    ring(cx, 0, 14 + t * 38, 5 + t * 12, 2.5 * fade + 0.5, { pal: CRIMSON, gone: t * 0.85 });
+    ring(cx, 0, 16 + t * 44, 5 + t * 14, 2.8 * fade + 0.5, { pal: CRIMSON, gone: t * 0.85 });
   },
 
-  // 崩山击 (Mountainous Wheel): Ground blood-magma pool + 5 jagged crimson geysers bursting skyward
+  // 崩山击 (True DNF Mountainous Wheel): Wide splashing crimson blood pool + domed blood wave curtain + flying blood chunks!
   bloodMountain: (t, seed) => {
     setSmooth(true);
-    const ox = 34;
-    const fade = t < 0.58 ? 1 : Math.max(0, 1 - (t - 0.58) / 0.42);
-    const rise = t < 0.22 ? t / 0.22 : Math.max(0.15, 1 - (t - 0.22) * 0.85);
-    const spread = 56 + t * 42;
+    const ox = 36;
+    const fade = t < 0.60 ? 1 : Math.max(0, 1 - (t - 0.60) / 0.40);
+    const spread = 66 + Math.min(1, t * 2.2) * 52;
+    const waveH = (t < 0.24 ? t / 0.24 : Math.max(0.1, 1 - (t - 0.24) / 0.76)) * 64;
 
-    // Boiling crimson magma pool on the floor
+    // Wide boiling dark-crimson blood puddle splashed across the lane
     ctx.save();
-    ctx.globalAlpha = 0.72 * fade;
-    ctx.fillStyle = radialGrad(ox, 0, 4, ox, 0, spread, [
-      [0, "#ff4a5e"], [0.42, "#b50c2a"], [0.78, "rgba(72, 4, 18, 0.75)"], [1, "rgba(0,0,0,0)"],
-    ], "#b50c2a");
-    ctx.beginPath(); ctx.ellipse(ox, 0, spread, spread * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 0.84 * fade;
+    ctx.fillStyle = radialGrad(ox, 0, 6, ox, 0, spread, [
+      [0, "#ff2646"], [0.46, "#a80824"], [0.80, "rgba(62, 3, 14, 0.82)"], [1, "rgba(0,0,0,0)"],
+    ], "#a80824");
+    ctx.beginPath(); ctx.ellipse(ox, 0, spread, spread * 0.36, 0, 0, Math.PI * 2); ctx.fill();
+
+    // Iconic DNF Mountainous Wheel: Wide arching blood-splash wave crown surging out of the impact!
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.80 * fade;
+    const crownGrad = linearGrad(ox, -waveH, ox, 4, [
+      [0, "rgba(255, 70, 92, 0.15)"],
+      [0.35, "rgba(255, 24, 56, 0.88)"],
+      [1, "rgba(130, 6, 28, 0.92)"],
+    ], "#ff1e3c");
+    ctx.fillStyle = crownGrad;
+    ctx.beginPath();
+    ctx.moveTo(ox - spread * 0.82, 2);
+    for (let i = 0; i <= 8; i++) {
+      const u = i / 8;
+      const x = ox + (u * 2 - 1) * spread * 0.82;
+      const peak = Math.sin(u * Math.PI) * waveH * (0.72 + 0.38 * Math.abs(Math.sin(i * 2.1 + 0.6)));
+      ctx.lineTo(x, -peak);
+    }
+    ctx.lineTo(ox + spread * 0.82, 2);
+    ctx.closePath();
+    ctx.fill();
+
+    // Arcing crimson blood splashes flying outward from the smash!
+    for (let i = 0; i < 10; i++) {
+      const ang = -0.15 - (i / 9) * (Math.PI - 0.3);
+      const dist = (22 + (i % 3) * 14) + t * 76;
+      const bx = ox + Math.cos(ang) * dist;
+      const by = Math.sin(ang) * dist * 0.68 + t * t * 44;
+      const r = (1 - t * 0.7) * (2.6 + (i % 3) * 1.1);
+      ctx.globalAlpha = fade * 0.92;
+      ctx.fillStyle = i % 3 === 0 ? "#ffb4a2" : "#ff1e3c";
+      ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.restore();
 
-    // 5 roaring crimson blood-wave geysers across the impact zone
-    const cols = [
-      [-36, 14, 48], [-18, 18, 72], [0, 24, 92], [20, 19, 76], [38, 15, 52],
-    ];
-    for (let i = 0; i < cols.length; i++) {
-      const [dx, w, maxH] = cols[i];
-      const wave = Math.max(0, rise - Math.abs(dx) * 0.004);
-      bloodColumn(ox + dx * (0.85 + t * 0.3), 2, w * (1 - t * 0.35), maxH * wave, t, seed + i * 7);
-    }
-
-    // Concentric crimson shockwaves
-    ring(ox, 0, 22 + t * 72, 8 + t * 24, 4 * fade + 1, { pal: MAGMA, gone: t * 0.85 });
-    ring(ox, 0, 14 + t * 46, 5 + t * 15, 2.5 * fade + 0.5, { pal: CRIMSON, gone: t * 0.9 });
+    // Concentric heavy crimson impact rings
+    ring(ox, 0, 26 + t * 88, 9 + t * 30, 5 * fade + 1, { pal: MAGMA, gone: t * 0.85 });
+    ring(ox, 0, 14 + t * 56, 5 + t * 18, 3 * fade + 0.5, { pal: CRIMSON, gone: t * 0.9 });
   },
 
-  // 怒气爆发 (Outrage Break): Iconic DNF Berserker crimson blood-lava eruption all around the hero!
+  // 怒气爆发 (True DNF Outrage Break — 红眼灵魂技!): Giant boiling circular blood volcano + bubbling magma spheres!
   outrageBreak: (t, seed) => {
     setSmooth(true);
-    const fade = t < 0.68 ? 1 : Math.max(0, 1 - (t - 0.68) / 0.32);
+    const fade = t < 0.74 ? 1 : Math.max(0, 1 - (t - 0.74) / 0.26);
+    const sigR = 64 + Math.min(1, t * 2.8) * 38;
 
-    // Phase 1 & 2: Glowing demonic crimson blood-circle beneath the Berserker
-    const sigR = 54 + Math.min(1, t * 2.5) * 34;
+    // Massive glowing circular crimson blood pool beneath the Berserker
     ctx.save();
+    ctx.globalAlpha = 0.84 * fade;
+    ctx.fillStyle = radialGrad(0, 0, 8, 0, 0, sigR, [
+      [0, "#ff485e"], [0.42, "#c80a2a"], [0.78, "rgba(72, 4, 18, 0.8)"], [1, "rgba(0,0,0,0)"],
+    ], "#c80a2a");
+    ctx.beginPath(); ctx.ellipse(0, 0, sigR, sigR * 0.36, 0, 0, Math.PI * 2); ctx.fill();
+
     ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = 0.55 * fade;
-    ctx.fillStyle = radialGrad(0, 0, 6, 0, 0, sigR, [
-      [0, "#ff5c6c"], [0.4, "#d60e32"], [0.78, "rgba(110, 8, 28, 0.45)"], [1, "rgba(0,0,0,0)"],
-    ], "#d60e32");
-    ctx.beginPath(); ctx.ellipse(0, 0, sigR, sigR * 0.35, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = "#ff425e";
-    ctx.lineWidth = 2.2 * fade;
-    ctx.beginPath(); ctx.ellipse(0, 0, sigR * 0.88, sigR * 0.30, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = "#ff2e4c";
+    ctx.lineWidth = 2.6 * fade;
+    ctx.beginPath(); ctx.ellipse(0, 0, sigR * 0.92, sigR * 0.32, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
 
-    // 7 towering crimson lava pillars surging upward in two rapid waves!
+    // 9 thick roiling crimson blood-lava pillars surging across 4 rapid eruption pulses!
     const pillars = [
-      [-56, 2, 16, 74, 0.06],
-      [-34, -8, 20, 96, 0.02],
-      [-14, 7, 22, 112, 0.00],
-      [6, -6, 26, 122, 0.00],
-      [24, 8, 22, 108, 0.02],
-      [44, -4, 18, 90, 0.05],
-      [62, 4, 15, 70, 0.08],
+      [-64, 4, 22, 86, 0.05],
+      [-44, -10, 26, 108, 0.02],
+      [-24, 9, 28, 126, 0.00],
+      [-4, -8, 32, 138, 0.00],
+      [14, 10, 30, 132, 0.01],
+      [34, -7, 26, 114, 0.03],
+      [54, 6, 22, 94, 0.05],
+      [70, -2, 18, 76, 0.07],
     ];
     for (let i = 0; i < pillars.length; i++) {
       const [dx, dz, w, maxH, delay] = pillars[i];
       const u = Math.max(0, (t - delay) / (1 - delay));
       if (u <= 0) continue;
-      // Double-pulse eruption feel (matches the 2-hit Outrage Break!)
-      const env = u < 0.18 ? u / 0.18 : u < 0.55 ? 0.85 + 0.15 * Math.sin(u * 22) : Math.max(0, 1 - (u - 0.55) / 0.45);
-      bloodColumn(dx, dz, w * (0.9 + 0.2 * env), maxH * env, u, seed + i * 11);
+      // 4-pulse boiling volcano oscillation matching the 4-hit Outrage Break!
+      const env = u < 0.14 ? u / 0.14 : u < 0.72 ? 0.82 + 0.18 * Math.sin(u * 28 + i) : Math.max(0, 1 - (u - 0.72) / 0.28);
+      bloodColumn(dx, dz, w * (0.92 + 0.2 * env), maxH * env, u, seed + i * 11);
     }
 
-    // Explosive blood-lava rings & crimson lightning veins
-    ring(0, 0, 20 + t * 78, 7 + t * 26, 4.5 * fade + 1, { pal: MAGMA, gone: t * 0.8 });
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + t * 3.5;
-      const rx = Math.cos(a) * (24 + t * 44);
-      bolt(rx * 0.5, -10, rx, -78 - (i % 2) * 26, { pal: CRIMSON, amp: 7, w: 3.5 * fade + 1, seed: seed + i * 5 });
-    }
-  },
-
-  // 崩山裂地斩 (大崩): Massive forward crimson canyon rupture + 9 volcanic blood pillars!
-  bloodRupture: (t, seed) => {
-    setSmooth(true);
-    const fade = t < 0.62 ? 1 : Math.max(0, 1 - (t - 0.62) / 0.38);
-    // Glowing lava rift running forward along the ground
+    // Iconic DNF boiling blood-bubbles swelling and bursting above the eruption!
     ctx.save();
-    ctx.globalAlpha = 0.82 * fade;
-    ctx.fillStyle = radialGrad(68, 0, 6, 68, 0, 96, [
-      [0, "#ff5c48"], [0.45, "#b80a28"], [0.8, "rgba(56, 4, 14, 0.7)"], [1, "rgba(0,0,0,0)"],
-    ], "#b80a28");
-    ctx.beginPath(); ctx.ellipse(68, 0, 96, 30, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalCompositeOperation = "lighter";
+    for (let i = 0; i < 12; i++) {
+      const bp = (t * 2.1 + i * 0.19) % 1;
+      const bx = (noise(i * 17 + 3) * 0.92) * 68;
+      const by = -10 - bp * 115;
+      const br = (3.5 + (i % 3) * 2.4) * Math.sin(bp * Math.PI);
+      ctx.globalAlpha = fade * Math.sin(bp * Math.PI) * 0.9;
+      ctx.fillStyle = i % 3 === 0 ? "#ffd8c4" : "#ff1e40";
+      ctx.beginPath(); ctx.arc(bx, by, Math.max(0.8, br), 0, Math.PI * 2); ctx.fill();
+    }
     ctx.restore();
 
-    for (let i = 0; i < 7; i++) {
-      const u = Math.max(0, (t - i * 0.035) / 0.82);
-      if (u <= 0 || u >= 1) continue;
-      const env = u < 0.2 ? u / 0.2 : Math.max(0, 1 - (u - 0.2) / 0.8);
-      const dx = 18 + i * 20;
-      const dz = (i % 2 === 0 ? -7 : 7);
-      bloodColumn(dx, dz, 16 + (i % 3) * 4, (74 + (i % 2) * 32) * env, u, seed + i * 9);
-    }
-    ring(56, 0, 26 + t * 84, 9 + t * 28, 4.5 * fade + 1, { pal: MAGMA, gone: t * 0.82 });
+    // Pulsing ground eruption shockwaves (synced to multi-hit cadence)
+    const waveR = 22 + ((t * 2.4) % 1) * 86;
+    ring(0, 0, waveR, waveR * 0.34, 4.5 * fade + 1, { pal: MAGMA, gone: ((t * 2.4) % 1) * 0.85 });
   },
 
-  // 嗜魂封魔斩 (大吸 / Blood Vortex): Huge swirling black-crimson vortex sucking foes in, then crimson cross explosion!
-  bloodVortex: (t, seed) => {
+  // 崩山裂地斩 (大崩): Massive forward crimson magma canyon + towering blood volcano wave!
+  bloodRupture: (t, seed) => {
     setSmooth(true);
-    const cx = 42, cy = -32;
-    const isBlast = t >= 0.72;
-    if (!isBlast) {
-      const u = t / 0.72;
-      const r = 46 * (0.45 + 0.65 * Math.sin(Math.min(1, u * 1.4) * Math.PI * 0.5)) * (1 - Math.max(0, u - 0.82) * 2.2);
-      ctx.save();
-      // Dark black-red demonic singularity core
-      ctx.globalAlpha = 0.82;
-      ctx.fillStyle = radialGrad(cx, cy, 2, cx, cy, Math.max(6, r), [
-        [0, "#140208"], [0.32, "#78061e"], [0.65, "rgba(235, 22, 58, 0.65)"], [1, "rgba(0,0,0,0)"],
-      ], "#78061e");
-      ctx.beginPath(); ctx.arc(cx, cy, Math.max(6, r), 0, Math.PI * 2); ctx.fill();
+    const fade = t < 0.66 ? 1 : Math.max(0, 1 - (t - 0.66) / 0.34);
+    ctx.save();
+    ctx.globalAlpha = 0.86 * fade;
+    ctx.fillStyle = radialGrad(72, 0, 8, 72, 0, 108, [
+      [0, "#ff4838"], [0.46, "#b80824"], [0.82, "rgba(56, 3, 14, 0.78)"], [1, "rgba(0,0,0,0)"],
+    ], "#b80824");
+    ctx.beginPath(); ctx.ellipse(72, 0, 108, 34, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
 
-      // 6 inward-spiraling crimson suction ribbons
+    for (let i = 0; i < 8; i++) {
+      const u = Math.max(0, (t - i * 0.032) / 0.82);
+      if (u <= 0 || u >= 1) continue;
+      const env = u < 0.18 ? u / 0.18 : Math.max(0, 1 - (u - 0.18) / 0.82);
+      const dx = 16 + i * 20;
+      const dz = i % 2 === 0 ? -8 : 8;
+      bloodColumn(dx, dz, 20 + (i % 3) * 5, (84 + (i % 2) * 34) * env, u, seed + i * 9);
+    }
+    ring(64, 0, 28 + t * 96, 10 + t * 32, 5 * fade + 1, { pal: MAGMA, gone: t * 0.84 });
+  },
+
+  // 嗜魂封魔斩 (True DNF 大吸 / Bloody Twister): Huge front crimson blood tornado suction -> Colossal horizontal blood cleave!
+  bloodVortex: (t) => {
+    setSmooth(true);
+    const cx = 56, cy = -34;
+    const isBlast = t >= 0.70;
+    if (!isBlast) {
+      const u = t / 0.70;
+      const r = 56 * (0.48 + 0.62 * Math.sin(Math.min(1, u * 1.5) * Math.PI * 0.5)) * (1 - Math.max(0, u - 0.86) * 2.5);
+      ctx.save();
+      // Deep black-crimson tornado funnel core
+      ctx.globalAlpha = 0.86;
+      ctx.fillStyle = radialGrad(cx, cy, 3, cx, cy, Math.max(8, r), [
+        [0, "#120106"], [0.30, "#7a041c"], [0.68, "rgba(240, 18, 52, 0.68)"], [1, "rgba(0,0,0,0)"],
+      ], "#7a041c");
+      ctx.beginPath(); ctx.arc(cx, cy, Math.max(8, r), 0, Math.PI * 2); ctx.fill();
+
+      // 8 fierce inward-spiraling crimson wind ribbons pulling everything into the blade!
       ctx.globalCompositeOperation = "lighter";
-      for (let i = 0; i < 6; i++) {
-        const baseA = (i / 6) * Math.PI * 2 - t * 14;
-        ctx.strokeStyle = i % 2 === 0 ? "#ff264c" : "#ff8da0";
-        ctx.lineWidth = 2.6 - (i % 2) * 0.8;
-        ctx.globalAlpha = 0.78;
+      for (let i = 0; i < 8; i++) {
+        const baseA = (i / 8) * Math.PI * 2 - t * 18;
+        ctx.strokeStyle = i % 2 === 0 ? "#ff1c42" : "#ff8da4";
+        ctx.lineWidth = 3.0 - (i % 2) * 0.9;
+        ctx.globalAlpha = 0.82;
         ctx.beginPath();
-        for (let s = 0; s <= 10; s++) {
-          const frac = s / 10;
-          const rad = (r * 1.25) * (1 - frac * 0.85);
-          const ang = baseA + frac * 2.2;
+        for (let s = 0; s <= 11; s++) {
+          const frac = s / 11;
+          const rad = (r * 1.38) * (1 - frac * 0.86);
+          const ang = baseA + frac * 2.6;
           const px = cx + Math.cos(ang) * rad;
-          const py = cy + Math.sin(ang) * rad * 0.78;
+          const py = cy + Math.sin(ang) * rad * 0.72;
           if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
         }
         ctx.stroke();
       }
       ctx.restore();
-      // Contracting floor suction ring
-      const pullR = 64 * (1 - (t * 2.6) % 1) + 10;
-      ring(cx, 0, pullR, pullR * 0.34, 2.5, { pal: CRIMSON, gone: 0.25 });
+      // Contracting suction shockwaves on the floor
+      for (let k = 0; k < 2; k++) {
+        const pullR = 88 * (1 - ((t * 2.8 + k * 0.5) % 1)) + 12;
+        ring(cx, 0, pullR, pullR * 0.34, 2.8, { pal: CRIMSON, gone: 0.2 });
+      }
     } else {
-      // Finale: huge crimson detonation slash!
-      const b = (t - 0.72) / 0.28;
+      // Finale: COLOSSAL DNF 大吸 horizontal crimson blood-blade cleave!
+      const b = (t - 0.70) / 0.30;
       const fade = 1 - b;
-      bloodBeam(cx - 56 * (0.4 + b * 0.8), cy - 8, cx + 56 * (0.4 + b * 0.8), cy + 12, 12 * fade + 2, fade);
-      bloodBeam(cx - 18, cy - 48 * (0.4 + b * 0.8), cx + 22, cy + 44 * (0.4 + b * 0.8), 9 * fade + 1.5, fade);
-      ring(cx, 0, 22 + b * 74, 8 + b * 24, 4.5 * fade + 1, { pal: MAGMA, gone: b * 0.85 });
+      const span = 78 * (0.45 + b * 0.85);
+      bloodBeam(cx - span, cy - 6, cx + span * 1.15, cy + 10, 15 * fade + 2.5, fade);
+      bloodBeam(cx - span * 0.7, cy + 14, cx + span * 0.85, cy - 18, 9 * fade + 1.5, fade);
+      ring(cx, 0, 26 + b * 92, 9 + b * 30, 5 * fade + 1, { pal: MAGMA, gone: b * 0.85 });
     }
   },
 
-  // 血气之刃 (Blood Sword): Condensed crimson greatsword lance thrusting forward + detonation
+  // 血气之刃 (Blood Sword): Giant condensed crimson greatsword lance thrusting forward + detonation
   bloodSwordThrust: (t) => {
     setSmooth(true);
     const fade = 1 - t;
-    const ext = Math.min(1, t * 3.2);
-    const x0 = 18, x1 = 18 + 86 * ext, y = -34;
-    bloodBeam(x0, y, x1, y, 8.5 * fade + 2, fade);
-    // Cross-guard flare
-    bloodBeam(x0 + 12, y - 16 * fade, x0 + 12, y + 16 * fade, 4 * fade + 1, fade);
-    ring(x1, y, 5 + t * 14, 12 + t * 22, 2.5 * fade + 0.5, { pal: CRIMSON, gone: t * 0.85 });
+    const ext = Math.min(1, t * 3.4);
+    const x0 = 18, x1 = 18 + 94 * ext, y = -34;
+    bloodBeam(x0, y, x1, y, 9.5 * fade + 2, fade);
+    bloodBeam(x0 + 14, y - 18 * fade, x0 + 14, y + 18 * fade, 4.5 * fade + 1, fade);
+    ring(x1, y, 6 + t * 16, 14 + t * 24, 2.8 * fade + 0.5, { pal: CRIMSON, gone: t * 0.85 });
   },
 
   // 暴走 / 血之狂暴 (Frenzy Roar): Shattering demonic blood shockwaves & rising crimson inferno around hero
   frenzyRoar: (t, seed) => {
     setSmooth(true);
     const fade = 1 - t;
-    bloodColumn(0, 0, 38 * (0.7 + t * 0.6), 94 * Math.min(1, t * 2.6) * fade, t, seed);
-    ring(0, 0, 18 + t * 68, 6 + t * 22, 4 * fade + 1, { pal: MAGMA, gone: t * 0.85 });
-    ring(0, -28, 12 + t * 46, 12 + t * 46, 2.8 * fade + 0.5, { pal: CRIMSON, gone: t * 0.85 });
+    bloodColumn(0, 0, 44 * (0.7 + t * 0.6), 104 * Math.min(1, t * 2.6) * fade, t, seed);
+    ring(0, 0, 20 + t * 76, 7 + t * 24, 4.5 * fade + 1, { pal: MAGMA, gone: t * 0.85 });
+    ring(0, -28, 14 + t * 52, 14 + t * 52, 3 * fade + 0.5, { pal: CRIMSON, gone: t * 0.85 });
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2 + t * 4;
-      bolt(0, -26, Math.cos(a) * (24 + t * 46), -26 + Math.sin(a) * (24 + t * 36), { pal: CRIMSON, amp: 5, w: 3 * fade + 1, seed: seed + i });
+      bolt(0, -26, Math.cos(a) * (26 + t * 50), -26 + Math.sin(a) * (26 + t * 38), { pal: CRIMSON, amp: 5, w: 3.2 * fade + 1, seed: seed + i });
     }
   },
 
-  // 魔狱血刹 (Extreme Overkill — 狱血魔神一觉): Colossal Crimson Blood Greatsword plunges from the sky into a Blood Sea!
+  // 魔狱血刹 (Extreme Overkill — 狱血魔神一觉): Colossal Crimson Blood Demon Greatsword plunges into a Blood Sea!
   bloodAwaken: (t, seed) => {
     setSmooth(true);
-    const fade = t < 0.72 ? 1 : Math.max(0, 1 - (t - 0.72) / 0.28);
-    // Colossal demonic blood-sea magic circle on the ground
-    const seaR = 115 * Math.min(1, t * 2.6);
+    const fade = t < 0.75 ? 1 : Math.max(0, 1 - (t - 0.75) / 0.25);
+    const seaR = 132 * Math.min(1, t * 2.5);
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = 0.58 * fade;
-    ctx.fillStyle = radialGrad(64, 0, 8, 64, 0, seaR, [
-      [0, "#ff4a68"], [0.45, "#b8082a"], [0.8, "rgba(72, 4, 18, 0.4)"], [1, "rgba(0,0,0,0)"],
+    ctx.globalAlpha = 0.62 * fade;
+    ctx.fillStyle = radialGrad(72, 0, 8, 72, 0, seaR, [
+      [0, "#ff4a68"], [0.46, "#b8082a"], [0.82, "rgba(72, 4, 18, 0.45)"], [1, "rgba(0,0,0,0)"],
     ], "#b8082a");
-    ctx.beginPath(); ctx.ellipse(64, 0, seaR, seaR * 0.32, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = "#ff385c";
-    ctx.lineWidth = 2.4 * fade;
-    ctx.beginPath(); ctx.ellipse(64, 0, seaR * 0.9, seaR * 0.28, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(72, 0, seaR, seaR * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#ff2e52";
+    ctx.lineWidth = 2.8 * fade;
+    ctx.beginPath(); ctx.ellipse(72, 0, seaR * 0.92, seaR * 0.30, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
 
-    // Colossal Blood Greatsword hovering overhead (0..0.28), then plunging diagonally into the ground!
+    // Colossal 170px Blood Demon Greatsword hovering overhead & absorbing blood streams, then plunging down!
     const plunge = t < 0.26 ? 0 : Math.min(1, (t - 0.26) / 0.16);
-    const tipX = 16 + plunge * 78;
-    const tipY = -88 + plunge * 92;
-    const hiltX = tipX - 54;
-    const hiltY = tipY - 82;
-    const sw = (14 - Math.max(0, t - 0.42) * 14) * fade;
+    const tipX = 18 + plunge * 86;
+    const tipY = -96 + plunge * 100;
+    const hiltX = tipX - 62;
+    const hiltY = tipY - 94;
+    const sw = (17 - Math.max(0, t - 0.44) * 16) * fade;
     if (sw > 1) {
-      // Main colossal blood blade
       bloodBeam(hiltX, hiltY, tipX, tipY, sw, fade);
-      // Giant demonic crossguard
       const gx = hiltX + (tipX - hiltX) * 0.24, gy = hiltY + (tipY - hiltY) * 0.24;
-      bloodBeam(gx - 22, gy + 14, gx + 22, gy - 14, sw * 0.52, fade);
+      bloodBeam(gx - 28, gy + 18, gx + 28, gy - 18, sw * 0.56, fade);
     }
 
-    // Impact blood dome & surging fissures after the colossal blood sword hits the floor
     if (t >= 0.34) {
       const imp = (t - 0.34) / 0.66;
       const impFade = 1 - imp;
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
-      ctx.globalAlpha = 0.65 * impFade;
-      ctx.fillStyle = radialGrad(94, -12, 4, 94, -12, 34 + imp * 96, [
-        [0, "#fff0f4"], [0.3, "#ff2a4f"], [0.7, "rgba(160, 10, 38, 0.45)"], [1, "rgba(0,0,0,0)"],
-      ], "#ff2a4f");
-      ctx.beginPath(); ctx.arc(94, -12, 34 + imp * 96, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.72 * impFade;
+      ctx.fillStyle = radialGrad(104, -14, 6, 104, -14, 40 + imp * 112, [
+        [0, "#fff0f4"], [0.3, "#ff2248"], [0.72, "rgba(165, 8, 36, 0.5)"], [1, "rgba(0,0,0,0)"],
+      ], "#ff2248");
+      ctx.beginPath(); ctx.arc(104, -14, 40 + imp * 112, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
-      ring(94, 0, 26 + imp * 112, 10 + imp * 36, 5 * impFade + 1, { pal: MAGMA, gone: imp * 0.85 });
+      ring(104, 0, 30 + imp * 126, 12 + imp * 40, 5.5 * impFade + 1, { pal: MAGMA, gone: imp * 0.85 });
       for (let i = 0; i < 4; i++) {
-        bolt(94, -16, 40 + i * 38, -96 - (i % 2) * 32, { pal: CRIMSON, amp: 9, w: 4 * impFade + 1, seed: seed + i * 13 });
+        bolt(104, -16, 44 + i * 42, -106 - (i % 2) * 34, { pal: CRIMSON, amp: 9, w: 4.2 * impFade + 1, seed: seed + i * 13 });
       }
     }
   },
@@ -387,32 +443,28 @@ export function renderFrenzyAura(h) {
   setSmooth(true);
   ctx.globalCompositeOperation = "lighter";
   const pulse = 0.72 + 0.28 * Math.sin(t * 9.5);
-  // Crimson-black blood heat aura shrouding the Berserker
-  ctx.globalAlpha = 0.36 * pulse;
-  ctx.fillStyle = radialGrad(sx, sy - 34, 4, sx, sy - 34, 34, [
-    [0, "#ff3858"], [0.5, "rgba(195, 14, 44, 0.55)"], [1, "rgba(0,0,0,0)"],
-  ], "#ff2e4c");
-  ctx.beginPath(); ctx.arc(sx, sy - 34, 34, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 0.38 * pulse;
+  ctx.fillStyle = radialGrad(sx, sy - 36, 4, sx, sy - 36, 36, [
+    [0, "#ff2a4d"], [0.52, "rgba(195, 10, 42, 0.58)"], [1, "rgba(0,0,0,0)"],
+  ], "#ff2446");
+  ctx.beginPath(); ctx.arc(sx, sy - 36, 36, 0, Math.PI * 2); ctx.fill();
 
-  // Rising boiling blood flames around feet & torso
   for (let i = 0; i < 6; i++) {
     const p = (t * 1.65 + i / 6) % 1;
-    const bx = sx + Math.sin(t * 5.2 + i * 2.1) * 16;
-    const by = sy - 4 - p * 56;
-    const r = (1 - p) * 3.4 + 0.8;
-    ctx.globalAlpha = Math.sin(p * Math.PI) * 0.85;
-    ctx.fillStyle = i % 2 === 0 ? "#ff2446" : "#ff8c9e";
+    const bx = sx + Math.sin(t * 5.2 + i * 2.1) * 18;
+    const by = sy - 4 - p * 60;
+    const r = (1 - p) * 3.6 + 0.9;
+    ctx.globalAlpha = Math.sin(p * Math.PI) * 0.88;
+    ctx.fillStyle = i % 2 === 0 ? "#ff1c3c" : "#ff8c9e";
     ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI * 2); ctx.fill();
   }
-  // Swirling crimson ring at feet
-  ctx.globalAlpha = 0.65 * pulse;
-  ctx.strokeStyle = "#ff2e4c";
-  ctx.lineWidth = 1.6;
-  ctx.beginPath(); ctx.ellipse(sx, sy, 23 + pulse * 3, 7.5, 0, t * 4, t * 4 + 4.4); ctx.stroke();
+  ctx.globalAlpha = 0.68 * pulse;
+  ctx.strokeStyle = "#ff2446";
+  ctx.lineWidth = 1.7;
+  ctx.beginPath(); ctx.ellipse(sx, sy, 24 + pulse * 3, 8, 0, t * 4, t * 4 + 4.4); ctx.stroke();
   ctx.restore();
 }
 
-// Blazing crimson-ember wisps trailing off the greatsword while sprinting
 export function renderBladeTrail(h) {
   const seed = Math.floor(game.time * 24);
   ctx.save();
@@ -426,7 +478,6 @@ export function renderBladeTrail(h) {
   ctx.restore();
 }
 
-// Subtle rising blood-flame embers from the greatsword while standing idle
 export function renderBladeIdle(h) {
   const t = game.time;
   ctx.save();
