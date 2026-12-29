@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<title>暗影地下城 · 纯正 DNF 街机版 (Hi-bit Action)</title>
+<style>
+  :root {
+    --bg: #0b0a10;
+    --panel: #161421;
+    --border: #3a314c;
+    --crimson: #e03c48;
+    --gold: #f5c249;
+    --text: #eee8f5;
+    --muted: #9a91ad;
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100dvh;
+    background: radial-gradient(circle at 50% 35%, #1c1629 0%, #09080e 75%);
+    color: var(--text);
+    font-family: "SF Mono", "JetBrains Mono", "PingFang SC", "Microsoft YaHei", monospace;
+    overflow: hidden;
+    touch-action: none;
+    overscroll-behavior: none;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  #topbar {
+    width: min(96vw, 1120px);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 7px 12px; margin-bottom: 8px;
+    background: rgba(22, 20, 33, 0.92);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 12px;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.45);
+  }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: 0.4px; white-space: nowrap; flex-shrink: 0; }
+  .badge {
+    background: linear-gradient(135deg, #a81c28, #e03c48);
+    color: #fff; padding: 2px 7px; border-radius: 4px; font-size: 11px; white-space: nowrap; flex-shrink: 0;
+  }
+  .controls-inline { color: var(--muted); display: flex; gap: 8px 10px; flex-wrap: wrap; justify-content: center; font-size: 11px; line-height: 1.45; }
+  .controls-inline kbd {
+    background: #272238; border: 1px solid #4a4063; color: #f7f3ff;
+    padding: 1px 4px; border-radius: 3px; font-size: 10px; font-family: inherit;
+  }
+  .top-btns { display: flex; gap: 6px; flex-shrink: 0; }
+  .btn {
+    background: #252036; color: var(--text); border: 1px solid #473d5e;
+    padding: 4px 9px; border-radius: 5px; cursor: pointer; font-size: 12px; white-space: nowrap;
+    font-family: inherit; transition: background 0.12s, border-color 0.12s;
+  }
+  .btn:hover { background: #342c4c; border-color: #7c6ba3; }
+  .btn.primary {
+    background: linear-gradient(180deg, #d93644, #9c1a26);
+    border-color: #ff6e7a; font-weight: 700;
+  }
+  .btn.primary:hover { filter: brightness(1.12); }
+
+  #viewport-root {
+    width: 100%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  #fs-bar {
+    display: none;
+    position: absolute;
+    top: max(6px, env(safe-area-inset-top, 4px));
+    right: max(8px, env(safe-area-inset-right, 6px));
+    z-index: 48;
+    gap: 5px;
+    align-items: center;
+    opacity: 0.92;
+  }
+  #fs-bar .btn {
+    padding: 4px 8px;
+    font-size: 11px;
+    background: rgba(24, 18, 38, 0.82);
+  }
+  #fs-bar .btn.primary {
+    background: linear-gradient(180deg, #d93644, #9c1a26);
+  }
+  #mobile-land-btn {
+    display: none;
+    margin-top: 12px;
+    padding: 10px 22px;
+    font-size: 14px;
+    border-radius: 999px;
+    box-shadow: 0 6px 20px rgba(217, 54, 68, 0.42);
+  }
+
+  #stage-wrap {
+    position: relative;
+    width: min(96vw, 1120px);
+    aspect-ratio: 16 / 9;
+    max-height: calc(100vh - 96px);
+    background: #000;
+    border: 2px solid #433758;
+    border-radius: 8px;
+    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255,255,255,0.04) inset;
+    overflow: hidden;
+  }
+  canvas#game {
+    width: 100%; height: 100%;
+    display: block;
+    image-rendering: -moz-crisp-edges;
+    image-rendering: -webkit-crisp-edges;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+  #footer-hint {
+    margin-top: 8px;
+    font-size: 11px;
+    color: #827996;
+    text-align: center;
+  }
+
+  /* ========================
+     MOBILE VIRTUAL GAMEPAD
+     ======================== */
+  #touch-ui {
+    display: none;
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 20;
+  }
+  body.touch-on.in-play #touch-ui { display: block; }
+
+  #joy-zone {
+    position: absolute;
+    left: 0; bottom: 0;
+    width: 44vw; height: 52vh;
+    pointer-events: auto;
+    touch-action: none;
+  }
+  #joy-base {
+    position: absolute;
+    left: max(22px, env(safe-area-inset-left, 16px));
+    bottom: max(22px, env(safe-area-inset-bottom, 16px));
+    width: 116px; height: 116px;
+    border-radius: 50%;
+    background: rgba(20, 16, 32, 0.45);
+    border: 2px solid rgba(255, 255, 255, 0.24);
+    box-shadow: 0 0 18px rgba(0,0,0,0.45) inset;
+    transition: border-color 0.1s;
+  }
+  #joy-base.sprint {
+    border-color: rgba(255, 195, 70, 0.85);
+    box-shadow: 0 0 16px rgba(255, 180, 50, 0.35);
+  }
+  #joy-knob {
+    position: absolute;
+    left: 50%; top: 50%;
+    width: 48px; height: 48px;
+    margin-left: -24px; margin-top: -24px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, rgba(255,255,255,0.65), rgba(190,175,215,0.38));
+    border: 2px solid rgba(255,255,255,0.65);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+    pointer-events: none;
+  }
+  #joy-base.sprint #joy-knob {
+    background: radial-gradient(circle at 35% 35%, #fff0a8, #ff5e6c);
+    border-color: #ffd347;
+  }
+
+  #pad-right {
+    position: absolute;
+    right: max(14px, env(safe-area-inset-right, 12px));
+    bottom: max(14px, env(safe-area-inset-bottom, 12px));
+    width: 228px; height: 186px;
+    pointer-events: none;
+  }
+  .tbtn {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: auto;
+    touch-action: none;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-weight: 700;
+    color: #fff;
+    background: rgba(24, 18, 38, 0.68);
+    border: 2px solid rgba(255,255,255,0.34);
+    box-shadow: 0 4px 14px rgba(0,0,0,0.5);
+    text-shadow: 0 1px 2px #000;
+    transition: transform 0.05s, filter 0.05s;
+    overflow: hidden;
+  }
+  .tbtn.active { transform: scale(0.91); filter: brightness(1.25); }
+  .tbtn.disabled { opacity: 0.48; }
+  .tbtn .cd-txt {
+    position: absolute; inset: 0;
+    display: none; align-items: center; justify-content: center;
+    background: rgba(10, 6, 16, 0.72);
+    font-size: 13px; color: #ffd347;
+  }
+  .tbtn.on-cd .cd-txt { display: flex; }
+
+  #tb-atk {
+    right: 6px; bottom: 8px; width: 74px; height: 74px; font-size: 20px;
+    background: radial-gradient(circle at 35% 30%, rgba(235, 64, 78, 0.82), rgba(145, 22, 36, 0.85));
+    border-color: #ff8a93;
+  }
+  #tb-jump {
+    right: 92px; bottom: 6px; width: 52px; height: 52px; font-size: 14px;
+    background: rgba(44, 68, 108, 0.76); border-color: #82bfff;
+  }
+  #tb-launcher {
+    right: 124px; bottom: 64px; width: 52px; height: 52px; font-size: 13px;
+    border-color: #ff9b42; color: #ffd29e;
+  }
+  #tb-weapon {
+    right: 84px; bottom: 114px; width: 52px; height: 52px; font-size: 13px;
+    border-color: #ff4757; color: #ff9ba3;
+  }
+  #tb-relic {
+    right: 26px; bottom: 124px; width: 52px; height: 52px; font-size: 13px;
+    border-color: #58b8ff; color: #a8dcff;
+  }
+  #tb-awaken {
+    right: 148px; bottom: 124px; width: 54px; height: 54px; font-size: 13px;
+    background: radial-gradient(circle at 35% 30%, rgba(186, 56, 228, 0.78), rgba(88, 22, 128, 0.84));
+    border-color: #f09cff; color: #fff0ff;
+  }
+
+  #tb-dodge {
+    right: 79px; bottom: 64px; width: 44px; height: 44px; font-size: 14px;
+    background: rgba(26, 72, 44, 0.78); border-color: #7fd68c; color: #d2f6d6;
+  }
+
+  #pad-pots {
+    position: absolute;
+    right: max(16px, env(safe-area-inset-right, 14px));
+    bottom: max(206px, calc(env(safe-area-inset-bottom, 12px) + 194px));
+    display: flex; gap: 8px;
+    pointer-events: none;
+  }
+  .tpot {
+    position: static;
+    width: 48px; height: 34px; border-radius: 8px; font-size: 11px;
+    pointer-events: auto;
+  }
+  #tb-hp { border-color: #ff5e6c; color: #ff9aa3; background: rgba(66, 18, 28, 0.76); }
+  #tb-mp { border-color: #58b8ff; color: #9ad4ff; background: rgba(18, 36, 68, 0.76); }
+
+  #interact {
+    position: fixed; left: 50%; bottom: 14%; transform: translateX(-50%); z-index: 45;
+    font: inherit; font-size: 14px; color: #ffe2b0; background: rgba(28, 16, 10, 0.9);
+    border: 1px solid #c9803a; border-radius: 8px; padding: 9px 16px; cursor: pointer;
+  }
+  #interact[hidden] { display: none; }
+  #interact kbd { background: #6b3f1c; border-radius: 3px; padding: 1px 6px; }
+
+  /* Bonfire / equipment panel */
+  #menu { position: fixed; inset: 0; z-index: 60; background: rgba(6, 5, 10, 0.72); display: flex; align-items: center; justify-content: center; padding: 10px; }
+  #menu[hidden] { display: none; }
+  #menu .box {
+    width: min(720px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 10px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px;
+  }
+  #menu header { display: flex; justify-content: space-between; align-items: center; color: var(--gold); font-size: 17px; }
+  #menu .tabs { display: flex; gap: 4px; }
+  #menu .tabs button { font: inherit; font-size: 14px; color: var(--muted); background: none; border: 0; border-bottom: 2px solid transparent; padding: 5px 10px; cursor: pointer; }
+  #menu .tabs .on { color: var(--gold); border-color: var(--gold); }
+  #menu .item.off { opacity: 0.55; }
+  #menu footer strong { display: block; color: #ff9aa3; font-weight: 600; }
+  #menu nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  #menu nav button, #menu .item {
+    font: inherit; font-size: 13px; color: var(--text); background: #1d1a2b; text-align: left;
+    border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px; cursor: pointer;
+  }
+  #menu nav small { display: block; color: var(--muted); font-size: 11px; }
+  #menu nav .on { border-color: var(--gold); background: #2a2438; }
+  #menu .list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 60px; }
+  #menu .item b { font-size: 14px; }
+  #menu .item i { font-style: normal; color: var(--muted); font-size: 11px; margin-left: 8px; }
+  #menu .item span { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
+  #menu .item .skill { color: var(--text); }
+  #menu .item.cursor { border-color: #9a8cc4; background: #29243c; }
+  #menu .item.worn { box-shadow: inset 3px 0 0 var(--gold); }
+  #menu .item.worn b::after { content: "当前"; color: var(--gold); font-size: 11px; font-weight: 400; margin-left: 8px; }
+  #menu kbd { background: #342c4c; border-radius: 3px; padding: 0 5px; font-size: 11px; }
+  #menu footer { font-size: 13px; line-height: 1.6; border-top: 1px solid var(--border); padding-top: 8px; }
+  #menu footer em { color: var(--gold); font-style: normal; }
+  #menu footer small { display: block; color: var(--muted); font-size: 11px; }
+
+  /* Topbar & responsive layout */
+
+  @media (max-height: 540px) {
+    #dm .box { padding: 10px 14px; }
+    #dm-say { font-size: 16px; line-height: 1.5; margin: 8px 0; }
+    #dm-facts { margin-bottom: 8px; padding: 5px 10px; line-height: 1.5; }
+    #menu .box { padding: 8px 10px; gap: 6px; }
+    #menu header { font-size: 14px; }
+    #menu header .btn { padding: 3px 9px; }
+    #menu nav button { padding: 3px 8px; }
+    #menu .list { display: grid; grid-template-columns: 1fr 1fr; align-content: start; }
+    #menu .item { padding: 5px 8px; }
+    #menu footer { line-height: 1.4; font-size: 12px; padding-top: 5px; }
+    #menu footer small { display: none; }
+  }
+
+  /* Mobile responsive layout (compact topbar, full-bleed canvas) */
+  @media (max-width: 920px), (max-height: 540px), (pointer: coarse) {
+    #topbar {
+      width: 100%; border-radius: 0; border-left: 0; border-right: 0; border-top: 0;
+      margin-bottom: 0; padding: 5px 6px;
+      position: fixed; top: 0; left: 0; z-index: 30;
+      justify-content: center;
+      background: rgba(14, 11, 22, 0.86);
+    }
+    .brand, .controls-inline, #footer-hint, .btn-lbl { display: none; }
+    .top-btns { gap: 4px; width: 100%; justify-content: center; overflow-x: auto; }
+    .top-btns .btn { padding: 4px 7px; font-size: 11px; }
+    #stage-wrap {
+      width: 100vw; max-width: 100vw; max-height: calc(100dvh - 40px);
+      border: 0; border-radius: 0; margin-top: 40px;
+    }
+  }
+  @media (orientation: portrait) and (max-width: 920px), (orientation: portrait) and (pointer: coarse) {
+    body:not(.fs-mode) { justify-content: flex-start; }
+    body:not(.fs-mode) #viewport-root { justify-content: flex-start; }
+    body:not(.fs-mode) #stage-wrap { margin-top: 42px; width: 100vw; height: auto; }
+    body:not(.fs-mode) #mobile-land-btn { display: inline-flex; align-items: center; gap: 6px; }
+    body:not(.fs-mode) #joy-zone { height: 48vh; width: 48vw; }
+    body:not(.fs-mode) #joy-base { bottom: max(32px, env(safe-area-inset-bottom, 24px)); }
+    body:not(.fs-mode) #pad-right { bottom: max(26px, env(safe-area-inset-bottom, 20px)); }
+    body:not(.fs-mode) #pad-pots { top: auto; bottom: 222px; right: 16px; }
+  }
+
+  /* ========================
+     LANDSCAPE FULLSCREEN MODE
+     ======================== */
+  body.fs-mode {
+    background: #000;
+    justify-content: center;
+  }
+  body.fs-mode #topbar,
+  body.fs-mode #footer-hint,
+  body.fs-mode #mobile-land-btn {
+    display: none !important;
+  }
+  body.fs-mode #viewport-root {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    background: #000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    z-index: 50;
+  }
+  body.fs-mode.rotated-landscape #viewport-root {
+    inset: auto;
+    top: 0;
+    left: 0;
+    width: 100dvh;
+    height: 100vw;
+    transform: rotate(90deg) translateY(-100%);
+    transform-origin: 0 0;
+  }
+  body.fs-mode #fs-bar {
+    display: flex;
+  }
+  body.fs-mode #stage-wrap {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    aspect-ratio: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: none;
+  }
+  body.fs-mode canvas#game {
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 100%;
+    aspect-ratio: 16 / 9;
+  }
+  body.fs-mode #touch-ui,
+  body.fs-mode #menu,
+  body.fs-mode #dm,
+  body.fs-mode #interact {
+    position: absolute;
+  }
+  body.fs-mode #joy-zone {
+    width: 44%;
+    height: 60%;
+  }
+  body.fs-mode #pad-right {
+    width: 248px;
+    height: 196px;
+    right: max(18px, env(safe-area-inset-right, 14px));
+    bottom: max(12px, env(safe-area-inset-bottom, 10px));
+  }
+  body.fs-mode #tb-jump { right: 98px; bottom: 6px; }
+  body.fs-mode #tb-dodge { right: 86px; bottom: 66px; }
+  body.fs-mode #tb-launcher { right: 138px; bottom: 66px; }
+  body.fs-mode #tb-weapon { right: 90px; bottom: 122px; }
+  body.fs-mode #tb-relic { right: 26px; bottom: 130px; }
+  body.fs-mode #tb-awaken { right: 158px; bottom: 128px; }
+  body.fs-mode #pad-pots {
+    bottom: 212px;
+    right: 18px;
+  }
+  body.fs-mode #dm .box {
+    padding: 10px 14px;
+    max-width: min(520px, 92%);
+  }
+  body.fs-mode #dm-say {
+    font-size: 14px;
+    line-height: 1.45;
+    margin: 6px 0;
+  }
+  body.fs-mode #dm-facts {
+    font-size: 12px;
+    line-height: 1.4;
+    margin-bottom: 8px;
+    padding: 5px 10px;
+  }
+  body.fs-mode #dm .row .btn {
+    padding: 7px 10px;
+    font-size: 13px;
+  }
+</style>
+</head>
+<body>
+  <div id="topbar">
+    <div class="brand">
+      <span class="badge">纯正 DNF</span>
+      <span>暗影地下城 · 街机动作版</span>
+    </div>
+    <div class="controls-inline">
+      <span><kbd>WASD</kbd>/<kbd>↑↓←→</kbd> 移动(双击冲刺)</span>
+      <span><kbd>J</kbd>/<kbd>X</kbd> 普攻(可长按)</span>
+      <span><kbd>Space</kbd>/<kbd>C</kbd> 跳</span>
+      <span><kbd>L</kbd>/<kbd>V</kbd> 闪避</span>
+      <span><kbd>K</kbd>/<kbd>Z</kbd> 职业技</span>
+      <span><kbd>U</kbd>/<kbd>Q</kbd> 武器战技(K/U 再按变招)</span>
+      <span><kbd>I</kbd>/<kbd>E</kbd> 遗物技能</span>
+      <span><kbd>O</kbd>/<kbd>R</kbd> 觉醒</span>
+      <span><kbd>1</kbd>/<kbd>2</kbd> 红蓝瓶</span>
+      <span><kbd>B</kbd> 装备</span>
+    </div>
+    <div class="top-btns">
+      <button class="btn primary" id="btn-full" title="横屏全屏游玩">⛶ 横屏全屏</button>
+      <button class="btn" id="btn-select" title="返回选择角色">换角色</button>
+      <button class="btn" id="btn-equip" title="查看装备 (B)">装备</button>
+      <button class="btn" id="btn-touch" title="显示/隐藏虚拟触屏手柄">触屏</button>
+      <button class="btn" id="btn-bgm" title="背景音乐开关 (N)">🎵<span class="btn-lbl"> 音乐</span></button>
+      <button class="btn" id="btn-mute" title="音效开关 (M)">🔊<span class="btn-lbl"> 音效</span></button>
+      <button class="btn" id="btn-restart" title="返回城镇并刷新复活币">↻<span class="btn-lbl"> 回城镇</span></button>
+    </div>
+  </div>
+
+  <div id="viewport-root">
+    <div id="fs-bar">
+      <button class="btn" id="fs-select" title="返回选择角色">换角色</button>
+      <button class="btn" id="fs-equip" title="装备 (B)">装备</button>
+      <button class="btn" id="fs-touch" title="显示/隐藏虚拟触屏手柄">触屏</button>
+      <button class="btn" id="fs-bgm" title="背景音乐开关 (N)">🎵</button>
+      <button class="btn" id="fs-mute" title="音效开关 (M)">🔊</button>
+      <button class="btn" id="fs-restart" title="返回城镇">↻</button>
+      <button class="btn primary" id="fs-exit" title="退出横屏全屏">✕ 退出全屏</button>
+    </div>
+
+    <div id="stage-wrap">
+      <canvas id="game" width="480" height="270"></canvas>
+    </div>
+    <button id="mobile-land-btn" class="btn primary" type="button">⛶ 点击进入横屏全屏游玩</button>
+    <button id="interact" hidden><kbd>F</kbd> 凯丽强化 / 装备</button>
+    <div id="menu" hidden></div>
+
+    <div id="touch-ui" aria-label="虚拟触屏手柄">
+      <div id="joy-zone">
+        <div id="joy-base"><div id="joy-knob"></div></div>
+      </div>
+      <div id="pad-pots">
+        <div class="tbtn tpot" id="tb-hp" data-act="use_hp">红瓶x3</div>
+        <div class="tbtn tpot" id="tb-mp" data-act="use_mp">蓝瓶x3</div>
+      </div>
+      <div id="pad-right">
+        <div class="tbtn" id="tb-awaken" data-act="awaken">觉醒<span class="cd-txt"></span></div>
+        <div class="tbtn" id="tb-weapon" data-act="weapon">裂地<span class="cd-txt"></span></div>
+        <div class="tbtn" id="tb-relic" data-act="relic">旋风<span class="cd-txt"></span></div>
+        <div class="tbtn" id="tb-launcher" data-act="launcher">升月<span class="cd-txt"></span></div>
+        <div class="tbtn" id="tb-dodge" data-act="dodge">闪</div>
+        <div class="tbtn" id="tb-jump" data-act="jump">跳</div>
+        <div class="tbtn" id="tb-atk" data-act="attack">斩</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="footer-hint">纯正 DNF 街机动作版 · 赤鬼刃客 / 雷鸣拳皇 / 绯影枪侠 / 星辉魔女 · 无体力畅爽连招 / 自动升级 / 复活币原地复活 / 凯丽 +12 强化</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

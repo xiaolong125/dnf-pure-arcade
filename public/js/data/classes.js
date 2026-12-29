@@ -1,0 +1,123 @@
+// First skill -> the one its key turns into for a moment. The second ones have no key of their own (see activeSlot in equipment.js)
+export const CHAINS = { launcher: "talent", weapon: "weapon2" };
+
+// Speeds are px/s as [x, z]. `slots` are the class-fixed skills; weapon and relic come from `loadout`.
+export const CLASSES = {
+  swordsman: {
+    name: "赤鬼刃客",
+    role: "重剑狂战 · 霸体范围斩",
+    tip: "重剑三段挑空 · 完美闪避必暴击 · 血柱破阵",
+    accent: "#ff4757",
+    accentBg: "rgba(108, 22, 34, 0.58)",
+    atkIcon: "斩",
+    epicName: "[史诗] 赤炎魔剑",
+    stats: { atk: 5, spd: 3, rng: 4 },
+    pillarPal: ["#7a0c34", "#ff2e5c", "#ff9ab4", "#fff5e6"],
+    sprites: "swordsman",
+    hp: 260, mp: 120, atk: 26,
+    walk: [112, 68], run: [168, 88],
+    // i-frames cover iFrom..iTo; dodging a hit before `perfect` counts as a perfect dodge
+    dodge: { dur: 0.38, iFrom: 0.04, iTo: 0.24, perfect: 0.12, speed: [290, 150], backstep: 230 },
+    airWalk: 124, airRun: 168,
+    combo: ["atk1", "atk2", "atk3"],
+    air: {
+      maxSwings: 3, dur: 0.20, slashes: ["air", "atk2", "air"],
+      hit: { from: 0.04, to: 0.18, reach: 56, zTol: 26, mult: 1.05, kbX: 75, juggleLift: 165, hitStop: 0.05, mpGain: 4 },
+    },
+    look: {
+      spark: "#ff4757", charge: ["#ffd0e0", "#ff3c6c"], shock: ["#ffffff", "#ff5e6c", "#ff2e4c", "#ffd347"],
+      ghost: "redTint", gait: "blade", dodgeFx: "bloodStep",
+    },
+    slots: { launcher: "upper", talent: "swd_rush", awaken: "awaken" },
+    loadout: { weapon: "rusty_greatsword", relic: "whirl_axe", armor: null, ring: null },
+  },
+  striker: {
+    name: "雷鸣拳皇",
+    role: "极速散打 · 浮空连击王",
+    tip: "四段高速连击 · 雷步无敌突进 · 升龙浮空追打",
+    accent: "#4aa3ff",
+    accentBg: "rgba(22, 54, 108, 0.58)",
+    atkIcon: "拳",
+    epicName: "[史诗] 雷帝破极拳套",
+    stats: { atk: 4, spd: 5, rng: 3 },
+    pillarPal: ["#163c99", "#3c9dff", "#9be0ff", "#fff8d6"],
+    sprites: "striker",
+    hp: 245, mp: 125, atk: 24,
+    walk: [130, 76], run: [192, 96],
+    dodge: { dur: 0.34, iFrom: 0.03, iTo: 0.23, perfect: 0.12, speed: [315, 165], backstep: 245 },
+    airWalk: 138, airRun: 186,
+    combo: ["str_atk1", "str_atk2", "str_atk3", "str_atk4"],
+    air: {
+      maxSwings: 3, dur: 0.17, slashes: ["jab", "thunderKick", "dropKick"], sprites: ["atk1", "windup", "dash"],
+      hit: { from: 0.03, to: 0.15, reach: 52, zTol: 26, mult: 1.0, kbX: 65, juggleLift: 175, hitStop: 0.045, mpGain: 4 },
+    },
+    // Looks only: lightning colours, a fighter's footwork, and thunder in place of blades
+    look: {
+      spark: "#5cc8ff", charge: ["#fff0a0", "#5cc8ff"], shock: ["#ffffff", "#4aa3ff", "#4aa3ff", "#fff0a0"],
+      ghost: "coldTint", gait: "boxer", dodgeFx: "step", skyBolts: true,
+    },
+    slots: { launcher: "str_upper", talent: "str_dive", awaken: "str_awaken" },
+    loadout: { weapon: "brass_gauntlets", relic: "whirl_axe", armor: null, ring: null },
+  },
+  ranger: {
+    name: "绯影枪侠",
+    role: "双枪漫游 · 远程与体术",
+    tip: "双枪远程走位 · 后撤空翻 · 觉醒后移速射速飙升",
+    accent: "#d66bff",
+    accentBg: "rgba(68, 24, 88, 0.58)",
+    atkIcon: "射",
+    epicName: "[史诗] 绯红死亡左轮",
+    stats: { atk: 4, spd: 4, rng: 5 },
+    pillarPal: ["#6e1548", "#d645ff", "#ff9ce0", "#fff7d6"],
+    sprites: "ranger",
+    hp: 230, mp: 135, atk: 23,
+    walk: [122, 74], run: [182, 94],
+    dodge: { dur: 0.36, iFrom: 0.04, iTo: 0.24, perfect: 0.12, speed: [305, 160], backstep: 255 },
+    airWalk: 132, airRun: 178,
+    combo: ["rng_atk1", "rng_atk2", "rng_atk3"],
+    air: {
+      maxSwings: 3, dur: 0.18, slashes: ["rangerKick", "rangerKick", "rangerKick"],
+      projectile: { kind: "bullet", opts: { mult: 0.95, kbX: 48, juggleLift: 150, hitStop: 0.035, mpGain: 4 } },
+      hit: { from: 0.04, to: 0.15, reach: 44, zTol: 26, mult: 0.2, kbX: 60, juggleLift: 160, hitStop: 0.04, mpGain: 4 },
+    },
+    // Looks only. `muzzles`: [front, back] barrel tips per sprite as [ahead, up] from the feet
+    look: {
+      spark: "#ff8ae0", shock: ["#ffffff", "#c05cff", "#ff4fa8", "#ffc2ec"],
+      ghost: "violetTint", gait: "gunslinger", dodgeFx: "twirl",
+      muzzles: { atk1: [[50, 59]], atk2: [[48, 57]], slam: [[45, 41]], dash: [[41, 58], [-28, 60]] },
+    },
+    slots: { launcher: "rng_lift", talent: "rng_rapid", awaken: "rng_awaken" },
+    loadout: { weapon: "twin_revolvers", relic: "shadow_cloak", armor: null, ring: null },
+  },
+  mage: {
+    name: "星辉魔女",
+    role: "骑杖飞行 · 元素大法师",
+    tip: "骑扫帚悬空飞行 · 站定/施法回蓝翻倍 · 星界瞬移",
+    accent: "#6ee7ff",
+    accentBg: "rgba(44, 24, 92, 0.62)",
+    atkIcon: "法",
+    epicName: "[史诗] 雷枢魔典",
+    stats: { atk: 5, spd: 4, rng: 5 },
+    pillarPal: ["#4a187a", "#a45cff", "#6ee7ff", "#fff7d6"],
+    sprites: "mage",
+    hp: 190, mp: 160, atk: 24,
+    walk: [108, 68], run: [168, 90],
+    manaFlow: 9.5, // MP regained per second while standing still or casting
+    dodge: { dur: 0.30, iFrom: 0.02, iTo: 0.24, perfect: 0.13, speed: [345, 175], backstep: 265 },
+    airWalk: 122, airRun: 174,
+    combo: ["mag_atk1", "mag_atk2", "mag_atk3"],
+    air: {
+      maxSwings: 3, dur: 0.19, slashes: ["castFlash", "castFlash", "castFlash"],
+      projectile: { kind: "arcaneBolt", sfx: "cast", opts: { mult: 0.92, kbX: 48, juggleLift: 155, hitStop: 0.032, mpGain: 5 } },
+      hit: { from: 0.04, to: 0.14, reach: 44, zTol: 26, mult: 0.2, kbX: 55, juggleLift: 160, hitStop: 0.035, mpGain: 4 },
+    },
+    look: {
+      spark: "#7ee8ff", charge: ["#fff0a8", "#a46bff"], shock: ["#ffffff", "#6ee7ff", "#a45cff", "#fff0a8"],
+      ghost: "coldTint", gait: "witch", dodgeFx: "blinkFlash", meteors: true,
+      // Where the moon of the staff is per sprite, as [ahead, up] from the feet
+      staff: { idle0: [33, 55], idle1: [33, 55], atk1: [33, 55], atk2: [36, 54], windup: [23, 77], upper: [32, 75], slam: [23, 15], jump: [31, 54], dash: [35, 32], run1: [32, 38] },
+    },
+    slots: { launcher: "mag_ice_spike", talent: "mag_missiles", awaken: "mag_meteor" },
+    loadout: { weapon: "apprentice_staff", relic: "shadow_cloak", armor: null, ring: null },
+  },
+};

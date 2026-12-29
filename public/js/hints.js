@@ -1,0 +1,46 @@
+// Progressive key hints for new characters in DNF Pure Arcade.
+import { CHAINS } from "./data/classes.js";
+import { ROOMS } from "./data/rooms.js";
+import { SKILLS } from "./data/skills.js";
+import { game } from "./state.js";
+
+const fighting = () => game.enemies.some((e) => e.hp > 0);
+const knows = (id) => game.progress.hints.includes(id);
+const reached = (key) => game.roomIdx >= ROOMS.findIndex((r) => r.key === key);
+
+const FIRST_KEY = { launcher: "K", weapon: "U" };
+const skillHint = (slot, key, note, when = () => true) => ({
+  id: slot,
+  show: () => fighting() && when(),
+  done: () => game.hero.state === game.hero.slots[slot],
+  text: (touch) => {
+    const { slots } = game.hero, sk = SKILLS[slots[slot]];
+    const first = Object.keys(CHAINS).find((s) => CHAINS[s] === slot);
+    if (first) return `连按两下 ${touch ? `「${SKILLS[slots[first]].short}」` : FIRST_KEY[first]}：变招成${sk.name}`;
+    return touch ? `点「${sk.short}」：${note}` : `${key} ${sk.name}：${note}`;
+  },
+});
+
+export const HINTS = [
+  {
+    id: "flask",
+    show: () => game.hero.hp <= game.hero.maxHp / 2 && game.hero.hpPots > 0,
+    done: () => game.hero.hpPots < 3,
+    text: (touch) => `${touch ? "点「红瓶」" : "1 红瓶"}：回 45% 生命，打怪和箱子会掉药`,
+  },
+  { id: "move", show: () => game.roomIdx === 0, done: () => game.roomIdx > 0, text: (touch) => `${touch ? "左侧摇杆" : "WASD"} 移动：向右进地牢，向左进寒霜古墓` },
+  { id: "attack", show: fighting, done: () => game.combo >= 3, text: (touch) => `${touch ? "按住右下大按钮" : "按住 J"} 连续普攻：流畅连招并回蓝` },
+  { id: "dodge", show: fighting, done: () => game.hero.state === "dodge", text: (touch) => `${touch ? "点「闪」" : "L 闪避"}：无体力限制，完美闪避立刻重置冷却并必暴击` },
+  skillHint("launcher", "K", "把敌人挑到空中"),
+  skillHint("weapon", "U", "武器战技，换武器会变"),
+  skillHint("relic", "I", "遗物技能，换遗物会变", () => reached("sanctum")),
+  skillHint("awaken", "O", "觉醒技，全屏爆发", () => reached("sanctum")),
+  { id: "elite", show: () => false, done: () => game.enemies.some((e) => e.elite && e.hp <= 0) },
+  skillHint("talent", "", "", () => knows("elite")),
+  skillHint("weapon2", "", "", () => knows("elite")),
+];
+
+export function updateHints() {
+  for (const h of HINTS) if (!knows(h.id) && h.done()) game.progress.hints.push(h.id);
+}
+export const currentHint = () => HINTS.find((h) => !knows(h.id) && h.show());

@@ -1,0 +1,532 @@
+import { updateAllies } from "./allies.js";
+import { sfx } from "./audio.js";
+import { awardExp, bonusMul, onDamageDealt, onEnemyKilled } from "./combat.js";
+import { FLOOR_BOT, FLOOR_TOP, W } from "./config.js";
+import { CLASSES } from "./data/classes.js";
+import { ROOMS } from "./data/rooms.js";
+import { updateEnemies } from "./enemies.js";
+import { applyLoadout } from "./equipment.js";
+import { addPopup, addShake, burstParticles, registerCombo, spawnImpact, spawnShock, updateFx } from "./fx.js";
+import { updateHero } from "./hero.js";
+import { updateHints } from "./hints.js";
+import { tickBuffers } from "./input.js";
+import { classEpicWeapon, collectLoot } from "./loot.js";
+import { MAX_POTS, START_POTS, START_TOKENS } from "./progress.js";
+import { updateProjectiles } from "./projectiles.js";
+import { currentClassId, switchClass, writeSave } from "./save.js";
+import { game } from "./state.js";
+
+export function createHero(classId = currentClassId()) {
+  const cls = CLASSES[classId];
+  const p = game.progress;
+  const h = {
+    classId,
+    loadout: p.loadout,
+    x: 92, z: 210, h: 0,
+    vx: 0, vz: 0, vh: 0,
+    facing: 1,
+    hp: cls.hp, maxHp: cls.hp, lagHp: cls.hp,
+    mp: cls.mp, maxMp: cls.mp,
+    hpPots: START_POTS, mpPots: START_POTS,
+    dodgeCd: 0, critNext: 0, dodge: null,
+    buffs: { lifesteal: 0, stone: 0, haste: 0 },
+    state: "idle",
+    stateTime: 0,
+    animTimer: 0,
+    invuln: 0,
+    flash: 0,
+    superArmor: false,
+    sprinting: false,
+    eventsFired: 0, landed: false,
+    comboNext: 0, comboGrace: 0,
+    airSpeed: cls.airWalk, airSwings: 0,
+    landT: 0, ghostTimer: 0,
+    hitIds: new Set(),
+    cds: {},
+    links: {},
+  };
+  applyLoadout(h);
+  refill(h);
+  return h;
+}
+
+export function refill(h) {
+  h.hp = h.lagHp = h.maxHp;
+  h.mp = h.maxMp;
+  h.dodgeCd = 0;
+  h.hpPots = Math.max(h.hpPots, START_POTS);
+  h.mpPots = Math.max(h.mpPots, START_POTS);
+}
+
+let nextEntityId = 1;
+
+export function spawnEnemy(spec) {
+  const id = nextEntityId++;
+  if (spec.type === "goblin") {
+    return {
+      id, type: "goblin", name: "哥布林刀兵",
+      x: spec.x, z: spec.z, h: 0, vx: 0, vz: 0, vh: 0,
+      facing: -1,
+      hp: 88, maxHp: 88, atk: 16, speed: 74,
+      rangeX: 40, rangeZ: 18,
+      state: "idle", stateTime: 0, aiCd: 0.4 + Math.random() * 0.6,
+      flash: 0, shakeT: 0, superArmor: false,
+      bars: 1, didHit: false, deadTimer: 0, status: {},
+    };
+  }
+  if (spec.type === "skeleton") {
+    const elite = !!spec.elite;
+    return {
+      id, type: "skeleton",
+      name: elite ? "【精英】骸骨重斧将" : "骸骨重斧兵",
+      elite,
+      x: spec.x, z: spec.z, h: 0, vx: 0, vz: 0, vh: 0,
+      facing: -1,
+      hp: elite ? 245 : 155, maxHp: elite ? 245 : 155,
+      atk: elite ? 32 : 24, speed: elite ? 56 : 48,
+      rangeX: 48, rangeZ: 22,
+      state: "idle", stateTime: 0, aiCd: 0.5 + Math.random() * 0.6,
+      flash: 0, shakeT: 0, superArmor: false,
+      bars: elite ? 2 : 1, didHit: false, deadTimer: 0, status: {},
+      stagger: 0, maxStagger: elite ? 120 : 0, staggeredT: 0, staggerDelay: 0,
+    };
+  }
+  if (spec.type === "wraith") {
+    return {
+      id, type: "wraith", name: "霜魂射手",
+      x: spec.x, z: spec.z, h: 0, vx: 0, vz: 0, vh: 0,
+      facing: -1,
+      hp: 118, maxHp: 118, atk: 22, speed: 68,
+      rangeX: 215, rangeZ: 24,
+      state: "idle", stateTime: 0, aiCd: 0.6 + Math.random() * 0.5,
+      flash: 0, shakeT: 0, superArmor: false,
+      bars: 1, didHit: false, deadTimer: 0, status: {},
+    };
+  }
+  if (spec.type === "frost_knight") {
+    const elite = !!spec.elite;
+    return {
+      id, type: "frost_knight",
+      name: elite ? "【精英】永冻枪卫" : "冰铠猎手",
+      elite,
+      x: spec.x, z: spec.z, h: 0, vx: 0, vz: 0, vh: 0,
+      facing: -1,
+      hp: elite ? 310 : 190, maxHp: elite ? 310 : 190,
+      atk: elite ? 38 : 28, speed: elite ? 76 : 66,
+      rangeX: 62, rangeZ: 22,
+      state: "idle", stateTime: 0, aiCd: 0.5 + Math.random() * 0.5,
+      flash: 0, shakeT: 0, superArmor: false,
+      bars: elite ? 2 : 1, didHit: false, deadTimer: 0, status: {},
+      stagger: 0, maxStagger: elite ? 150 : 0, staggeredT: 0, staggerDelay: 0,
+    };
+  }
+  if (spec.type === "frost_boss") {
+    return {
+      id, type: "frost_boss", name: "永冻霜骸领主 · 弗罗斯特",
+      x: spec.x, z: spec.z, h: 0, vx: 0, vz: 0, vh: 0,
+      facing: -1,
+      hp: 1550, maxHp: 1550, atk: 48, speed: 66,
+      rangeX: 82, rangeZ: 28,
+      state: "idle", stateTime: 0, aiCd: 0.85,
+      flash: 0, shakeT: 0, superArmor: false,
+      bars: 6, didHit: false, deadTimer: 0,
+      enraged: false, summonedAdds: false,
+      attackPattern: 0, rushDir: -1,
+      frostTargets: null,
+      telegraph: null, status: {},
+      stagger: 0, maxStagger: 380, staggeredT: 0, staggerDelay: 0,
+    };
+  }
+  // Area 1 Boss: Obsidian Minotaur Lord
+  return {
+    id, type: "boss", name: "暗影牛头巨兽 · 巴尔萨泽",
+    x: spec.x, z: spec.z, h: 0, vx: 0, vz: 0, vh: 0,
+    facing: -1,
+    hp: 1200, maxHp: 1200, atk: 42, speed: 58,
+    rangeX: 74, rangeZ: 28,
+    state: "idle", stateTime: 0, aiCd: 0.9,
+    flash: 0, shakeT: 0, superArmor: false,
+    bars: 5, didHit: false, deadTimer: 0,
+    enraged: false, summonedAdds: false,
+    attackPattern: 0, rushDir: -1,
+    leapTarget: null,
+    telegraph: null, status: {},
+    stagger: 0, maxStagger: 320, staggeredT: 0, staggerDelay: 0,
+  };
+}
+
+export function loadRoom(idx) {
+  game.roomIdx = idx;
+  game.waveIdx = 0;
+  const r = ROOMS[idx];
+  game.activeWaves = r.waveVariants?.length ? r.waveVariants[Math.floor(Math.random() * r.waveVariants.length)] : r.waves;
+  game.roomCleared = !!r.safe;
+  game.enemies = [];
+  game.enemyProjectiles = [];
+  game.props = r.props.map((p, i) => ({
+    id: 10000 + idx * 100 + i,
+    kind: p.kind,
+    x: p.x, z: p.z,
+    hp: p.kind === "chest" ? 2 : 1,
+    flash: 0, shakeT: 0, alive: true,
+  }));
+  game.allies = [];
+  game.projectiles = [];
+  game.pickups = [];
+  game.slashes = [];
+  game.shocks = [];
+  game.impacts = [];
+  game.ghosts = [];
+  game.pillars = [];
+  game.hero.x = 76;
+  game.hero.z = 212;
+  game.hero.h = 0;
+  game.hero.vx = game.hero.vz = game.hero.vh = 0;
+  game.hero.facing = 1;
+  game.hero.state = "idle";
+  game.hero.stateTime = 0;
+  game.camX = 0;
+  game.camLead = 0;
+  game.hitboxFlashes = [];
+  // Entering any safe room automatically restores HP/MP like a DNF town / fairy room
+  if (r.safe) refill(game.hero);
+  game.bannerText = r.boss ? "WARNING · 领主降临" : r.name;
+  game.bannerSub = r.sub;
+  game.bannerTimer = 2.4;
+  if (r.boss) sfx.bossRoar();
+  spawnWave(0);
+}
+
+export function spawnWave(wIdx) {
+  const r = ROOMS[game.roomIdx];
+  const waves = game.activeWaves || r.waves;
+  game.waveIdx = wIdx;
+  const wave = waves[wIdx] || [];
+  for (const s of wave) {
+    const e = spawnEnemy(s);
+    game.enemies.push(e);
+    burstParticles(e.x, e.z, 18, 12, (e.type === "boss" || e.type === "frost_boss") ? "#ff4757" : "#a074ff", 70);
+  }
+}
+
+export function selectClass(classId) {
+  if (!switchClass(classId)) return false;
+  if (game.mode === "title") {
+    game.hero = createHero(classId);
+    game.hero.x = 76;
+    game.hero.z = 212;
+  }
+  return true;
+}
+
+export function openCharacterSelect() {
+  game.mode = "title";
+  game.hero = createHero(currentClassId());
+  game.roomIdx = 0;
+  game.camX = 0;
+  game.enemies = [];
+  game.enemyProjectiles = [];
+  game.projectiles = [];
+  game.allies = [];
+  game.slashes = [];
+  game.shocks = [];
+  game.impacts = [];
+  game.ghosts = [];
+  game.pillars = [];
+}
+
+export function startRun(roomKey = "camp") {
+  game.mode = "play";
+  Object.assign(game, {
+    timeScale: 1, slowMoTimer: 0, hitStop: 0, shake: 0, kickX: 0, dimAlpha: 0, screenFlash: 0, hurtVig: 0,
+    combo: 0, comboTimer: 0, lastTarget: null, lastTargetTimer: 0, epicBuffTimer: 0,
+    runTime: 0, score: 0, hitsTaken: 0, kills: 0, maxCombo: 0, deaths: 0, epicCollected: false,
+    tokens: START_TOKENS,
+    particles: [], popups: [],
+  });
+  game.hero = createHero();
+  const idx = Math.max(0, ROOMS.findIndex((r) => r.key === roomKey));
+  loadRoom(idx);
+  if (ROOMS[idx].anvil) {
+    game.hero.x = ROOMS[idx].anvil.x - 32;
+    game.hero.z = ROOMS[idx].anvil.z + 6;
+  }
+}
+
+// DNF Resurrection Token: revive right where you fell with full HP/MP + shockwave knockback!
+export function reviveHero() {
+  if (game.mode !== "revive" || game.tokens <= 0 || !game.hero) return false;
+  const h = game.hero;
+  game.tokens -= 1;
+  game.mode = "play";
+  h.hp = h.lagHp = h.maxHp;
+  h.mp = h.maxMp;
+  h.invuln = 2.0;
+  h.state = "idle";
+  h.stateTime = 0;
+  h.vx = h.vz = h.vh = 0;
+  h.h = 0;
+  game.screenFlash = 0.45;
+  addShake(8);
+  sfx.epicBeam();
+  spawnShock(h.x, h.z, 92, ["#ffffff", "#ffd347", "#ffaa2b", "#fff5c2"]);
+  burstParticles(h.x, h.z, 30, 32, "#ffd347", 150, -120);
+  addPopup(h.x, h.z - 68, `复活成功! (剩余 ${game.tokens} 币)`, "#ffd347", 1.25);
+  // Push nearby enemies back safely so player never gets spawn-trapped
+  for (const e of game.enemies) {
+    if (e.hp <= 0) continue;
+    const dx = e.x - h.x;
+    if (Math.abs(dx) < 120) {
+      e.vx = (dx >= 0 ? 1 : -1) * 220;
+      if (e.type !== "boss" && e.type !== "frost_boss") {
+        e.state = "hurt";
+        e.stateTime = 0;
+        e.vh = -140;
+        e.h = Math.max(e.h, 2);
+      }
+    }
+  }
+  return true;
+}
+
+export function continueFromOverlay() {
+  if (game.mode === "title") startRun();
+  else if (game.mode === "revive" && game.time - game.overlayAt > 0.35) reviveHero();
+  else if ((game.mode === "victory" || game.mode === "gameover") && game.time - game.overlayAt > 0.6) startRun();
+}
+
+export function nearAnvil() {
+  const anvil = ROOMS[game.roomIdx].anvil, h = game.hero;
+  return !!anvil && h.h <= 0 && Math.abs(h.x - anvil.x) <= 46 && Math.abs(h.z - anvil.z) <= 34;
+}
+
+export function restAtTown() {
+  const room = ROOMS[game.roomIdx];
+  refill(game.hero);
+  game.tokens = START_TOKENS;
+  sfx.potion();
+  if (room.anvil) burstParticles(room.anvil.x, room.anvil.z, 20, 20, "#ffd347", 90, -90);
+  writeSave();
+}
+
+export function travelTo(key) {
+  const idx = ROOMS.findIndex((r) => r.key === key && r.safe);
+  if (idx < 0) return;
+  loadRoom(idx);
+  if (ROOMS[idx].anvil) {
+    game.hero.x = ROOMS[idx].anvil.x - 32;
+    game.hero.z = ROOMS[idx].anvil.z + 6;
+  }
+  game.tokens = START_TOKENS;
+  sfx.portal();
+  writeSave();
+}
+
+function updateWorldEffects(dt) {
+  const h = game.hero;
+  const r = ROOMS[game.roomIdx];
+
+  if (game.dimAlpha > 0) game.dimAlpha = Math.max(0, game.dimAlpha - 1.2 * dt);
+  if (game.bannerTimer > 0) game.bannerTimer = Math.max(0, game.bannerTimer - dt);
+  if (game.epicBuffTimer > 0) game.epicBuffTimer = Math.max(0, game.epicBuffTimer - dt);
+  if (game.lastTargetTimer > 0) game.lastTargetTimer = Math.max(0, game.lastTargetTimer - dt);
+  if (game.comboTimer > 0) {
+    game.comboTimer -= dt;
+    if (game.comboTimer <= 0) game.combo = 0;
+  }
+
+  for (let i = game.pillars.length - 1; i >= 0; i--) {
+    const p = game.pillars[i];
+    if (p.delay > 0) { p.delay -= dt; continue; }
+    if (p.age === 0) {
+      const pPal = CLASSES[h.classId]?.pillarPal;
+      sfx.hit(true);
+      addShake(4.5);
+      burstParticles(p.x, p.z, 14, 16, pPal ? pPal[2] : "#ff3c5c", 130, 220);
+    }
+    p.age += dt;
+    if (p.age <= 0.25) {
+      for (const e of game.enemies) {
+        if (e.hp <= 0 || p.hitIds.has(e.id)) continue;
+        if (Math.abs(e.x - p.x) <= 36 && Math.abs(e.z - p.z) <= 32) {
+          p.hitIds.add(e.id);
+          const dmg = Math.round(h.atk * 4.5 * bonusMul(e, false, { skill: true }));
+          e.hp = Math.max(0, e.hp - dmg);
+          onDamageDealt(dmg);
+          e.flash = 0.14; e.shakeT = 0.16;
+          game.lastTarget = e; game.lastTargetTimer = 4.5;
+          game.score += dmg * 3;
+          registerCombo(1);
+          if (e.type !== "boss" && e.type !== "frost_boss") { e.state = "hurt"; e.stateTime = 0; e.vh = -215; e.h = Math.max(e.h, 2); }
+          const spark = CLASSES[h.classId].look?.spark || "#ff66ff";
+          addPopup(e.x, e.z - e.h - 56, `CRIT ${dmg}!`, spark, 1.3);
+          burstParticles(e.x, e.z, e.h + 28, 8, spark, 135);
+          spawnImpact(e.x, e.z, e.h + 30, h.facing, spark, true);
+          game.hitStop = Math.max(game.hitStop, 0.045);
+          if (e.hp <= 0) onEnemyKilled(e);
+        }
+      }
+      for (const pr of game.props) {
+        if (!pr.alive || pr.kind !== "dummy" || p.hitIds.has(pr.id)) continue;
+        if (Math.abs(pr.x - p.x) <= 38 && Math.abs(pr.z - p.z) <= 34) {
+          p.hitIds.add(pr.id);
+          const dmg = Math.round(h.atk * 4.5);
+          pr.flash = 0.12; pr.shakeT = 0.24; pr.wobbleDir = h.facing;
+          registerCombo(1);
+          addPopup(pr.x, pr.z - 56, `CRIT ${dmg}!`, CLASSES[h.classId].look?.spark || "#ffd347", 1.2);
+          burstParticles(pr.x, pr.z, 28, 8, "#ffd347", 120);
+        }
+      }
+    }
+    if (p.age >= p.dur) game.pillars.splice(i, 1);
+  }
+
+  for (const p of game.props) {
+    if (p.flash > 0) p.flash = Math.max(0, p.flash - dt);
+    if (p.shakeT > 0) p.shakeT = Math.max(0, p.shakeT - dt);
+  }
+
+  for (let i = game.pickups.length - 1; i >= 0; i--) {
+    const pk = game.pickups[i];
+    pk.age += dt;
+    if (pk.h > 0 || pk.vh < 0) {
+      pk.vh += 560 * dt;
+      pk.h -= pk.vh * dt;
+      pk.x += pk.vx * dt;
+      pk.z += pk.vz * dt;
+      if (pk.h <= 0) {
+        pk.h = 0;
+        if (pk.vh > 90) { pk.vh = -pk.vh * 0.42; pk.vx *= 0.6; pk.vz *= 0.6; }
+        else { pk.vh = 0; pk.vx = 0; pk.vz = 0; }
+      }
+      pk.x = Math.max(24, Math.min(r.width - 24, pk.x));
+      pk.z = Math.max(FLOOR_TOP + 6, Math.min(FLOOR_BOT - 4, pk.z));
+    }
+
+    if (pk.age > 0.28 && Math.abs(h.x - pk.x) <= 28 && Math.abs(h.z - pk.z) <= 24) {
+      if (pk.kind === "coin") {
+        game.progress.gold += pk.value;
+        sfx.coin();
+        addPopup(pk.x, pk.z - 22, `+${pk.value} 金币`, "#ffd347", 0.85);
+      } else if (pk.kind === "hp") {
+        if (h.hp < h.maxHp * 0.82) {
+          const heal = Math.round(h.maxHp * 0.35);
+          h.hp = Math.min(h.maxHp, h.hp + heal);
+          addPopup(pk.x, pk.z - 24, `+${heal} HP`, "#ff5e6c", 1.0);
+        } else if (h.hpPots < MAX_POTS) {
+          h.hpPots += 1;
+          addPopup(pk.x, pk.z - 24, "红药 +1", "#ff5e6c", 0.95);
+        } else {
+          h.hp = h.maxHp;
+          addPopup(pk.x, pk.z - 24, "HP 全满", "#ff5e6c", 0.95);
+        }
+        sfx.potion();
+      } else if (pk.kind === "mp") {
+        if (h.mp < h.maxMp * 0.78) {
+          const rec = Math.round(h.maxMp * 0.45);
+          h.mp = Math.min(h.maxMp, h.mp + rec);
+          addPopup(pk.x, pk.z - 24, `+${rec} MP`, "#58b8ff", 1.0);
+        } else if (h.mpPots < MAX_POTS) {
+          h.mpPots += 1;
+          addPopup(pk.x, pk.z - 24, "蓝药 +1", "#58b8ff", 0.95);
+        } else {
+          h.mp = h.maxMp;
+          addPopup(pk.x, pk.z - 24, "MP 全满", "#58b8ff", 0.95);
+        }
+        sfx.potion();
+      } else if (pk.kind === "loot") {
+        const res = collectLoot(game.progress, pk.itemId);
+        if (res) {
+          sfx.potion();
+          burstParticles(pk.x, pk.z, 18, 20, res.rarity.color, 95, -100);
+          if (res.isNew) {
+            addPopup(pk.x, pk.z - 42, `★ 解锁 [${res.rarity.name}] ${res.item.name}`, res.rarity.color, 1.15);
+          } else {
+            addPopup(pk.x, pk.z - 42, `${res.item.name} 重复 +${res.bonusGold} 金币`, "#ffd347", 1.05);
+          }
+          writeSave();
+        }
+      } else if (pk.kind === "epic") {
+        const epicName = CLASSES[h.classId]?.epicName || "[史诗] 赤炎魔剑";
+        const epicItem = classEpicWeapon(h.classId, new Set(game.progress.unlocked || []));
+        if (epicItem && Array.isArray(game.progress.unlocked) && !game.progress.unlocked.includes(epicItem.id)) {
+          game.progress.unlocked.push(epicItem.id);
+        }
+        game.progress.gold += r.area === 2 ? 1200 : 800;
+        awardExp(r.area === 2 ? 420 : 280);
+        game.epicCollected = true;
+        game.score += 10000;
+        sfx.epicBeam();
+        addPopup(pk.x, pk.z - 40, `获得 ${epicName}!`, "#ffd347", 1.3);
+        game.mode = "victory";
+        game.overlayAt = game.time;
+        game.progress.clears += 1;
+        writeSave();
+      }
+      game.pickups.splice(i, 1);
+    }
+  }
+
+  for (let i = game.slashes.length - 1; i >= 0; i--) {
+    game.slashes[i].life -= dt;
+    if (game.slashes[i].life <= 0) game.slashes.splice(i, 1);
+  }
+  for (let i = game.shocks.length - 1; i >= 0; i--) {
+    game.shocks[i].age += dt;
+    if (game.shocks[i].age >= game.shocks[i].dur) game.shocks.splice(i, 1);
+  }
+  for (let i = game.hitboxFlashes.length - 1; i >= 0; i--) {
+    game.hitboxFlashes[i].life -= dt;
+    if (game.hitboxFlashes[i].life <= 0) game.hitboxFlashes.splice(i, 1);
+  }
+
+  const wantLead = h.facing * (h.sprinting ? 40 : 24);
+  game.camLead += (wantLead - game.camLead) * Math.min(1, dt * 4.5);
+  const maxCam = Math.max(0, r.width - W);
+  const targetCam = Math.max(0, Math.min(maxCam, h.x + game.camLead - W * 0.48));
+  if (Math.abs(targetCam - game.camX) > 4 || targetCam === 0 || targetCam === maxCam) {
+    game.camX += (targetCam - game.camX) * Math.min(1, dt * 8.5);
+  }
+}
+
+export function tick(dt) {
+  game.time += dt;
+  if (game.motes.length < 24) {
+    game.motes.push({
+      x: Math.random() * W, y: 20 + Math.random() * 200,
+      vx: -6 - Math.random() * 10, vy: -4 - Math.random() * 6,
+      a: 0.25 + Math.random() * 0.45,
+    });
+  }
+  for (const m of game.motes) {
+    m.x += m.vx * dt; m.y += m.vy * dt;
+    if (m.x < 0) m.x = W;
+    if (m.y < 10) m.y = 220;
+  }
+
+  if (game.mode !== "play") return;
+
+  if (game.slowMoTimer > 0) {
+    game.slowMoTimer -= dt;
+    if (game.slowMoTimer <= 0) game.timeScale = 1;
+  }
+  const sdt = dt * game.timeScale;
+  game.runTime += dt;
+  game.screenFlash = Math.max(0, game.screenFlash - 2.2 * dt);
+  game.hurtVig = Math.max(0, game.hurtVig - 2.4 * dt);
+
+  if (game.hitStop > 0) {
+    game.hitStop -= dt;
+    updateFx(dt);
+    return;
+  }
+
+  tickBuffers(dt);
+  updateHero(sdt);
+  updateEnemies(sdt);
+  updateAllies(sdt);
+  updateProjectiles(sdt);
+  updateWorldEffects(sdt);
+  updateFx(sdt);
+  updateHints();
+}

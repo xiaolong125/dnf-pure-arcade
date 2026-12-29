@@ -1,0 +1,231 @@
+import { loadAllAssets } from "./assets.js";
+import { sfx } from "./audio.js";
+import { bgm } from "./bgm.js";
+import { H, STEP, W } from "./config.js";
+import { ROOMS } from "./data/rooms.js";
+import { buffer, resetJoy, syncTouchUI, updateBgmBtn, updateMuteBtn } from "./input.js";
+import { closeMenu, toggleMenu } from "./menu.js";
+import { render } from "./render.js";
+import { currentClassId, loadSave, writeSave } from "./save.js";
+import { game } from "./state.js";
+import { createHero, loadRoom, nearAnvil, openCharacterSelect, startRun, tick } from "./world.js";
+
+let lastTs = 0, acc = 0;
+
+function syncBgm() {
+  if (game.mode === "title") {
+    bgm.setTrack("title", 1);
+    bgm.setDuck(1);
+  } else if (game.mode === "victory") {
+    bgm.setTrack("victory", 1);
+    bgm.setDuck(1);
+  } else if (game.mode === "gameover") {
+    bgm.setTrack(null, 1);
+  } else if (game.mode === "play" || game.mode === "menu" || game.mode === "pause" || game.mode === "revive") {
+    const r = ROOMS[game.roomIdx] || ROOMS[0];
+    if (r.safe) {
+      bgm.setTrack("camp", 1);
+    } else if (r.boss) {
+      const boss = game.enemies.find((e) => (e.type === "boss" || e.type === "frost_boss") && e.hp > 0);
+      const baseTempo = r.area === 2 ? 1.05 : 1;
+      bgm.setTrack("boss", boss?.enraged ? baseTempo * 1.1 : baseTempo);
+    } else {
+      bgm.setTrack("dungeon", r.area === 2 ? 0.94 : 1);
+    }
+    bgm.setDuck(game.mode === "play" ? 1 : 0.42);
+  }
+  bgm.update();
+}
+
+function loop(ts) {
+  if (!lastTs) lastTs = ts;
+  let dt = Math.min(0.05, (ts - lastTs) / 1000);
+  if (Math.abs(dt - STEP) < 0.0025) dt = STEP;
+  lastTs = ts;
+  acc += dt;
+  while (acc >= STEP) {
+    tick(STEP);
+    acc -= STEP;
+  }
+  syncBgm();
+  render();
+  syncTouchUI();
+  interactBtn.hidden = !(game.mode === "play" && nearAnvil());
+  requestAnimationFrame(loop);
+}
+
+let fsMode = false;
+let usedNativeFs = false;
+
+function syncLandscapeRotation() {
+  const vw = window.innerWidth || document.documentElement?.clientWidth || 0;
+  const vh = window.innerHeight || document.documentElement?.clientHeight || 0;
+  const isTouch = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0) || !!window.matchMedia?.("(pointer: coarse)")?.matches;
+  const needRotate = fsMode && vh > vw && vw > 0 && (isTouch || vw <= 900);
+  document.body.classList.toggle("rotated-landscape", needRotate);
+  const canvasEl = document.getElementById("game");
+  if (fsMode && canvasEl && vw > 0 && vh > 0) {
+    const availW = needRotate ? vh : vw;
+    const availH = needRotate ? vw : vh;
+    const scale = Math.min(availW / W, availH / H);
+    canvasEl.style.width = `${Math.floor(W * scale)}px`;
+    canvasEl.style.height = `${Math.floor(H * scale)}px`;
+  } else if (canvasEl) {
+    canvasEl.style.width = "";
+    canvasEl.style.height = "";
+  }
+  resetJoy();
+}
+
+function enterLandscapeFullscreen() {
+  fsMode = true;
+  usedNativeFs = false;
+  document.body.classList.add("fs-mode");
+  syncLandscapeRotation();
+  const rootEl = document.documentElement;
+  const reqFs = rootEl?.requestFullscreen || rootEl?.webkitRequestFullscreen;
+  if (reqFs) {
+    try {
+      Promise.resolve(reqFs.call(rootEl))
+        .then(() => {
+          usedNativeFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+          try {
+            Promise.resolve(window.screen?.orientation?.lock?.("landscape"))
+              .catch(() => {})
+              .finally(() => { if (fsMode) syncLandscapeRotation(); });
+          } catch {}
+        })
+        .catch(() => { usedNativeFs = false; })
+        .finally(() => { if (fsMode) syncLandscapeRotation(); });
+    } catch {
+      usedNativeFs = false;
+    }
+  } else {
+    try {
+      Promise.resolve(window.screen?.orientation?.lock?.("landscape"))
+        .catch(() => {})
+        .finally(() => { if (fsMode) syncLandscapeRotation(); });
+    } catch {}
+  }
+}
+
+async function exitLandscapeFullscreen() {
+  fsMode = false;
+  usedNativeFs = false;
+  document.body.classList.remove("fs-mode");
+  document.body.classList.remove("rotated-landscape");
+  const canvasEl = document.getElementById("game");
+  if (canvasEl) { canvasEl.style.width = ""; canvasEl.style.height = ""; }
+  try { window.screen?.orientation?.unlock?.(); } catch {}
+  if (document.fullscreenElement || document.webkitFullscreenElement) {
+    try { await (document.exitFullscreen || document.webkitExitFullscreen)?.call(document); } catch {}
+  }
+  resetJoy();
+}
+
+function toggleLandscapeFullscreen(e) {
+  sfx.unlock();
+  e?.currentTarget?.blur?.();
+  if (fsMode) exitLandscapeFullscreen();
+  else enterLandscapeFullscreen();
+}
+
+const bindBtn = (id, fn) => {
+  const el = document.getElementById(id);
+  if (el) el.onclick = (e) => { e?.currentTarget?.blur?.(); fn(e); };
+};
+
+const doToggleTouch = () => { sfx.unlock(); document.body.classList.toggle("touch-on"); };
+const doToggleBgm = () => { sfx.unlock(); bgm.toggleMute(); updateBgmBtn(); };
+const doToggleMute = () => { sfx.unlock(); sfx.muted = !sfx.muted; updateMuteBtn(); };
+const doToggleEquip = () => { sfx.unlock(); toggleMenu(); };
+const doRestart = () => { sfx.unlock(); if (game.mode === "title") return; closeMenu(); startRun(); };
+const doSelectHero = () => { sfx.unlock(); writeSave(); closeMenu(); openCharacterSelect(); };
+
+bindBtn("btn-touch", doToggleTouch);
+bindBtn("fs-touch", doToggleTouch);
+bindBtn("btn-bgm", doToggleBgm);
+bindBtn("fs-bgm", doToggleBgm);
+bindBtn("btn-mute", doToggleMute);
+bindBtn("fs-mute", doToggleMute);
+updateBgmBtn();
+updateMuteBtn();
+bindBtn("btn-equip", doToggleEquip);
+bindBtn("fs-equip", doToggleEquip);
+bindBtn("btn-restart", doRestart);
+bindBtn("fs-restart", doRestart);
+bindBtn("btn-select", doSelectHero);
+bindBtn("fs-select", doSelectHero);
+bindBtn("btn-full", toggleLandscapeFullscreen);
+bindBtn("mobile-land-btn", () => { sfx.unlock(); enterLandscapeFullscreen(); });
+bindBtn("fs-exit", () => { sfx.unlock(); exitLandscapeFullscreen(); });
+
+const onFsChange = () => {
+  if (fsMode && usedNativeFs && !document.fullscreenElement && !document.webkitFullscreenElement) {
+    exitLandscapeFullscreen();
+  } else if (fsMode) {
+    syncLandscapeRotation();
+  }
+};
+document.addEventListener("fullscreenchange", onFsChange);
+document.addEventListener("webkitfullscreenchange", onFsChange);
+window.addEventListener("resize", () => { if (fsMode) syncLandscapeRotation(); });
+window.addEventListener("orientationchange", () => { if (fsMode) setTimeout(syncLandscapeRotation, 120); });
+
+const interactBtn = document.getElementById("interact");
+interactBtn.onclick = () => { buffer.interact = 0.16; interactBtn.blur?.(); };
+document.addEventListener("visibilitychange", () => {
+  bgm.setHidden(!!document.hidden);
+  if (document.hidden) writeSave();
+});
+window.addEventListener("pagehide", writeSave);
+
+window.addEventListener("error", () => { game.errorCount += 1; });
+
+const URL_PARAMS = new URLSearchParams(globalThis.location?.search || "");
+game.debugHitbox = URL_PARAMS.get("hitbox") === "1";
+
+if (URL_PARAMS.get("debug") === "1") {
+  window.__GAME_DEBUG__ = {
+    getState: () => ({
+      mode: game.mode,
+      classId: currentClassId(),
+      bgmTrack: bgm.trackId,
+      bgmMuted: bgm.muted,
+      fsMode,
+      rotatedLandscape: document.body.classList.contains("rotated-landscape"),
+      roomIdx: game.roomIdx,
+      waveIdx: game.waveIdx,
+      roomCleared: game.roomCleared,
+      score: game.score,
+      tokens: game.tokens,
+      progress: structuredClone(game.progress),
+      combo: game.combo,
+      maxCombo: game.maxCombo,
+      kills: game.kills,
+      errorCount: game.errorCount,
+      hero: game.hero ? {
+        classId: game.hero.classId,
+        x: Math.round(game.hero.x), z: Math.round(game.hero.z), h: Math.round(game.hero.h),
+        hp: Math.round(game.hero.hp), mp: Math.round(game.hero.mp),
+        slots: game.hero.slots, atk: game.hero.atk, maxHp: game.hero.maxHp,
+        state: game.hero.state, facing: game.hero.facing,
+      } : null,
+      enemies: game.enemies.map(e => ({ id: e.id, type: e.type, x: Math.round(e.x), z: Math.round(e.z), hp: e.hp, state: e.state })),
+      propsAlive: game.props.filter(p => p.alive).length,
+      pickupsCount: game.pickups.length,
+    }),
+    jumpRoom: (idx) => { if (game.mode === "play" && ROOMS[idx]) loadRoom(idx); },
+    toggleHitbox: (flag) => { game.debugHitbox = flag ?? !game.debugHitbox; },
+  };
+}
+
+loadAllAssets(() => { if (game.mode === "loading") render(); }).then(() => {
+  loadSave();
+  game.hero = createHero();
+  game.mode = "title";
+  requestAnimationFrame(loop);
+}).catch(err => {
+  game.errorCount += 1;
+  console.error("Asset load failed:", err);
+});
