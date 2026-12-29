@@ -519,3 +519,25 @@ test("角色语音引擎与自定义 DNF 语音包：13 条真人战斗呐喊音
   await voice.clearAllCustomClips();
   assert.equal(voice.clipSource("swordsman_rage").kind, "builtin");
 });
+
+test("全模块 importmap 缓存刷新：index.html 覆盖 public/js 下全部 JS 模块，防止浏览器复用旧 render.js", async () => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const html = fs.readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const m = /<script type="importmap">\s*([\s\S]*?)\s*<\/script>/.exec(html);
+  assert.ok(m, "index.html 应包含 <script type=\"importmap\">");
+  const map = JSON.parse(m[1]).imports || {};
+  const walk = (dir, rel = "") => {
+    const out = [];
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const nextRel = rel ? `${rel}/${ent.name}` : ent.name;
+      if (ent.isDirectory()) out.push(...walk(path.join(dir, ent.name), nextRel));
+      else if (ent.name.endsWith(".js")) out.push(`./js/${nextRel}`);
+    }
+    return out;
+  };
+  const allJs = walk(new URL("../public/js", import.meta.url).pathname);
+  for (const key of allJs) {
+    assert.ok(map[key] && map[key].includes("?v="), `importmap 缺少模块版本映射: ${key}`);
+  }
+});

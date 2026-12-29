@@ -50,7 +50,7 @@ async function answer(req) {
     return new Response(await fs.readFile(file), {
       headers: {
         "content-type": TYPES[path.extname(file).toLowerCase()] || "application/octet-stream",
-        "cache-control": "no-cache",
+        "cache-control": "no-store",
       },
     });
   } catch (err) {

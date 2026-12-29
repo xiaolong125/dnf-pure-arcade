@@ -378,7 +378,7 @@ export function loadAllAssets(onProgress) {
       console.warn(`Sprite failed to load, using placeholder: assets/${grp}/${name}.png`);
       done(makePlaceholderCanvas(meta.w, meta.h), true);
     };
-    const ver = typeof location !== "undefined" && location?.protocol?.startsWith("http") ? "?v=20261229b11" : "";
+    const ver = typeof location !== "undefined" && location?.protocol?.startsWith("http") ? "?v=20261229b12" : "";
     im.src = `assets/${grp}/${name}.png${ver}`;
   }));
   return Promise.all(jobs);
