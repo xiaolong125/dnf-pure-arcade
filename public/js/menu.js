@@ -18,7 +18,7 @@ import { QUESTS, activeQuest, claimQuest, questState } from "./quests.js";
 import { exportSave, exportSaveCode, importSave, importSaveCode, resetCurrent, writeSave } from "./save.js";
 import { saveSettings, settings } from "./settings.js";
 import { game } from "./state.js";
-import { voice } from "./voice.js";
+import { VOICE_CLIPS, VOICE_META, voice } from "./voice.js";
 import { launchDungeon, startRun, startTower, travelTo } from "./world.js";
 
 const panel = document.getElementById("menu");
@@ -37,6 +37,7 @@ const PAGES = {
   forge: { name: "凯丽强化", rows: forgeRows, footer: forgeFooter },
   travel: { name: "城镇传送", rows: travelRows, footer: () => "随时直达任意城镇或雪域前哨，状态自动补满。" },
   music: { name: "音乐包", rows: musicRows, footer: musicFooter },
+  voice: { name: "语音包", rows: voicePackRows, footer: voicePackFooter },
   save: { name: "设置与存档", rows: saveRows, footer: () => "支持调节音量/键盘方案/震屏/Z轴吸附，或一键复制存档码在手机与电脑间迁移。" },
 };
 const pageIds = () => (view.atTown ? Object.keys(PAGES) : ["equip", "skills", "titles", "quests", "save"]);
@@ -618,6 +619,78 @@ function musicRows() {
 function musicFooter() {
   const customCnt = BGM_TRACKS.filter((id) => bgm.trackSource(id).kind !== "synth").length;
   return `已替换 <em>${customCnt}/${BGM_TRACKS.length}</em> 首场景音乐　也可将 MP3 直接放入 <em>public/assets/bgm/</em>（title/camp/dungeon/frost_dungeon/boss/frost_boss/victory.mp3）`;
+}
+
+function voicePackRows() {
+  const curCls = game.hero?.classId || "swordsman";
+  const ordered = [
+    ...VOICE_CLIPS.filter((id) => VOICE_META[id]?.cls === curCls),
+    ...VOICE_CLIPS.filter((id) => VOICE_META[id]?.cls !== curCls),
+  ];
+  const rows = [
+    {
+      cls: "worn",
+      html: `<b style="color:#ffd347">🔊 试听当前职业觉醒 / 怒吼语音</b><i>内置真人战斗配音 (CC0)</i><span>点击立刻试听当前职业的强力技能怒吼（也可直接替换为你本地的 DNF 原版 .ogg / .mp3 语音）</span>`,
+      act: () => {
+        sfx.unlock();
+        voice.attach(sfx.ctx, sfx.out);
+        const clipId = curCls === "swordsman" ? "swordsman_rage" : `${curCls}_awaken`;
+        voice.playClip(clipId, { urgent: true, gain: 1.1 });
+        return `正在试听「${VOICE_META[clipId]?.name || clipId}」`;
+      },
+    },
+  ];
+  for (const id of ordered) {
+    const meta = VOICE_META[id];
+    const src = voice.clipSource(id);
+    const isCustom = src.kind === "custom";
+    const badgeColor = isCustom ? "#f4c96b" : "#7ef0a6";
+    const badgeText = isCustom ? `DNF 自定义 · ${src.name}` : src.name;
+    rows.push({
+      cls: isCustom ? "worn" : "",
+      html: `<b>${meta.cls === curCls ? "★ " : ""}${esc(meta.name)}</b><i style="color:${badgeColor}">${esc(badgeText)}</i><span>${esc(meta.hint)}　·　点击导入本地 OGG / MP3 / WAV（永久保存）</span>`,
+      act: () => {
+        sfx.unlock();
+        voice.attach(sfx.ctx, sfx.out);
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = "audio/*,.ogg,.mp3,.wav,.m4a,.flac";
+        input.onchange = async () => {
+          const file = input.files?.[0];
+          if (!file) return;
+          const ok = await voice.setCustomClip(id, file, file.name);
+          if (!ok) {
+            view.note = `导入失败：无法解码音频文件 ${file.name}`;
+          } else {
+            voice.playClip(id, { urgent: true, gain: 1.1 });
+            view.note = `已导入并试听「${meta.name}」：${file.name}`;
+          }
+          draw();
+        };
+        input.click();
+        return "";
+      },
+    });
+  }
+  rows.push({
+    cls: voice.customClips.size ? "" : "off",
+    html: `<b>恢复默认真人战斗呐喊</b><span>清空已导入的自定义语音包，恢复内置 CC0 真人战斗配音</span>`,
+    act: () => {
+      if (!voice.customClips.size) return "当前全部为内置真人战斗呐喊，无需重置";
+      if (!confirm("确定清空所有已导入的自定义语音吗？")) return "";
+      voice.clearAllCustomClips().then(() => {
+        view.note = "已恢复默认真人战斗呐喊";
+        draw();
+      });
+      return "正在恢复…";
+    },
+  });
+  return rows;
+}
+
+function voicePackFooter() {
+  const customCnt = VOICE_CLIPS.filter((id) => voice.clipSource(id).kind === "custom").length;
+  return `已导入自定义语音 <em>${customCnt}/${VOICE_CLIPS.length}</em>　提示：用 DNF Extractor 解包客户端 <em>SoundPacks/sounds_char_swordman.npk</em> 得到的 .ogg 即可直接导入！`;
 }
 
 function saveRows() {

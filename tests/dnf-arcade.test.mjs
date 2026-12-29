@@ -496,3 +496,26 @@ test("装备爆率重平衡与诺顿分解机：普通通关不再必出史诗�
   assert.equal(game.progress.bag.length, 1);
   assert.equal(game.progress.epicPity, 3);
 });
+
+test("角色语音引擎与自定义 DNF 语音包：13 条真人战斗呐喊音频完整、支持导入与重置", async () => {
+  const fs = await import("node:fs");
+  const { VOICE_CLIPS, VOICE_META, voice } = await import("../public/js/voice.js");
+
+  assert.equal(VOICE_CLIPS.length, 13);
+  for (const id of VOICE_CLIPS) {
+    assert.ok(VOICE_META[id]?.name, `语音槽位 ${id} 应有中文说明`);
+    const p = new URL(`../public/assets/voice/${id}.mp3`, import.meta.url);
+    const stat = fs.statSync(p);
+    assert.ok(stat.size > 3000, `真人语音文件 ${id}.mp3 不应为空或静音 (${stat.size} bytes)`);
+    assert.equal(voice.clipSource(id).kind, "builtin");
+  }
+
+  // Custom voice pack import & reset works cleanly in headless mode
+  const fakeBlob = new Blob([new Uint8Array([1, 2, 3, 4])], { type: "audio/ogg" });
+  const ok = await voice.setCustomClip("swordsman_rage", fakeBlob, "sm_frenzy.ogg");
+  assert.equal(ok, true);
+  assert.equal(voice.clipSource("swordsman_rage").kind, "custom");
+  assert.equal(voice.clipSource("swordsman_rage").name, "sm_frenzy.ogg");
+  await voice.clearAllCustomClips();
+  assert.equal(voice.clipSource("swordsman_rage").kind, "builtin");
+});
