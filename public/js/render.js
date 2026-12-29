@@ -7,23 +7,14 @@ import { ROOMS } from "./data/rooms.js";
 import { ACTIONS, ATTACKS } from "./data/skills.js";
 import { renderHUD, renderOverlay } from "./hud.js";
 import { renderCoatTails, renderGunTwirl, renderHaste } from "./gunfire.js";
-import { ctx } from "./screen.js";
+import { beginFrame, ctx, monoFont, uiFont } from "./screen.js";
 import { renderProjectile } from "./projectiles.js";
 import { game } from "./state.js";
 import { isBehind, isStrike, renderSkyBolt, renderSprintArcs, renderStrike } from "./strikes.js";
 
-const hurtVignette = document.createElement("canvas");
-
-hurtVignette.width = W; hurtVignette.height = H;
-
-{
-  const x = hurtVignette.getContext("2d");
-  const g = x.createRadialGradient(W / 2, H / 2, 110, W / 2, H / 2, 285);
-  g.addColorStop(0, "rgba(200, 10, 30, 0)");
-  g.addColorStop(1, "rgba(200, 10, 30, 0.45)");
-  x.fillStyle = g;
-  x.fillRect(0, 0, W, H);
-}
+const hurtGrad = ctx.createRadialGradient(W / 2, H / 2, 110, W / 2, H / 2, 285);
+hurtGrad.addColorStop(0, "rgba(200, 10, 30, 0)");
+hurtGrad.addColorStop(1, "rgba(200, 10, 30, 0.45)");
 
 function drawSprite(sp, wx, wz, wh, facing, opts = {}) {
   if (!sp) return;
@@ -235,10 +226,11 @@ function renderBackground(room) {
       ctx.fillStyle = core;
       ctx.fillRect(lx - 4, FLOOR_TOP - 14, 8, FLOOR_BOT - FLOOR_TOP + 4);
       ctx.globalAlpha = 0.92;
-      ctx.fillStyle = "rgba(10, 8, 20, 0.82)";
+      ctx.fillStyle = "rgba(10, 8, 20, 0.84)";
       ctx.fillRect(lx + 10, FLOOR_TOP - 26, 56, 13);
-      ctx.strokeStyle = col; ctx.strokeRect(lx + 10.5, FLOOR_TOP - 25.5, 55, 12);
-      ctx.fillStyle = col; ctx.font = "bold 7px monospace";
+      ctx.lineWidth = 0.6;
+      ctx.strokeStyle = col; ctx.strokeRect(lx + 10.3, FLOOR_TOP - 25.7, 55.4, 12.4);
+      ctx.fillStyle = col; ctx.font = uiFont(6.8, true);
       ctx.fillText(room.leftLabel || "← 传送门", lx + 14, FLOOR_TOP - 17);
       ctx.restore();
     }
@@ -409,12 +401,12 @@ function renderTrainingDummy(p) {
   }
   ctx.restore();
   // Label
-  ctx.fillStyle = "rgba(12, 8, 20, 0.72)";
+  ctx.fillStyle = "rgba(12, 8, 20, 0.78)";
   ctx.fillRect(sx - 22, sy - 64, 44, 10);
   ctx.fillStyle = "#ffd347";
-  ctx.font = "bold 7px monospace";
+  ctx.font = uiFont(6.8, true);
   ctx.textAlign = "center";
-  ctx.fillText("训练木桩", sx, sy - 56);
+  ctx.fillText("训练木桩", sx, sy - 56.5);
   ctx.textAlign = "left";
 }
 
@@ -485,11 +477,11 @@ function renderTownAnvil(x, z) {
   ctx.fillStyle = "#3d9cff"; ctx.fillRect(sx - 4, z - 38 + floatY, 8, 12);
   ctx.fillStyle = "#9be8ff"; ctx.fillRect(sx - 2, z - 41 + floatY, 4, 16);
   ctx.fillStyle = "#ffffff"; ctx.fillRect(sx - 1, z - 37 + floatY, 2, 8);
-  ctx.fillStyle = "rgba(12, 8, 20, 0.78)";
+  ctx.fillStyle = "rgba(12, 8, 20, 0.82)";
   ctx.fillRect(sx - 26, z - 56, 52, 10);
-  ctx.fillStyle = "#ffd347"; ctx.font = "bold 7px monospace";
+  ctx.fillStyle = "#ffd347"; ctx.font = uiFont(6.8, true);
   ctx.textAlign = "center";
-  ctx.fillText("凯丽强化台", sx, z - 48);
+  ctx.fillText("凯丽强化台", sx, z - 48.5);
   ctx.textAlign = "left";
 }
 
@@ -534,17 +526,19 @@ function renderPillars() {
 }
 
 export function render() {
+  beginFrame();
   if (game.mode === "loading" || !IMG.scene?.plate) {
     ctx.fillStyle = "#0e0c16"; ctx.fillRect(0, 0, W, H);
     const { loaded, total } = game.loadProgress || { loaded: 0, total: 1 };
     const frac = total > 0 ? Math.min(1, loaded / total) : 0;
     ctx.textAlign = "center";
-    ctx.fillStyle = "#ffd347"; ctx.font = "bold 11px monospace";
+    ctx.fillStyle = "#ffd347"; ctx.font = uiFont(10.5, true);
     ctx.fillText("Loading Hi-bit Dungeon Assets...", W / 2, 118);
     ctx.fillStyle = "#221a30"; ctx.fillRect(140, 128, 200, 10);
     ctx.fillStyle = "#e03c48"; ctx.fillRect(141, 129, Math.round(198 * frac), 8);
-    ctx.strokeStyle = "#6c5b8e"; ctx.strokeRect(140.5, 128.5, 199, 9);
-    ctx.fillStyle = "#b8aecf"; ctx.font = "8px monospace";
+    ctx.lineWidth = 0.6;
+    ctx.strokeStyle = "#6c5b8e"; ctx.strokeRect(140.3, 128.3, 199.4, 9.4);
+    ctx.fillStyle = "#b8aecf"; ctx.font = monoFont(7.8, false);
     ctx.fillText(`${loaded} / ${total || "..."}`, W / 2, 152);
     ctx.textAlign = "left";
     return;
@@ -633,10 +627,11 @@ export function render() {
             const lw = Math.max(66, pk.label.length * 7 + 10);
             ctx.fillStyle = "rgba(12, 8, 20, 0.88)";
             ctx.fillRect(sx - lw / 2, sy - 27, lw, 12);
-            ctx.strokeStyle = col; ctx.strokeRect(sx - lw / 2 + 0.5, sy - 26.5, lw - 1, 11);
-            ctx.fillStyle = col; ctx.font = "bold 7px monospace";
+            ctx.lineWidth = 0.6;
+            ctx.strokeStyle = col; ctx.strokeRect(sx - lw / 2 + 0.3, sy - 26.7, lw - 0.6, 11.4);
+            ctx.fillStyle = col; ctx.font = uiFont(6.8, true);
             ctx.textAlign = "center";
-            ctx.fillText(pk.label, sx, sy - 19);
+            ctx.fillText(pk.label, sx, sy - 18.8);
             ctx.textAlign = "left";
           }
         } else if (pk.kind === "epic") {
@@ -650,15 +645,16 @@ export function render() {
           ctx.fillStyle = "#fff199";
           ctx.fillRect(sx - 7, 0, 14, pk.z + 2);
           ctx.globalAlpha = 0.85;
-          ctx.strokeStyle = "#ffd347"; ctx.lineWidth = 2;
+          ctx.strokeStyle = "#ffd347"; ctx.lineWidth = 1.6;
           ctx.beginPath(); ctx.ellipse(sx, pk.z, 18 + Math.sin(game.time * 6) * 3, 6, 0, 0, Math.PI * 2); ctx.stroke();
           ctx.restore();
           drawSprite(IMG.props.epic, pk.x, pk.z, bob + 4, 1);
           // Floating Epic Nameplate
-          ctx.fillStyle = "rgba(12, 8, 20, 0.85)";
+          ctx.fillStyle = "rgba(12, 8, 20, 0.88)";
           ctx.fillRect(sx - 38, sy - 46, 76, 13);
-          ctx.strokeStyle = "#ffd347"; ctx.strokeRect(sx - 37.5, sy - 45.5, 75, 12);
-          ctx.fillStyle = "#ffd347"; ctx.font = "bold 8px monospace";
+          ctx.lineWidth = 0.7;
+          ctx.strokeStyle = "#ffd347"; ctx.strokeRect(sx - 37.6, sy - 45.6, 75.2, 12.2);
+          ctx.fillStyle = "#ffd347"; ctx.font = uiFont(7.4, true);
           ctx.textAlign = "center";
           ctx.fillText(pk.label, sx, sy - 37);
           ctx.textAlign = "left";
@@ -728,8 +724,12 @@ export function render() {
           }
         }
         if (e.foe && e.hp > 0) {
-          ctx.textAlign = "center"; ctx.font = "bold 8px monospace"; ctx.fillStyle = "#ff8590";
-          ctx.fillText(e.name, Math.round(e.x - game.camX), Math.round(e.z - e.h - sp.h - 10));
+          const fx = Math.round(e.x - game.camX), fy = Math.round(e.z - e.h - sp.h - 10);
+          ctx.textAlign = "center"; ctx.font = uiFont(7.6, true);
+          ctx.lineWidth = 1.2; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(14, 6, 18, 0.9)";
+          ctx.strokeText(e.name, fx, fy);
+          ctx.fillStyle = "#ff8590";
+          ctx.fillText(e.name, fx, fy);
           ctx.textAlign = "left";
         }
         // Small overhead HP bar + crisp status pips (burn / slow / freeze / root / armor / staggered) for non-boss mobs
@@ -747,14 +747,16 @@ export function render() {
           if (e.staggeredT > 0) tags.push(["破", "#ffd347"]);
           else if (e.superArmor || e.stoneT > 0) tags.push(["霸", "#ffcf40"]);
           if (tags.length) {
-            ctx.font = "bold 7px monospace";
+            ctx.font = uiFont(6.4, true);
+            ctx.textAlign = "center";
             tags.forEach(([ch, col], ti) => {
               const bx = sx - 16 + ti * 11, by = sy - 9;
-              ctx.fillStyle = "rgba(12, 8, 20, 0.85)";
+              ctx.fillStyle = "rgba(12, 8, 20, 0.88)";
               ctx.fillRect(bx, by, 10, 8);
               ctx.fillStyle = col;
-              ctx.fillText(ch, bx + 1, by + 7);
+              ctx.fillText(ch, bx + 5, by + 6.5);
             });
+            ctx.textAlign = "left";
           }
         }
       },
@@ -892,10 +894,12 @@ export function render() {
     ctx.globalAlpha = Math.min(1, (pp.life / pp.maxLife) * 1.6);
     ctx.textAlign = "center";
     const punch = 1 + 0.7 * Math.max(0, 1 - (pp.maxLife - pp.life) / 0.1);
-    const sz = Math.round(10 * pp.scale * punch);
-    ctx.font = `bold ${sz}px monospace`;
-    ctx.fillStyle = "#140912";
-    ctx.fillText(pp.text, sx + 1, sy + 1);
+    const sz = Math.round(9.5 * pp.scale * punch);
+    ctx.font = monoFont(sz, true);
+    ctx.lineWidth = Math.max(1.2, sz * 0.16);
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(14, 6, 18, 0.92)";
+    ctx.strokeText(pp.text, sx, sy);
     ctx.fillStyle = pp.color;
     ctx.fillText(pp.text, sx, sy);
     ctx.restore();
@@ -905,7 +909,8 @@ export function render() {
 
   if (game.hurtVig > 0) {
     ctx.globalAlpha = game.hurtVig;
-    ctx.drawImage(hurtVignette, 0, 0);
+    ctx.fillStyle = hurtGrad;
+    ctx.fillRect(0, 0, W, H);
     ctx.globalAlpha = 1;
   }
   if (game.screenFlash > 0) {
