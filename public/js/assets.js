@@ -1,7 +1,7 @@
 import { SPRITES } from "./data/sprites.js";
 import { game } from "./state.js";
 
-// IMG[group][name] -> { img, w, h, ax, ay, flash, gold, redTint }
+// IMG[group][name] -> { img, w, h, ax, ay, scale, flash, gold, redTint, coldTint, violetTint }
 export const IMG = {};
 
 function makePlaceholderCanvas(w, h) {
@@ -23,17 +23,116 @@ function makePlaceholderCanvas(w, h) {
   return c;
 }
 
+// Perceptual Scale2x / AdvMAME2x HD filter (DNF-style "纹理平滑" anti-jaggy pass).
+// Smooths diagonal pixel stairs into crisp 2x bevels while keeping outlines and palette razor-sharp.
+// Skipped cleanly when running inside the headless Node test mock (no getImageData).
+function similarPx(u, v) {
+  if (u === v) return true;
+  const a1 = (u >>> 24) & 255, a2 = (v >>> 24) & 255;
+  if (a1 < 24 && a2 < 24) return true;
+  if (Math.abs(a1 - a2) > 48) return false;
+  const r1 = u & 255, g1 = (u >>> 8) & 255, b1 = (u >>> 16) & 255;
+  const r2 = v & 255, g2 = (v >>> 8) & 255, b2 = (v >>> 16) & 255;
+  return (Math.abs(r1 - r2) + Math.abs(g1 - g2) + Math.abs(b1 - b2)) <= 30;
+}
+
+function scale2xPass(srcData, w, h) {
+  const src = new Uint32Array(srcData.buffer, srcData.byteOffset, w * h);
+  const ow = w * 2, oh = h * 2;
+  const out = new Uint8ClampedArray(ow * oh * 4);
+  const dst = new Uint32Array(out.buffer);
+  for (let y = 0; y < h; y++) {
+    const ym = y > 0 ? y - 1 : 0;
+    const yp = y < h - 1 ? y + 1 : h - 1;
+    const row = y * w, rowU = ym * w, rowD = yp * w;
+    const oRow0 = (y * 2) * ow, oRow1 = oRow0 + ow;
+    for (let x = 0; x < w; x++) {
+      const xm = x > 0 ? x - 1 : 0;
+      const xp = x < w - 1 ? x + 1 : w - 1;
+      const P = src[row + x];
+      const A = src[rowU + x];
+      const B = src[row + xp];
+      const C = src[row + xm];
+      const D = src[rowD + x];
+      let e0 = P, e1 = P, e2 = P, e3 = P;
+      if (!similarPx(A, D) && !similarPx(C, B)) {
+        if (similarPx(C, A)) e0 = A;
+        if (similarPx(A, B)) e1 = B;
+        if (similarPx(D, C)) e2 = C;
+        if (similarPx(B, D)) e3 = D;
+      }
+      const ox = x * 2;
+      dst[oRow0 + ox] = e0;
+      dst[oRow0 + ox + 1] = e1;
+      dst[oRow1 + ox] = e2;
+      dst[oRow1 + ox + 1] = e3;
+    }
+  }
+  return { data: out, w: ow, h: oh };
+}
+
+function upscaleSpriteHD(img) {
+  const w = img.width || 0, h = img.height || 0;
+  if (w < 4 || h < 4 || w > 220 || h > 220) return { canvas: img, scale: 1 };
+  try {
+    const tmp = document.createElement("canvas");
+    tmp.width = w; tmp.height = h;
+    const tx = tmp.getContext("2d");
+    tx.imageSmoothingEnabled = false;
+    tx.drawImage(img, 0, 0);
+    const im = tx.getImageData?.(0, 0, w, h);
+    if (!im || !im.data || im.data.length !== w * h * 4) return { canvas: img, scale: 1 };
+
+    // Two clean Scale2x passes (4x HD smooth contour) for ultra-clean Retina rendering
+    const p1 = scale2xPass(im.data, w, h);
+    const p2 = scale2xPass(p1.data, p1.w, p1.h);
+    const out = document.createElement("canvas");
+    out.width = p2.w; out.height = p2.h;
+    const ox = out.getContext("2d");
+    const outIm = ox.createImageData(p2.w, p2.h);
+    outIm.data.set(p2.data);
+    ox.putImageData(outIm, 0, 0);
+    return { canvas: out, scale: 4 };
+  } catch {
+    return { canvas: img, scale: 1 };
+  }
+}
+
 function registerSprite(grp, name, meta, source) {
+  const isHiRes = grp === "scene" || grp === "portraits";
+  if (isHiRes) {
+    IMG[grp][name] = {
+      img: source,
+      w: meta.w, h: meta.h,
+      ax: meta.ax ?? meta.w / 2,
+      ay: meta.ay ?? meta.h - 1,
+      scale: 1,
+    };
+    return;
+  }
+  if (meta.hd) {
+    IMG[grp][name] = {
+      img: source,
+      w: meta.w, h: meta.h,
+      ax: meta.ax ?? meta.w / 2,
+      ay: meta.ay ?? meta.h - 1,
+      scale: 1,
+      flash: makeTintedCanvas(source, "#ffffff"),
+    };
+    return;
+  }
+  const { canvas: hdSrc, scale } = upscaleSpriteHD(source);
   IMG[grp][name] = {
-    img: source,
+    img: hdSrc,
     w: meta.w, h: meta.h,
     ax: meta.ax ?? meta.w / 2,
     ay: meta.ay ?? meta.h - 1,
-    flash: makeTintedCanvas(source, "#ffffff"),
-    gold: makeOutlineCanvas(source, "#ffcf40"),
-    redTint: makeTintedCanvas(source, "#ff3b4a"),
-    coldTint: makeTintedCanvas(source, "#58d5ff"),
-    violetTint: makeTintedCanvas(source, "#d66bff"),
+    scale,
+    flash: makeTintedCanvas(hdSrc, "#ffffff"),
+    gold: makeOutlineCanvas(hdSrc, "#ffcf40", scale),
+    redTint: makeTintedCanvas(hdSrc, "#ff3b4a"),
+    coldTint: makeTintedCanvas(hdSrc, "#58d5ff"),
+    violetTint: makeTintedCanvas(hdSrc, "#d66bff"),
   };
 }
 
@@ -49,39 +148,41 @@ function makeTintedCanvas(img, color) {
   return c;
 }
 
-function makeOutlineCanvas(img, color) {
+function makeOutlineCanvas(img, color, scale = 1) {
+  const pad = Math.max(1, Math.round(scale));
   const c = document.createElement("canvas");
-  c.width = img.width + 2; c.height = img.height + 2;
+  c.width = img.width + pad * 2; c.height = img.height + pad * 2;
   const x = c.getContext("2d");
   x.imageSmoothingEnabled = false;
   const solid = makeTintedCanvas(img, color);
-  const dirs = [[-1,0],[1,0],[0,-1],[0,1]];
-  for (const [dx, dy] of dirs) x.drawImage(solid, dx + 1, dy + 1);
-  x.drawImage(img, 1, 1);
+  const dirs = [[-pad, 0], [pad, 0], [0, -pad], [0, pad], [-pad, -pad], [pad, -pad], [-pad, pad], [pad, pad]];
+  for (const [dx, dy] of dirs) x.drawImage(solid, dx + pad, dy + pad);
+  x.drawImage(img, pad, pad);
   return c;
 }
 
-// Slash arcs are baked per-pixel once at startup: canvas arc() strokes are
-// anti-aliased and constant-width, which reads as a blurry ring at 480x270.
+// Logical slash draw size stays 128 for layout compatibility, baked at 256x256 HD resolution
+// with silky-smooth anti-aliased energy gradients, hot incandescent cores & kinetic blade trails.
 export const SLASH_SIZE = 128;
+const SLASH_RES = 256;
 
 export const SLASH_FRAME_COUNT = 6;
 
-const PAL_CRIMSON = [[255, 190, 150], [255, 248, 226], [255, 46, 76], [122, 12, 40]];
+const PAL_CRIMSON = [[255, 224, 198], [255, 250, 238], [255, 42, 74], [148, 12, 42]];
 
-const PAL_FLAME = [[255, 214, 120], [255, 252, 228], [255, 140, 46], [150, 38, 20]];
+const PAL_FLAME = [[255, 232, 152], [255, 254, 236], [255, 134, 38], [168, 36, 16]];
 
-const PAL_ENEMY = [[196, 178, 236], [240, 236, 255], [138, 112, 196], [62, 44, 104]];
+const PAL_ENEMY = [[212, 196, 248], [246, 242, 255], [146, 114, 212], [68, 44, 118]];
 
-const PAL_THUNDER = [[190, 238, 255], [255, 252, 224], [74, 163, 255], [24, 58, 138]];
+const PAL_THUNDER = [[206, 244, 255], [255, 254, 236], [68, 168, 255], [22, 62, 158]];
 
-const PAL_ROSE = [[255, 196, 236], [255, 246, 250], [255, 79, 168], [110, 21, 72]];
+const PAL_ROSE = [[255, 210, 242], [255, 250, 252], [255, 72, 168], [126, 20, 82]];
 
-const PAL_VIOLET = [[244, 194, 255], [255, 248, 240], [214, 107, 255], [96, 24, 124]];
+const PAL_VIOLET = [[248, 208, 255], [255, 250, 246], [214, 98, 255], [104, 22, 138]];
 
-const PAL_FROST = [[214, 244, 255], [255, 255, 255], [120, 208, 255], [40, 92, 160]];
+const PAL_FROST = [[224, 248, 255], [255, 255, 255], [108, 212, 255], [36, 98, 176]];
 
-const PAL_JADE = [[196, 255, 233], [250, 255, 252], [63, 224, 180], [15, 90, 82]];
+const PAL_JADE = [[208, 255, 238], [252, 255, 254], [54, 232, 184], [16, 102, 90]];
 
 // r/w: outer radius & max thickness, sq: vertical squash, a0->a1: sweep angles,
 // ox/oy: arc centre relative to the owner's feet, ring: the tail never catches up, leaving a full loop
@@ -107,33 +208,62 @@ export const SLASH_KINDS = {
 
 export const SLASH_FRAMES = {};
 
+function lerpCol(a, b, t) {
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * t),
+    Math.round(a[1] + (b[1] - a[1]) * t),
+    Math.round(a[2] + (b[2] - a[2]) * t),
+  ];
+}
+
 function bakeSlashFrames() {
-  const c0 = SLASH_SIZE / 2;
+  const c0 = SLASH_RES / 2;
+  const kScale = SLASH_RES / SLASH_SIZE;
   for (const [kind, k] of Object.entries(SLASH_KINDS)) {
     SLASH_FRAMES[kind] = [];
+    const rHi = k.r * kScale;
+    const wHi = k.w * kScale;
     for (let f = 0; f < SLASH_FRAME_COUNT; f++) {
       const p = (f + 1) / SLASH_FRAME_COUNT;
       const head = Math.min(1, 0.35 + p * 1.1);
-      const tail = k.ring ? 0 : Math.pow(Math.max(0, (p - 0.25) / 0.85), 1.2);
+      const tail = k.ring ? 0 : Math.pow(Math.max(0, (p - 0.22) / 0.88), 1.25);
       const c = document.createElement("canvas");
-      c.width = c.height = SLASH_SIZE;
+      c.width = c.height = SLASH_RES;
       const x = c.getContext("2d");
-      const im = x.createImageData(SLASH_SIZE, SLASH_SIZE);
-      for (let py = 0; py < SLASH_SIZE; py++) {
-        for (let px = 0; px < SLASH_SIZE; px++) {
-          const dx = px + 0.5 - c0, dy = (py + 0.5 - c0) / k.sq;
+      const im = x.createImageData(SLASH_RES, SLASH_RES);
+      const data = im.data;
+      const [cEdge, cCore, cMid, cDark] = k.pal;
+      for (let py = 0; py < SLASH_RES; py++) {
+        const dy = (py + 0.5 - c0) / k.sq;
+        for (let px = 0; px < SLASH_RES; px++) {
+          const dx = px + 0.5 - c0;
+          const dist = Math.hypot(dx, dy);
+          if (dist > rHi + 3 || dist < rHi - wHi - 4) continue;
           const u = (Math.atan2(dy, dx) - k.a0) / (k.a1 - k.a0);
-          const v = (u - tail) / (head - tail); // 0 = fading tail, 1 = blade tip
+          const v = (u - tail) / (head - tail); // 0 = fading tail, 1 = razor tip
           if (v <= 0 || v >= 1) continue;
-          const width = k.w * Math.pow(v, 0.7) * Math.min(1, (1 - v) / 0.12) * (1 - tail * 0.5);
-          const d = (k.r - Math.hypot(dx, dy)) / Math.max(width, 0.001);
-          if (d < 0 || d > 1) continue;
-          // Dithered dissolve keeps the tail crisp instead of alpha-blurred
-          const noise = ((px * 37 + py * 91 + ((px * py) % 17) * 13) % 64) / 64;
-          if (noise > v * 2.6 * (1 - tail * 0.6)) continue;
-          const col = k.pal[d < 0.16 ? 0 : d < 0.42 ? 1 : d < 0.74 ? 2 : 3];
-          const o = (py * SLASH_SIZE + px) * 4;
-          im.data[o] = col[0]; im.data[o + 1] = col[1]; im.data[o + 2] = col[2]; im.data[o + 3] = 255;
+          const width = wHi * Math.pow(v, 0.65) * Math.min(1, (1 - v) / 0.1) * (1 - tail * 0.45);
+          const d = (rHi - dist) / Math.max(width, 0.001);
+          if (d < -0.04 || d > 1.04) continue;
+
+          // Smooth anti-aliased energy ribbon + subtle directional energy streaks (real DNF slash look)
+          const edgeAA = d < 0 ? Math.max(0, 1 + d / 0.04) : d > 1 ? Math.max(0, 1 - (d - 1) / 0.04) : 1;
+          const streak = 0.84 + 0.16 * Math.sin(d * 18 - v * 9 + f * 1.4);
+          const tailFade = Math.min(1, Math.pow(v, 0.85) * 1.75) * (1 - tail * 0.35);
+          const innerFade = d < 0.72 ? 1 : Math.max(0, 1 - (d - 0.72) / 0.32);
+          const alpha = Math.min(1, edgeAA * tailFade * innerFade * streak);
+          if (alpha < 0.03) continue;
+
+          let rgb;
+          if (d < 0.14) rgb = lerpCol(cEdge, cCore, Math.max(0, d) / 0.14);
+          else if (d < 0.38) rgb = lerpCol(cCore, cMid, (d - 0.14) / 0.24);
+          else rgb = lerpCol(cMid, cDark, Math.min(1, (d - 0.38) / 0.62));
+
+          const o = (py * SLASH_RES + px) * 4;
+          data[o] = rgb[0];
+          data[o + 1] = rgb[1];
+          data[o + 2] = rgb[2];
+          data[o + 3] = Math.round(alpha * 255);
         }
       }
       x.putImageData(im, 0, 0);
@@ -166,7 +296,8 @@ export function loadAllAssets(onProgress) {
       console.warn(`Sprite failed to load, using placeholder: assets/${grp}/${name}.png`);
       done(makePlaceholderCanvas(meta.w, meta.h), true);
     };
-    im.src = `assets/${grp}/${name}.png`;
+    const ver = typeof location !== "undefined" && location?.protocol?.startsWith("http") ? "?v=20261229hd" : "";
+    im.src = `assets/${grp}/${name}.png${ver}`;
   }));
   return Promise.all(jobs);
 }

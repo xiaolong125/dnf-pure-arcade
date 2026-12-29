@@ -1,8 +1,18 @@
 // Sprite sizes and foot anchors (ax/ay). Files live at assets/<group>/<name>.png
 export const SPRITES = {
   scene: {
+    town_plate: { w: 480, h: 270 },
     plate: { w: 480, h: 270 },
+    throne_plate: { w: 480, h: 270 },
     frost_plate: { w: 480, h: 270 },
+  },
+  portraits: {
+    swordsman: { w: 512, h: 512 },
+    striker: { w: 512, h: 512 },
+    ranger: { w: 512, h: 512 },
+    mage: { w: 512, h: 512 },
+    boss: { w: 512, h: 512 },
+    frost_boss: { w: 512, h: 512 },
   },
   swordsman: {
     idle0: { w: 68, h: 84, ax: 30.5, ay: 83.0 },
@@ -113,11 +123,16 @@ export const SPRITES = {
     rush: { w: 128, h: 104, ax: 56.0, ay: 103.0 },
   },
   props: {
-    barrel: { w: 24, h: 30, ax: 12.0, ay: 29.0 },
-    crate: { w: 31, h: 32, ax: 15.5, ay: 31.0 },
-    chest: { w: 31, h: 28, ax: 15.5, ay: 27.0 },
+    barrel: { w: 26, h: 35, ax: 13.0, ay: 33.5, hd: true },
+    crate: { w: 35, h: 34, ax: 17.5, ay: 32.5, hd: true },
+    chest: { w: 39, h: 33, ax: 19.5, ay: 31.5, hd: true },
     hp: { w: 12, h: 18, ax: 6.0, ay: 17.0 },
     mp: { w: 10, h: 18, ax: 5.0, ay: 17.0 },
     epic: { w: 23, h: 29, ax: 11.5, ay: 28.0 },
+    seria: { w: 34, h: 74, ax: 17.0, ay: 72.0, hd: true },
+    anvil: { w: 40, h: 74, ax: 20.0, ay: 72.0, hd: true },
+    dummy: { w: 44, h: 68, ax: 22.0, ay: 65.0, hd: true },
+    portal_dungeon: { w: 68, h: 96, ax: 34.0, ay: 91.0, hd: true },
+    portal_town: { w: 66, h: 96, ax: 33.0, ay: 91.0, hd: true },
   },
 };

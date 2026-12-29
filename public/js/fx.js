@@ -99,9 +99,26 @@ export function spawnPickup(kind, x, z, value = 0, extra = null) {
   }
 }
 
+export function addCallout(title, sub = "", color = "#ffd347") {
+  if (!Array.isArray(game.callouts)) game.callouts = [];
+  // Deduplicate rapid identical callouts by refreshing timer
+  const existing = game.callouts.find((c) => c.title === title);
+  if (existing) {
+    existing.age = 0;
+    existing.sub = sub || existing.sub;
+    existing.color = color;
+    return;
+  }
+  game.callouts.unshift({ title, sub, color, age: 0, dur: 1.55 });
+  if (game.callouts.length > 4) game.callouts.pop();
+}
+
 export function registerCombo(hits = 1) {
   game.combo += hits;
   if (game.combo > game.maxCombo) game.maxCombo = game.combo;
+  if (game.progress?.stats) {
+    game.progress.stats.bestCombo = Math.max(game.progress.stats.bestCombo || 0, game.combo);
+  }
   game.comboTimer = 2.6;
   game.comboPop = 0.14;
 }
@@ -134,6 +151,12 @@ export function updateFx(dt) {
     pp.y += pp.vy * dt;
     pp.vy *= Math.pow(0.12, dt);
     if (pp.life <= 0) game.popups.splice(i, 1);
+  }
+  if (Array.isArray(game.callouts)) {
+    for (let i = game.callouts.length - 1; i >= 0; i--) {
+      game.callouts[i].age += dt;
+      if (game.callouts[i].age >= game.callouts[i].dur) game.callouts.splice(i, 1);
+    }
   }
 
   // Camera shake decay, plus a short directional kick away from the hit

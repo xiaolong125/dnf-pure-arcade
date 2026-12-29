@@ -323,3 +323,24 @@ test("装备界面：打开即暂停，安全区可换装，战斗区只能看",
   down("ArrowRight"); down("ArrowDown"); down("Enter"); assert.equal(h.loadout.relic, "bone_horn");
   down("KeyB"); world.startRun(); assert.equal(game.hero.loadout.relic, "bone_horn"); // the build survives
 });
+
+test("人物面板与背包：渲染立绘装备栏、详细属性、战力值与消耗品口袋", async () => {
+  const { combatPower } = await import("../public/js/menu.js");
+  const h = fresh({ dx: 300 });
+  world.loadRoom(roomIndex("camp"));
+  const basePow = combatPower(h, game.progress);
+  assert.ok(basePow > 100);
+  equip(h, "weapon", "crimson_sword");
+  equip(h, "armor", "knight_plate");
+  assert.ok(combatPower(h, game.progress) > basePow, "换上高阶装备后战力提升");
+
+  down("KeyB");
+  const html = document.getElementById("menu").innerHTML;
+  assert.match(html, /人物与背包/);
+  assert.match(html, /人物属性面板/);
+  assert.match(html, /assets\/portraits\/swordsman\.png/);
+  assert.match(html, /bag-grid/);
+  assert.match(html, /红瓶/);
+  assert.match(html, /复活币/);
+  down("KeyB");
+});

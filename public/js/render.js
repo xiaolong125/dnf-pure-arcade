@@ -5,38 +5,44 @@ import { FLOOR_BOT, FLOOR_TOP, H, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
 import { ROOMS } from "./data/rooms.js";
 import { ACTIONS, ATTACKS } from "./data/skills.js";
-import { renderHUD, renderOverlay } from "./hud.js";
 import { renderCoatTails, renderGunTwirl, renderHaste } from "./gunfire.js";
-import { beginFrame, ctx, monoFont, uiFont } from "./screen.js";
+import { renderHUD, renderOverlay } from "./hud.js";
 import { renderProjectile } from "./projectiles.js";
+import { beginFrame, ctx, linearGrad, monoFont, radialGrad, roundRectPath, setSmooth, uiFont } from "./screen.js";
 import { game } from "./state.js";
 import { isBehind, isStrike, renderSkyBolt, renderSprintArcs, renderStrike } from "./strikes.js";
 
 const hurtGrad = ctx.createRadialGradient(W / 2, H / 2, 110, W / 2, H / 2, 285);
 hurtGrad.addColorStop(0, "rgba(200, 10, 30, 0)");
-hurtGrad.addColorStop(1, "rgba(200, 10, 30, 0.45)");
+hurtGrad.addColorStop(1, "rgba(200, 10, 30, 0.48)");
+
+const vignetteGrad = ctx.createRadialGradient(W / 2, H * 0.52, W * 0.34, W / 2, H * 0.5, W * 0.64);
+vignetteGrad.addColorStop(0, "rgba(6, 4, 12, 0)");
+vignetteGrad.addColorStop(0.72, "rgba(6, 4, 12, 0.14)");
+vignetteGrad.addColorStop(1, "rgba(4, 2, 10, 0.44)");
 
 function drawSprite(sp, wx, wz, wh, facing, opts = {}) {
   if (!sp) return;
-  const sx = Math.round(wx - game.camX + (opts.jitterX || 0));
-  const sy = Math.round(wz - wh);
+  const sx = wx - game.camX + (opts.jitterX || 0);
+  const sy = wz - wh;
   const src = opts.flash ? sp.flash : opts.ghost ? sp[opts.ghost] : opts.gold ? sp.gold : sp.img;
   const pad = opts.gold ? 1 : 0;
 
   ctx.save();
+  setSmooth(true);
   if (opts.alpha !== undefined) ctx.globalAlpha = opts.alpha;
   ctx.translate(sx, sy);
   if (facing < 0) ctx.scale(-1, 1);
   if (opts.rot) { ctx.translate(0, -sp.h / 2); ctx.rotate(opts.rot); ctx.translate(0, sp.h / 2); }
   if (opts.squash) ctx.scale(1 + opts.squash, 1 - opts.squash);
-  ctx.drawImage(src, Math.round(-sp.ax - pad), Math.round(-sp.ay - pad));
+  ctx.drawImage(src, -sp.ax - pad, -sp.ay - pad, sp.w + pad * 2, sp.h + pad * 2);
   if (opts.tint > 0 && !opts.flash) {
     ctx.globalAlpha *= opts.tint;
-    ctx.drawImage(sp.redTint, Math.round(-sp.ax), Math.round(-sp.ay));
+    ctx.drawImage(sp.redTint, -sp.ax, -sp.ay, sp.w, sp.h);
   }
   if (opts.cold > 0 && !opts.flash) {
     ctx.globalAlpha *= opts.cold;
-    ctx.drawImage(sp[opts.coldTint || "coldTint"], Math.round(-sp.ax), Math.round(-sp.ay));
+    ctx.drawImage(sp[opts.coldTint || "coldTint"], -sp.ax, -sp.ay, sp.w, sp.h);
   }
   ctx.restore();
 }
@@ -47,25 +53,25 @@ const GAITS = {
   blade: {
     walk: ["run0", "run1", "run2", "run3"], fps: 10, trail: renderBladeTrail, idle: renderBladeIdle,
     pose(h, pose, { dodge }) {
-      if (h.state === "dodge" && h.dodge.rolling) {
-        pose.rot = Math.min(1, h.stateTime / dodge.dur) * Math.PI * 2;
-        pose.lift = -Math.sin(pose.rot / 2) * 14;
+      if (h.state === "dodge") {
+        const t = Math.min(1, h.stateTime / dodge.dur);
+        pose.rot = -0.16 * Math.sin(t * Math.PI);
+        pose.squash = t > 0.82 ? 0.1 : 0;
       } else if (h.state === "run" && h.sprinting) {
         pose.rot = 0.11;
       }
     },
   },
   boxer: {
-    walk: ["idle0", "run1", "idle0", "run3"], fps: 9, dodge: "run0", trail: renderSprintArcs,
+    walk: ["idle0", "run1", "idle0", "run3"], fps: 9, trail: renderSprintArcs,
     pose(h, pose, { dodge, airRun }) {
       if (h.state === "dodge") {
-        // Thunder step: slides low and long, and turns to lightning exactly while it cannot be hit
-        pose.rot = h.dodge.rolling ? 0.2 : -0.2;
-        pose.squash = 0.16 * (1 - h.stateTime / dodge.dur);
-      } else if (h.state === "idle") pose.lift = Math.abs(Math.sin(game.time * 7)) * 2.4; // light on the toes
+        const t = Math.min(1, h.stateTime / dodge.dur);
+        pose.rot = -0.2 * Math.sin(t * Math.PI);
+        pose.squash = 0.12 * (1 - t);
+      } else if (h.state === "idle") pose.lift = Math.abs(Math.sin(game.time * 7)) * 2.4;
       else if (h.state === "run" && h.sprinting) pose.rot = 0.17;
       else if (h.state === "run") pose.lift = Math.abs(Math.sin(h.animTimer * 9 * Math.PI / 2)) * 4;
-      // A sprinting jump goes into a front flip, finished well before landing
       else if (h.state === "jump" && h.airSpeed === airRun && !h.airSwings) pose.rot = Math.max(0, Math.min(1, (h.stateTime - 0.1) / 0.38)) * Math.PI * 2;
     },
   },
@@ -73,17 +79,15 @@ const GAITS = {
     walk: ["idle0", "run1", "idle1", "run3"], fps: 7, trail: renderCoatTails, idle: renderGunTwirl,
     pose(h, pose, { dodge, airRun }) {
       const flash = game.slashes.findLast((s) => s.kind === "muzzle" && s.owner === h);
-      if (flash) pose.shift = -flash.dir * 4 * flash.life / flash.maxLife; // recoil
+      if (flash) pose.shift = -flash.dir * 4 * flash.life / flash.maxLife;
       if (h.state === "dodge") {
         const t = Math.min(1, h.stateTime / dodge.dur);
-        if (h.dodge.rolling) { pose.turned = Math.floor(t * 4) % 2 === 1; pose.rot = 0.15; pose.squash = 0.1 * (1 - t); } // whirls past
-        else { pose.rot = -t * Math.PI * 2; pose.lift = Math.sin(t * Math.PI) * 20; } // backflip
+        pose.rot = -t * Math.PI * 2;
+        pose.lift = Math.sin(t * Math.PI) * 12;
       } else if (h.state === "run" && h.sprinting) pose.rot = 0.12;
-      else if (h.state === "run") pose.rot = Math.sin(h.animTimer * 7 * Math.PI / 2) * 0.04 - 0.03; // unhurried, leaning back
-      // A sprinting jump turns twice around itself, coat flying
+      else if (h.state === "run") pose.rot = Math.sin(h.animTimer * 7 * Math.PI / 2) * 0.04 - 0.03;
       else if (h.state === "jump" && h.airSpeed >= airRun && !h.airSwings) pose.turned = h.stateTime > 0.1 && h.stateTime < 0.42 && Math.floor((h.stateTime - 0.1) / 0.08) % 2 === 0;
-      else if (h.state === "air_atk") pose.rot = 0.18; // aims down at the floor
-      // Braced to shoot: lowers the guns from above a goblin's head to its face, so that level shots visibly connect
+      else if (h.state === "air_atk") pose.rot = 0.18;
       else if (["atk1", "atk2"].includes(heroFrame(h))) { pose.rot = 0.09; pose.squash = 0.08; }
       else if (heroFrame(h) === "dash") pose.squash = 0.14;
     },
@@ -92,18 +96,16 @@ const GAITS = {
     walk: ["run0", "run1", "run2", "run3"], fps: 10, dodge: "dash", flies: true, trail: renderBroomTrail, idle: renderStaffGlow,
     pose(h, pose, { dodge }) {
       if (h.state === "dodge") {
-        const t = h.stateTime / dodge.dur;
-        pose.hidden = t > 0.12 && t < 0.78; // blinks: gone between the two flashes
-        pose.squash = pose.hidden ? 0 : -0.25 * (t < 0.5 ? t / 0.12 : (1 - t) / 0.22); // drawn out thin at both ends
-        pose.lift = 4;
+        const t = Math.min(1, h.stateTime / dodge.dur);
+        pose.rot = -0.22 * Math.sin(t * Math.PI);
+        pose.lift = 3;
       } else if (h.state === "run") {
-        pose.lift = 4 + Math.sin(h.animTimer * 6) * 2.5; // hovers
-        pose.rot = (h.sprinting ? 0.12 : 0.02) + Math.sign(h.vz) * 0.07; // noses into the turn
-      } else if (gliding(h)) pose.rot = Math.max(-0.3, Math.min(0.3, h.vh / 700)); // climbs, tips over, dives
+        pose.lift = 4 + Math.sin(h.animTimer * 6) * 2.5;
+        pose.rot = (h.sprinting ? 0.12 : 0.02) + Math.sign(h.vz) * 0.07;
+      } else if (gliding(h)) pose.rot = Math.max(-0.3, Math.min(0.3, h.vh / 700));
     },
   },
 };
-// A sprinting jump stays on the broom until the first shot
 const gliding = (h) => h.state === "jump" && h.airSpeed >= CLASSES[h.classId].airRun && !h.airSwings;
 const gaitOf = (h) => GAITS[CLASSES[h.classId].look?.gait];
 
@@ -114,25 +116,22 @@ export function heroPose(h) {
     gait.pose(h, pose, cls);
     if (h.state === "dodge" && h.stateTime >= cls.dodge.iFrom && h.stateTime <= cls.dodge.iTo) pose.glow = 0.6;
   } else if (h.state === "dodge" && h.dodge.rolling) {
-    // Forward roll: one full turn over the dodge. Backsteps stay upright.
     pose.rot = Math.min(1, h.stateTime / cls.dodge.dur) * Math.PI * 2;
-    pose.lift = -Math.sin(pose.rot / 2) * 14; // the tucked body turns lower than standing height
+    pose.lift = -Math.sin(pose.rot / 2) * 14;
   }
   return pose;
 }
 
-// Where a point of the current sprite ([ahead, up] from the feet) ends up on screen, same steps as drawSprite
 export function onSprite(h, [ahead, up]) {
   const { rot, squash, lift } = heroPose(h), mid = getHeroSprite().h / 2;
   const x = ahead * (1 + squash), y = mid - up * (1 - squash);
   return [x * Math.cos(rot) - y * Math.sin(rot), mid - x * Math.sin(rot) - y * Math.cos(rot) + lift];
 }
 
-// Name of the sprite the hero shows right now
 export function heroFrame(h) {
   const { air } = CLASSES[h.classId], gait = gaitOf(h);
   if (h.state === "hurt") return "hurt";
-  if (h.state === "dodge" && gait?.dodge && (h.dodge.rolling || gait.flies)) return gait.dodge;
+  if (h.state === "dodge" && gait?.dodge && gait.flies) return gait.dodge;
   if (gait?.flies && gliding(h)) return "run1";
   if (h.state === "jump" || h.state === "dodge") return "jump";
   if (h.state === "air_atk") return air.sprites?.[h.airSwings - 1] || "atk2";
@@ -153,98 +152,278 @@ export function heroFrame(h) {
 }
 export const getHeroSprite = () => IMG[CLASSES[game.hero.classId].sprites][heroFrame(game.hero)];
 
-function renderBackground(room) {
-  // Seamless horizontal tiling of the room's 480x270 ASF Hi-bit dungeon plate
-  // round(), like the sprites: floor() made props jitter 1px against the floor while panning
-  const plateImg = (IMG.scene[room.plate || "plate"] || IMG.scene.plate).img;
-  const ox = Math.round(-game.camX) % W;
-  ctx.drawImage(plateImg, ox, 0);
-  if (ox < 0) ctx.drawImage(plateImg, ox + W, 0);
+// Light source metadata aligned to each HD 1280x720 plate (in 480x270 logical space)
+const SCENE_LIGHTS = {
+  town_plate: {
+    torches: [35, 170, 310, 444], torchY: 92, flameScale: 0.72,
+    shafts: [105, 239, 374], shaftCol: "rgba(255, 224, 148, 0.14)",
+  },
+  plate: {
+    torches: [59, 178, 300, 420], torchY: 85, flameScale: 1.0,
+    shafts: [118, 240, 360], shaftCol: "rgba(130, 140, 225, 0.08)",
+  },
+  throne_plate: {
+    torches: [19, 95, 170, 310, 385, 461], torchY: 114, flameScale: 1.15,
+    shafts: [60, 240, 420], shaftCol: "rgba(255, 92, 46, 0.11)",
+    singleSpan: true,
+  },
+  frost_plate: {
+    torches: [22, 145, 240, 335, 453], torchY: 88, flameScale: 0.8,
+    shafts: [88, 194, 294, 396], shaftCol: "rgba(140, 224, 255, 0.13)",
+  },
+};
 
-  // Room atmospheric tint
+function drawSoftFlame(tx, ty, flick, scale, cOut, cMid, cCore) {
+  const s = scale;
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  // Soft radial light halo around wall sconce
+  const haloR = (26 + Math.sin(flick * 1.4) * 3) * s;
+  ctx.fillStyle = radialGrad(tx, ty, 1, tx, ty, haloR, [
+    [0, cCore],
+    [0.25, cMid],
+    [0.65, cOut],
+    [1, "rgba(0,0,0,0)"],
+  ], cMid);
+  ctx.globalAlpha = 0.28 + Math.sin(flick * 1.7) * 0.05;
+  ctx.beginPath(); ctx.arc(tx, ty, haloR, 0, Math.PI * 2); ctx.fill();
+
+  // Organic multi-layered flame teardrop
+  const sway = Math.sin(flick * 2.2) * 1.6 * s;
+  const tall = (11 + Math.abs(Math.sin(flick * 2.8)) * 3.5) * s;
+  ctx.globalAlpha = 0.82;
+  ctx.fillStyle = cOut;
+  ctx.beginPath();
+  ctx.moveTo(tx - 4.2 * s, ty + 2 * s);
+  ctx.quadraticCurveTo(tx - 5 * s, ty - tall * 0.45, tx + sway, ty - tall);
+  ctx.quadraticCurveTo(tx + 5 * s, ty - tall * 0.45, tx + 4.2 * s, ty + 2 * s);
+  ctx.closePath(); ctx.fill();
+
+  ctx.globalAlpha = 0.9;
+  ctx.fillStyle = cMid;
+  ctx.beginPath();
+  ctx.moveTo(tx - 2.6 * s, ty + 1.5 * s);
+  ctx.quadraticCurveTo(tx - 3 * s, ty - tall * 0.38, tx + sway * 0.6, ty - tall * 0.72);
+  ctx.quadraticCurveTo(tx + 3 * s, ty - tall * 0.38, tx + 2.6 * s, ty + 1.5 * s);
+  ctx.closePath(); ctx.fill();
+
+  ctx.fillStyle = cCore;
+  ctx.beginPath();
+  ctx.ellipse(tx, ty - 0.8 * s, 1.5 * s, 2.4 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function renderPortalGate(px, col, core, label, isLeft, isTownGate = false) {
+  const pulse = 0.5 + 0.5 * Math.sin(game.time * 4.8 + (isLeft ? 1.4 : 0));
+  const baseY = FLOOR_TOP + 54; // carved steps rest naturally on the 2.5D floor lane
+  const sp = isTownGate ? IMG.props?.portal_town : IMG.props?.portal_dungeon;
+  const cx = px;
+  const cy = baseY - 43;
+
+  ctx.save();
+  // Grounded shadow + glowing arcane floor light pool spilling out of the doorway
+  ctx.fillStyle = radialGrad(cx, baseY - 2, 2, cx, baseY - 2, 34, [
+    [0, "rgba(4, 2, 10, 0.55)"], [0.7, "rgba(4, 2, 10, 0.28)"], [1, "rgba(4, 2, 10, 0)"],
+  ], "rgba(4, 2, 10, 0.4)");
+  ctx.beginPath(); ctx.ellipse(cx, baseY - 1, 34, 10, 0, 0, Math.PI * 2); ctx.fill();
+
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = 0.34 + pulse * 0.22;
+  ctx.fillStyle = radialGrad(cx, baseY + 2, 2, cx, baseY + 2, 40, [
+    [0, core], [0.42, col], [1, "rgba(0,0,0,0)"],
+  ], col);
+  ctx.beginPath(); ctx.ellipse(cx, baseY + 2, 40, 12, 0, 0, Math.PI * 2); ctx.fill();
+
+  // Rotating magic rune ring in front of the threshold
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 1.0;
+  ctx.globalAlpha = 0.62 + pulse * 0.25;
+  ctx.beginPath(); ctx.ellipse(cx, baseY + 2, 24 + pulse * 2.5, 7.5 + pulse * 0.8, 0, game.time * 1.4, game.time * 1.4 + 4.8); ctx.stroke();
+  ctx.restore();
+
+  // Sculpted HD stone portal archway angled inward toward the center of the room
+  if (sp) {
+    ctx.save();
+    setSmooth(true);
+    ctx.translate(cx, baseY);
+    if (!isLeft) ctx.scale(-1, 1);
+    ctx.drawImage(sp.img, -sp.ax, -sp.ay, sp.w, sp.h);
+    ctx.restore();
+  }
+
+  // Live shimmering energy vortex pulse + rising arcane motes inside the archway opening
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = 0.22 + pulse * 0.18;
+  ctx.fillStyle = radialGrad(cx, cy, 2, cx, cy, 28, [
+    [0, core], [0.5, col], [1, "rgba(0,0,0,0)"],
+  ], col);
+  ctx.beginPath(); ctx.ellipse(cx, cy, 16, 30, 0, 0, Math.PI * 2); ctx.fill();
+
+  ctx.strokeStyle = core;
+  ctx.lineWidth = 0.9;
+  for (let i = 0; i < 2; i++) {
+    const a = game.time * 2.8 + i * Math.PI;
+    ctx.globalAlpha = 0.42 + 0.22 * Math.sin(a);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 9 + Math.sin(a) * 2.5, 22, Math.sin(a) * 0.1, a, a + 2.2);
+    ctx.stroke();
+  }
+
+  for (let i = 0; i < 6; i++) {
+    const k = (game.time * 0.75 + i / 6) % 1;
+    const mx = cx + Math.sin(k * 8 + i * 2.1) * 11;
+    const my = baseY - 12 - k * 66;
+    ctx.globalAlpha = Math.sin(k * Math.PI) * 0.85;
+    ctx.fillStyle = i % 2 === 0 ? core : col;
+    ctx.beginPath(); ctx.arc(mx, my, 1.2 * (1 - k * 0.35), 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+
+  if (label) {
+    ctx.save();
+    const lw = Math.max(58, label.length * 7.4 + 14);
+    const clampedX = Math.max(4, Math.min(W - lw - 4, cx - lw / 2));
+    const by = baseY - 101 + Math.sin(game.time * 3.2) * 1.8;
+    roundRectPath(clampedX, by, lw, 13.5, 3);
+    ctx.fillStyle = "rgba(10, 8, 22, 0.9)"; ctx.fill();
+    ctx.lineWidth = 0.85; ctx.strokeStyle = col; ctx.stroke();
+    ctx.fillStyle = core; ctx.font = uiFont(6.9, true);
+    ctx.textAlign = "center";
+    ctx.fillText(label, clampedX + lw / 2, by + 9.4);
+    ctx.textAlign = "left";
+    ctx.restore();
+  }
+}
+
+function renderBackground(room) {
+  const plateKey = room.plate || "plate";
+  const plateImg = (IMG.scene[plateKey] || IMG.scene.plate).img;
+  const cfg = SCENE_LIGHTS[plateKey] || SCENE_LIGHTS.plate;
+
+  setSmooth(true);
+  if (cfg.singleSpan) {
+    // Wide boss throne room: stretch/pan smoothly across room width so the Obsidian Throne stays centered with no seam
+    const spanW = Math.max(W, room.width);
+    const ox = -game.camX * ((spanW - W) / Math.max(1, room.width - W));
+    ctx.drawImage(plateImg, ox, 0, spanW, H);
+  } else {
+    const ox = (-game.camX) % W;
+    ctx.drawImage(plateImg, ox, 0, W, H);
+    if (ox < 0) ctx.drawImage(plateImg, ox + W, 0, W, H);
+  }
+
+  // Subtle room atmospheric tint
   if (room.tint) {
     ctx.fillStyle = room.tint;
     ctx.fillRect(0, 0, W, H);
   }
 
-  // Animated flickering pixel torch flames at the 4 sconce columns (repeats every 480px)
-  const torchXs = room.area === 2 ? [60, 180, 300, 420] : [34, 169, 310, 446];
-  const torchBaseY = room.area === 2 ? 105 : 79;
+  // Volumetric diagonal light shafts (god rays) drifting slowly from windows/arches
+  if (cfg.shafts) {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const tiles = cfg.singleSpan ? 1 : 2;
+    for (let tile = 0; tile < tiles; tile++) {
+      for (let i = 0; i < cfg.shafts.length; i++) {
+        const sx = cfg.shafts[i] + tile * W - game.camX * (cfg.singleSpan ? 0.9 : 1);
+        if (sx < -90 || sx > W + 90) continue;
+        const sway = Math.sin(game.time * 0.75 + i * 1.9) * 6;
+        const pulse = 0.75 + 0.25 * Math.sin(game.time * 1.2 + i * 2.4);
+        const topW = 24, botW = 64;
+        const grad = linearGrad(sx, 28, sx + 38, 224, [
+          [0, cfg.shaftCol],
+          [0.55, cfg.shaftCol],
+          [1, "rgba(0,0,0,0)"],
+        ], cfg.shaftCol);
+        ctx.globalAlpha = pulse;
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(sx - topW * 0.5, 22);
+        ctx.lineTo(sx + topW * 0.5, 22);
+        ctx.lineTo(sx + 44 + sway + botW * 0.5, 228);
+        ctx.lineTo(sx + 44 + sway - botW * 0.5, 228);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  // Animated HD flickering sconces / lanterns + projected floor light pools
   const [cOut, cMid, cCore] = room.torchColor;
-  for (let tile = 0; tile <= 1; tile++) {
-    for (let ti = 0; ti < torchXs.length; ti++) {
-      const tx = Math.round(torchXs[ti] + tile * W - game.camX);
-      if (tx < -24 || tx > W + 24) continue;
-      const flick = Math.sin(game.time * 16 + ti * 2.1) * 1.6;
-      const ty = Math.round(torchBaseY + flick * 0.5);
-      // Warm glow halo
+  const tiles = cfg.singleSpan ? 1 : 2;
+  const spanScale = cfg.singleSpan ? Math.max(W, room.width) / W : 1;
+  for (let tile = 0; tile < tiles; tile++) {
+    for (let ti = 0; ti < cfg.torches.length; ti++) {
+      const tx = cfg.torches[ti] * spanScale + tile * W - game.camX;
+      if (tx < -40 || tx > W + 40) continue;
+      const phase = game.time * 7.5 + ti * 2.3;
+      drawSoftFlame(tx, cfg.torchY, phase, cfg.flameScale, cOut, cMid, cCore);
+
+      // Flickering specular floor bounce light pool directly below each sconce
       ctx.save();
-      ctx.globalAlpha = 0.14 + Math.sin(game.time * 11 + ti) * 0.03;
-      ctx.fillStyle = cMid;
-      ctx.beginPath(); ctx.arc(tx, ty + 4, 24, 0, Math.PI * 2); ctx.fill();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = (0.12 + Math.sin(phase * 1.3) * 0.035) * cfg.flameScale;
+      const poolY = FLOOR_TOP + 22;
+      ctx.fillStyle = radialGrad(tx, poolY, 2, tx, poolY, 44, [
+        [0, cMid], [0.5, cOut], [1, "rgba(0,0,0,0)"],
+      ], cOut);
+      ctx.beginPath(); ctx.ellipse(tx, poolY, 44, 15, 0, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
-      // Crisp pixel flame tip
-      ctx.fillStyle = cOut;
-      ctx.fillRect(tx - 4, ty - 3, 8, 8);
-      ctx.fillRect(tx - 2, ty - 7 - Math.round(Math.abs(flick)), 4, 5);
-      ctx.fillStyle = cMid;
-      ctx.fillRect(tx - 3, ty - 1, 6, 6);
-      ctx.fillRect(tx - 1, ty - 5, 2, 4);
-      ctx.fillStyle = cCore;
-      ctx.fillRect(tx - 1, ty + 1, 2, 3);
     }
   }
 
-  // Right-side glowing room portal when room is cleared (within same area)!
-  const nextSameArea = game.roomIdx < ROOMS.length - 1 && (ROOMS[game.roomIdx + 1]?.area || 1) === (room.area || 1);
+  // Subtle floor depth shadow band near bottom edge so HUD & combat lane pop
+  ctx.fillStyle = linearGrad(0, FLOOR_BOT - 12, 0, H, [
+    [0, "rgba(6, 4, 12, 0)"],
+    [1, "rgba(6, 4, 14, 0.36)"],
+  ], "rgba(6, 4, 12, 0)");
+  ctx.fillRect(0, FLOOR_BOT - 12, W, H - FLOOR_BOT + 12);
+
+  // Right-side glowing dimensional portal when room is cleared (within same area)
+  const nextRoom = ROOMS[game.roomIdx + 1];
+  const nextSameArea = game.roomIdx < ROOMS.length - 1 && (nextRoom?.area || 1) === (room.area || 1);
   if (game.roomCleared && nextSameArea) {
-    const px = Math.round(room.width - 20 - game.camX);
-    if (px < W + 30) {
-      const pulse = 0.5 + 0.5 * Math.sin(game.time * 7);
-      ctx.save();
-      ctx.globalAlpha = 0.35 + pulse * 0.25;
-      ctx.fillStyle = "#58d5ff";
-      ctx.fillRect(px - 10, FLOOR_TOP - 28, 22, FLOOR_BOT - FLOOR_TOP + 22);
-      ctx.globalAlpha = 0.85;
-      ctx.fillStyle = "#d8f8ff";
-      ctx.fillRect(px - 4, FLOOR_TOP - 18, 10, FLOOR_BOT - FLOOR_TOP + 6);
-      ctx.restore();
+    const px = room.width - 34 - game.camX;
+    if (px < W + 48) {
+      const nextBoss = !!nextRoom?.boss;
+      const col = nextBoss ? "#ff5263" : "#48c9ff";
+      const core = nextBoss ? "#ffe8cc" : "#e8fbff";
+      const lbl = room.key === "camp" ? "暗影地牢 →"
+        : room.key === "frost_camp" ? "冰封长廊 →"
+        : nextBoss ? "领主殿 →"
+        : "下一区域 →";
+      renderPortalGate(px, col, core, lbl, false, false);
     }
   }
   // Left-side Frost Crypt / Camp Rift portal
   if (room.leftPortal && game.roomCleared) {
-    const lx = Math.round(14 - game.camX);
-    if (lx > -30) {
-      const pulse = 0.5 + 0.5 * Math.sin(game.time * 6 + 1.2);
-      const col = room.area === 2 ? "#ff9b42" : "#6ee7ff";
-      const core = room.area === 2 ? "#fff0c2" : "#e6fbff";
-      ctx.save();
-      ctx.globalAlpha = 0.32 + pulse * 0.24;
-      ctx.fillStyle = col;
-      ctx.fillRect(lx - 10, FLOOR_TOP - 24, 20, FLOOR_BOT - FLOOR_TOP + 18);
-      ctx.globalAlpha = 0.82;
-      ctx.fillStyle = core;
-      ctx.fillRect(lx - 4, FLOOR_TOP - 14, 8, FLOOR_BOT - FLOOR_TOP + 4);
-      ctx.globalAlpha = 0.92;
-      ctx.fillStyle = "rgba(10, 8, 20, 0.84)";
-      ctx.fillRect(lx + 10, FLOOR_TOP - 26, 56, 13);
-      ctx.lineWidth = 0.6;
-      ctx.strokeStyle = col; ctx.strokeRect(lx + 10.3, FLOOR_TOP - 25.7, 55.4, 12.4);
-      ctx.fillStyle = col; ctx.font = uiFont(6.8, true);
-      ctx.fillText(room.leftLabel || "← 传送门", lx + 14, FLOOR_TOP - 17);
-      ctx.restore();
+    const lx = 34 - game.camX;
+    if (lx > -48) {
+      const toTown = room.area === 2;
+      const col = toTown ? "#ffbe44" : "#58d5ff";
+      const core = toTown ? "#fff6d6" : "#e8fbff";
+      renderPortalGate(lx, col, core, room.leftLabel || "← 传送门", true, toTown);
     }
   }
 }
 
 function renderShadow(wx, wz, rx, ry, hAir = 0) {
-  const sx = Math.round(wx - game.camX);
-  const sy = Math.round(wz);
-  const shrink = Math.max(0.45, 1 - hAir / 160);
+  const sx = wx - game.camX;
+  const sy = wz;
+  const shrink = Math.max(0.42, 1 - hAir / 160);
+  const erx = Math.max(4, rx * shrink * 1.18);
+  const ery = Math.max(2, ry * shrink * 1.18);
   ctx.save();
-  ctx.fillStyle = "rgba(8, 6, 14, 0.52)";
+  ctx.fillStyle = radialGrad(sx, sy, 0, sx, sy, erx, [
+    [0, "rgba(5, 3, 10, 0.62)"],
+    [0.58, "rgba(6, 4, 12, 0.38)"],
+    [1, "rgba(6, 4, 12, 0)"],
+  ], "rgba(6, 4, 12, 0.45)");
   ctx.beginPath();
-  ctx.ellipse(sx, sy, Math.round(rx * shrink), Math.round(ry * shrink), 0, 0, Math.PI * 2);
+  ctx.ellipse(sx, sy, erx, ery, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
@@ -256,21 +435,49 @@ function renderSlash(sl) {
   const k = SLASH_KINDS[sl.kind], o = sl.owner;
   const t = 1 - sl.life / sl.maxLife;
   const frame = SLASH_FRAMES[sl.kind][Math.min(SLASH_FRAME_COUNT - 1, Math.floor(t * SLASH_FRAME_COUNT))];
+  const sx = o.x + sl.facing * k.ox - game.camX;
+  const sy = o.z - o.h - k.oy;
   ctx.save();
-  ctx.translate(Math.round(o.x + sl.facing * k.ox - game.camX), Math.round(o.z - o.h - k.oy));
+  setSmooth(true);
+  ctx.translate(sx, sy);
   if (sl.facing < 0) ctx.scale(-1, 1);
-  ctx.drawImage(frame, -SLASH_SIZE / 2, -SLASH_SIZE / 2);
-  // Additive second pass = cheap bloom
+  // Subtle dynamic combat light pool cast by the slash energy
+  const cMid = k.pal[2];
+  ctx.save();
   ctx.globalCompositeOperation = "lighter";
-  ctx.globalAlpha = 0.45 * (1 - t);
-  ctx.drawImage(frame, -SLASH_SIZE / 2, -SLASH_SIZE / 2);
+  ctx.globalAlpha = 0.22 * (1 - t);
+  ctx.fillStyle = radialGrad(0, 0, 4, 0, 0, k.r * 1.15, [
+    [0, `rgb(${cMid[0]},${cMid[1]},${cMid[2]})`],
+    [1, "rgba(0,0,0,0)"],
+  ], `rgb(${cMid[0]},${cMid[1]},${cMid[2]})`);
+  ctx.beginPath(); ctx.arc(0, 0, k.r * 1.15, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  ctx.drawImage(frame, -SLASH_SIZE / 2, -SLASH_SIZE / 2, SLASH_SIZE, SLASH_SIZE);
+  // Additive bloom second pass for vibrant DNF blade glow
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = 0.52 * (1 - t * 0.7);
+  ctx.drawImage(frame, -SLASH_SIZE / 2, -SLASH_SIZE / 2, SLASH_SIZE, SLASH_SIZE);
   ctx.restore();
 }
 
 function renderShockGround(s) {
   ctx.save();
-  ctx.translate(Math.round(s.x - game.camX), s.z);
+  ctx.translate(s.x - game.camX, s.z);
   const fade = 1 - s.age / s.dur;
+
+  // Dynamic ground impact glow
+  if (s.age < 0.45) {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.34 * (1 - s.age / 0.45);
+    ctx.fillStyle = radialGrad(0, 0, 2, 0, 0, s.radius * 1.2, [
+      [0, s.pal[0]], [0.45, s.pal[2]], [1, "rgba(0,0,0,0)"],
+    ], s.pal[2]);
+    ctx.beginPath(); ctx.ellipse(0, 0, s.radius * 1.2, s.radius * 0.44, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
   const path = () => {
     ctx.beginPath();
     for (const pts of s.cracks) {
@@ -279,56 +486,91 @@ function renderShockGround(s) {
     }
     ctx.stroke();
   };
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
   ctx.globalAlpha = Math.min(1, fade * 1.6);
-  ctx.strokeStyle = "#12080e"; ctx.lineWidth = 3; path();
-  ctx.globalAlpha = Math.max(0, 1 - s.age / 0.6);
-  ctx.strokeStyle = s.age < 0.12 ? s.pal[0] : s.pal[1]; ctx.lineWidth = 1.5; path();
+  ctx.strokeStyle = "#10060c"; ctx.lineWidth = 3.2; path();
+  ctx.globalAlpha = Math.max(0, 1 - s.age / 0.65);
+  ctx.strokeStyle = s.age < 0.14 ? s.pal[0] : s.pal[1]; ctx.lineWidth = 1.5; path();
   const t = s.age / 0.32;
   if (t < 1) {
-    const rad = s.radius * (0.3 + 0.8 * (1 - (1 - t) * (1 - t)));
-    ctx.globalAlpha = 1 - t;
-    ctx.strokeStyle = s.pal[2]; ctx.lineWidth = 1 + 5 * (1 - t);
+    const rad = s.radius * (0.28 + 0.84 * (1 - (1 - t) * (1 - t)));
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = (1 - t) * 0.92;
+    ctx.strokeStyle = s.pal[2]; ctx.lineWidth = 1.2 + 4.8 * (1 - t);
     ctx.beginPath(); ctx.ellipse(0, 0, rad, rad * 0.36, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = s.pal[3]; ctx.lineWidth = 1 + 2 * (1 - t);
+    ctx.strokeStyle = s.pal[3]; ctx.lineWidth = 0.8 + 2.2 * (1 - t);
     ctx.beginPath(); ctx.ellipse(0, 0, rad * 0.82, rad * 0.29, 0, 0, Math.PI * 2); ctx.stroke();
   }
   ctx.restore();
 }
 
-// Tapered shards thrown up by the shockwave
+// Smooth tapered energy shards thrown up by shockwaves
 function renderShockSpikes(s) {
-  const t = s.age / 0.26;
+  const t = s.age / 0.28;
   if (t >= 1) return;
-  const x0 = Math.round(s.x - game.camX);
+  const x0 = s.x - game.camX;
   const grow = t < 0.25 ? t / 0.25 : 1 - (t - 0.25) / 0.75;
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = Math.min(1, grow * 1.3);
   for (let k = -3; k <= 3; k++) {
-    const sh = Math.round(grow * s.radius * (0.62 - Math.abs(k) * 0.12));
-    const bx = x0 + Math.round(k * s.radius * 0.17);
-    const lean = k * 0.22;
-    for (let y = 0; y < sh; y += 2) {
-      const w = Math.max(1, Math.round(7 * (1 - y / sh)));
-      const x = bx + Math.round(y * lean) - (w >> 1);
-      ctx.fillStyle = s.pal[2]; ctx.fillRect(x, s.z - y - 2, w, 2);
-      if (w > 3) { ctx.fillStyle = s.pal[3]; ctx.fillRect(x + 2, s.z - y - 2, w - 4, 2); }
-    }
+    const sh = grow * s.radius * (0.64 - Math.abs(k) * 0.11);
+    const bx = x0 + k * s.radius * 0.17;
+    const tipX = bx + sh * k * 0.22;
+    const tipY = s.z - sh;
+    const bw = 4.2 * (1 - Math.abs(k) * 0.1);
+    ctx.fillStyle = s.pal[2];
+    ctx.beginPath();
+    ctx.moveTo(bx - bw, s.z);
+    ctx.lineTo(tipX, tipY);
+    ctx.lineTo(bx + bw, s.z);
+    ctx.closePath(); ctx.fill();
+
+    ctx.fillStyle = s.pal[3];
+    ctx.beginPath();
+    ctx.moveTo(bx - bw * 0.45, s.z);
+    ctx.lineTo(tipX, tipY + sh * 0.14);
+    ctx.lineTo(bx + bw * 0.45, s.z);
+    ctx.closePath(); ctx.fill();
   }
+  ctx.restore();
 }
 
 function renderImpact(im) {
   const t = 1 - im.life / im.maxLife;
-  const len = (im.big ? 30 : 18) * (0.55 + 0.45 * Math.sin(Math.min(1, t * 1.6) * Math.PI / 2));
-  const thick = (im.big ? 7 : 4.5) * (1 - t);
+  const len = (im.big ? 36 : 21) * (0.52 + 0.55 * Math.sin(Math.min(1, t * 1.6) * Math.PI / 2));
+  const thick = (im.big ? 6.5 : 4.0) * (1 - t);
   ctx.save();
-  ctx.translate(Math.round(im.x - game.camX), Math.round(im.z - im.h));
-  ctx.rotate(im.rot);
+  ctx.translate(im.x - game.camX, im.z - im.h);
   ctx.globalCompositeOperation = "lighter";
-  for (const [col, m] of [[im.color, 1], ["#ffffff", 0.6]]) {
+
+  // Additive radial burst flash
+  const glowR = (im.big ? 30 : 18) * (0.6 + t * 0.8);
+  ctx.globalAlpha = (1 - t) * (im.big ? 0.65 : 0.45);
+  ctx.fillStyle = radialGrad(0, 0, 1, 0, 0, glowR, [
+    [0, "#ffffff"], [0.35, im.color], [1, "rgba(0,0,0,0)"],
+  ], im.color);
+  ctx.beginPath(); ctx.arc(0, 0, glowR, 0, Math.PI * 2); ctx.fill();
+
+  // Kinetic shock ring
+  if (im.big) {
+    ctx.globalAlpha = (1 - t) * 0.85;
+    ctx.strokeStyle = im.color;
+    ctx.lineWidth = 2.2 * (1 - t);
+    ctx.beginPath(); ctx.arc(0, 0, 8 + t * 28, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  // Razor-sharp DNF 4-point star flare
+  ctx.globalAlpha = 1 - t * 0.35;
+  ctx.rotate(im.rot);
+  for (const [col, m] of [[im.color, 1], ["#ffffff", 0.58]]) {
     const l = len * m, w = thick * m;
     ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.moveTo(l, 0); ctx.lineTo(w, w); ctx.lineTo(0, l * 0.6); ctx.lineTo(-w, w);
-    ctx.lineTo(-l, 0); ctx.lineTo(-w, -w); ctx.lineTo(0, -l * 0.6); ctx.lineTo(w, -w);
-    ctx.fill();
+    ctx.moveTo(l, 0); ctx.lineTo(w * 0.7, w * 0.7); ctx.lineTo(0, l * 0.68); ctx.lineTo(-w * 0.7, w * 0.7);
+    ctx.lineTo(-l, 0); ctx.lineTo(-w * 0.7, -w * 0.7); ctx.lineTo(0, -l * 0.68); ctx.lineTo(w * 0.7, -w * 0.7);
+    ctx.closePath(); ctx.fill();
   }
   ctx.restore();
 }
@@ -337,33 +579,36 @@ function renderBossTelegraphs() {
   for (const e of game.enemies) {
     if (!e.telegraph) continue;
     const tg = e.telegraph;
-    const blink = 0.25 + 0.10 * Math.sin(game.time * 28);
-    const fill = Math.min(1, e.stateTime / tg.dur); // fills up exactly when the hit lands
+    const blink = 0.24 + 0.12 * Math.sin(game.time * 26);
+    const fill = Math.min(1, e.stateTime / tg.dur);
     ctx.save();
     if (tg.kind === "smash") {
-      const sx = Math.round(tg.x - game.camX);
-      ctx.fillStyle = `rgba(255, 45, 65, ${blink})`;
+      const sx = tg.x - game.camX;
+      ctx.fillStyle = `rgba(255, 42, 62, ${blink})`;
       ctx.beginPath(); ctx.ellipse(sx, tg.z, tg.rx, tg.rz, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = `rgba(255, 110, 56, ${0.26 + fill * 0.26})`;
       ctx.beginPath(); ctx.ellipse(sx, tg.z, tg.rx * fill, tg.rz * fill, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "rgba(255, 210, 75, 0.85)"; ctx.lineWidth = 2;
+      ctx.strokeStyle = "rgba(255, 214, 78, 0.92)"; ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.ellipse(sx, tg.z, tg.rx, tg.rz, 0, 0, Math.PI * 2); ctx.stroke();
     } else if (tg.kind === "frost_rain" && tg.spots) {
       for (const sp of tg.spots) {
-        const sx = Math.round(sp.x - game.camX);
-        ctx.fillStyle = `rgba(72, 198, 255, ${blink})`;
+        const sx = sp.x - game.camX;
+        ctx.fillStyle = `rgba(62, 194, 255, ${blink})`;
         ctx.beginPath(); ctx.ellipse(sx, sp.z, sp.rx, sp.rz, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = `rgba(170, 240, 255, ${0.25 + fill * 0.28})`;
         ctx.beginPath(); ctx.ellipse(sx, sp.z, sp.rx * fill, sp.rz * fill, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = "rgba(216, 250, 255, 0.9)"; ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "rgba(220, 252, 255, 0.92)"; ctx.lineWidth = 1.4;
         ctx.beginPath(); ctx.ellipse(sx, sp.z, sp.rx, sp.rz, 0, 0, Math.PI * 2); ctx.stroke();
       }
     } else if (tg.kind === "lane") {
-      const xStart = Math.round(tg.x0 - game.camX);
+      const xStart = tg.x0 - game.camX;
       const len = 210 * tg.dir;
       const rx = Math.min(xStart, xStart + len);
-      ctx.fillStyle = `rgba(255, 45, 65, ${blink})`;
+      ctx.fillStyle = `rgba(255, 42, 62, ${blink})`;
       ctx.fillRect(rx, tg.z - 18, Math.abs(len), 36);
+      ctx.fillStyle = `rgba(255, 118, 52, ${0.24 + fill * 0.28})`;
       ctx.fillRect(tg.dir > 0 ? xStart : xStart + len * fill, tg.z - 18, Math.abs(len) * fill, 36);
-      ctx.strokeStyle = "rgba(255, 210, 75, 0.85)"; ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "rgba(255, 214, 78, 0.9)"; ctx.lineWidth = 1.4;
       ctx.strokeRect(rx, tg.z - 18, Math.abs(len), 36);
     }
     ctx.restore();
@@ -371,57 +616,48 @@ function renderBossTelegraphs() {
 }
 
 function renderTrainingDummy(p) {
-  const sx = Math.round(p.x - game.camX), sy = Math.round(p.z);
-  const wobble = p.shakeT > 0 ? Math.sin(p.shakeT * 52) * 0.26 * (p.wobbleDir || 1) * (p.shakeT / 0.22) : 0;
+  const sx = p.x - game.camX, sy = p.z;
+  const wobble = p.shakeT > 0 ? Math.sin(p.shakeT * 52) * 0.24 * (p.wobbleDir || 1) * (p.shakeT / 0.22) : 0;
+  const sp = IMG.props?.dummy;
+
+  // Subtle floor practice ring around training post
+  ctx.save();
+  ctx.strokeStyle = "rgba(255, 211, 71, 0.28)";
+  ctx.lineWidth = 0.9;
+  ctx.beginPath(); ctx.ellipse(sx, sy + 1, 22, 7.5, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+
   ctx.save();
   ctx.translate(sx, sy);
   ctx.rotate(wobble);
-  // Wooden base & post
-  ctx.fillStyle = p.flash > 0 ? "#ffffff" : "#4b2e1e";
-  ctx.fillRect(-10, -4, 20, 4);
-  ctx.fillRect(-3, -44, 6, 42);
-  // Crossbeam arms
-  ctx.fillStyle = p.flash > 0 ? "#ffffff" : "#6b432b";
-  ctx.fillRect(-17, -34, 34, 5);
-  // Straw torso & head
-  ctx.fillStyle = p.flash > 0 ? "#ffffff" : "#c99b52";
-  ctx.fillRect(-9, -38, 18, 22);
-  ctx.fillRect(-6, -50, 12, 11);
-  ctx.fillStyle = p.flash > 0 ? "#ffffff" : "#9c6d2c";
-  ctx.fillRect(-9, -29, 18, 2);
-  ctx.fillRect(-9, -22, 18, 2);
-  // Red/white bullseye on chest
-  if (p.flash <= 0) {
-    ctx.fillStyle = "#e03c48";
-    ctx.fillRect(-5, -34, 10, 10);
-    ctx.fillStyle = "#fff4d6";
-    ctx.fillRect(-3, -32, 6, 6);
-    ctx.fillStyle = "#e03c48";
-    ctx.fillRect(-1, -30, 2, 2);
+  if (sp) {
+    setSmooth(true);
+    ctx.drawImage(p.flash > 0 ? sp.flash : sp.img, -sp.ax, -sp.ay, sp.w, sp.h);
   }
   ctx.restore();
-  // Label
-  ctx.fillStyle = "rgba(12, 8, 20, 0.78)";
-  ctx.fillRect(sx - 22, sy - 64, 44, 10);
-  ctx.fillStyle = "#ffd347";
-  ctx.font = uiFont(6.8, true);
+
+  // Floating gothic nameplate cleanly positioned above helmet
+  ctx.save();
+  roundRectPath(sx - 23, sy - 80, 46, 11.5, 2.5);
+  ctx.fillStyle = "rgba(12, 8, 22, 0.88)"; ctx.fill();
+  ctx.strokeStyle = "rgba(255, 211, 71, 0.78)"; ctx.lineWidth = 0.75; ctx.stroke();
+  ctx.fillStyle = "#ffd347"; ctx.font = uiFont(6.6, true);
   ctx.textAlign = "center";
-  ctx.fillText("训练木桩", sx, sy - 56.5);
+  ctx.fillText("训练木桩", sx, sy - 72);
   ctx.textAlign = "left";
+  ctx.restore();
 }
 
 function renderHitboxes() {
   if (!game.debugHitbox) return;
   ctx.save();
   ctx.lineWidth = 1;
-  // Hero hurtbox (green)
   if (game.hero) {
     const h = game.hero, hx = Math.round(h.x - game.camX);
     ctx.strokeStyle = "#4ade80";
     ctx.strokeRect(hx - 14.5, Math.round(h.z - h.h - 56.5), 29, 56);
     ctx.beginPath(); ctx.ellipse(hx, Math.round(h.z), 14, 7, 0, 0, Math.PI * 2); ctx.stroke();
   }
-  // Enemy hurtboxes (cyan)
   ctx.strokeStyle = "#38bdf8";
   for (const e of game.enemies) {
     if (e.hp <= 0) continue;
@@ -431,13 +667,11 @@ function renderHitboxes() {
     ctx.strokeRect(ex - rw + 0.5, Math.round(e.z - e.h - rh) + 0.5, rw * 2 - 1, rh - 1);
     ctx.beginPath(); ctx.ellipse(ex, Math.round(e.z), rw, 10, 0, 0, Math.PI * 2); ctx.stroke();
   }
-  // Projectiles (yellow)
   ctx.strokeStyle = "#facc15";
   for (const p of [...game.projectiles, ...game.enemyProjectiles]) {
     const px = Math.round(p.x - game.camX), py = Math.round(p.z - (p.h || 24));
     ctx.beginPath(); ctx.arc(px, py, p.rx || 12, 0, Math.PI * 2); ctx.stroke();
   }
-  // Active attack hitboxes (red / orange)
   for (const hb of game.hitboxFlashes) {
     ctx.globalAlpha = Math.min(0.65, hb.life * 5);
     ctx.fillStyle = hb.color;
@@ -455,89 +689,245 @@ function renderHitboxes() {
   ctx.restore();
 }
 
-function renderTownAnvil(x, z) {
-  const sx = Math.round(x - game.camX), t = game.time;
-  const pulse = 0.65 + 0.35 * Math.sin(t * 5);
+// Warm animated Seria Kirmin NPC in Town & Frost Outpost
+const SERIA_LINES = [
+  "欢迎回到赛丽亚旅馆~",
+  "按 F 可逛杂货铺、开装备罐与领任务！",
+  "刷图前记得带足红蓝药水哦~",
+  "听说王者与深渊难度更容易出史诗！",
+];
+
+function renderSeriaNpc(npc) {
+  const sx = npc.x - game.camX, sz = npc.z, t = game.time;
+  const sp = IMG.props?.seria;
+  const heroNear = !!game.hero && Math.abs(game.hero.x - npc.x) <= 46 && Math.abs(game.hero.z - npc.z) <= 36;
+  const breathe = 1 + Math.sin(t * 2.5) * 0.012;
+
+  renderShadow(npc.x, sz + 1, 16, 5.5, 0);
+  // Soft warm sanctuary halo under Seria
   ctx.save();
-  // Magical Seria / Kiri Reinforcement Circle on floor
   ctx.globalCompositeOperation = "lighter";
-  ctx.globalAlpha = 0.22 * pulse;
-  ctx.fillStyle = "#58b8ff";
-  ctx.beginPath(); ctx.ellipse(sx, z, 36, 12, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.globalAlpha = 0.65 * pulse;
-  ctx.strokeStyle = "#ffd347"; ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.ellipse(sx, z, 28, 9, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.globalAlpha = heroNear ? 0.36 : 0.18;
+  ctx.fillStyle = radialGrad(sx, sz, 2, sx, sz, 30, [
+    [0, "#ffe8a6"], [0.5, "#78d0ff"], [1, "rgba(0,0,0,0)"],
+  ], "#ffe8a6");
+  ctx.beginPath(); ctx.ellipse(sx, sz, 30, 9.5, 0, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
-  // Glowing Kiri Forge Pedestal & Floating Crystal
-  ctx.fillStyle = "#241d33"; ctx.fillRect(sx - 14, z - 6, 28, 8);
-  ctx.fillStyle = "#483a63"; ctx.fillRect(sx - 10, z - 18, 20, 12);
-  ctx.fillStyle = "#7a679e"; ctx.fillRect(sx - 12, z - 22, 24, 5);
-  ctx.fillStyle = "#ffd347"; ctx.fillRect(sx - 12, z - 22, 24, 1);
-  const floatY = Math.round(Math.sin(t * 4) * 3);
-  ctx.fillStyle = "#3d9cff"; ctx.fillRect(sx - 4, z - 38 + floatY, 8, 12);
-  ctx.fillStyle = "#9be8ff"; ctx.fillRect(sx - 2, z - 41 + floatY, 4, 16);
-  ctx.fillStyle = "#ffffff"; ctx.fillRect(sx - 1, z - 37 + floatY, 2, 8);
-  ctx.fillStyle = "rgba(12, 8, 20, 0.82)";
-  ctx.fillRect(sx - 26, z - 56, 52, 10);
-  ctx.fillStyle = "#ffd347"; ctx.font = uiFont(6.8, true);
+
+  if (sp) {
+    ctx.save();
+    setSmooth(true);
+    ctx.translate(sx, sz);
+    ctx.scale(1, breathe);
+    ctx.drawImage(sp.img, -sp.ax, -sp.ay, sp.w, sp.h);
+    ctx.restore();
+  }
+
+  // Nameplate cleanly above head
+  ctx.save();
+  const lbl = heroNear ? "[F] 赛丽亚 · 商店" : "赛丽亚";
+  const lw = heroNear ? 68 : 38;
+  roundRectPath(sx - lw / 2, sz - 86, lw, 11.5, 2.5);
+  ctx.fillStyle = "rgba(12, 8, 22, 0.88)"; ctx.fill();
+  ctx.strokeStyle = heroNear ? "#ffe275" : "#82cbff"; ctx.lineWidth = heroNear ? 0.95 : 0.7; ctx.stroke();
+  ctx.fillStyle = heroNear ? "#fff0a8" : "#c8ecff"; ctx.font = uiFont(6.6, true);
   ctx.textAlign = "center";
-  ctx.fillText("凯丽强化台", sx, z - 48.5);
+  ctx.fillText(lbl, sx, sz - 78);
+
+  // Subtle periodic warm greeting speech bubble when idle near or cycling calmly
+  const cycle = t % 12;
+  if (heroNear || cycle < 4.5) {
+    const line = SERIA_LINES[Math.floor(t / 12) % SERIA_LINES.length];
+    const bw = Math.min(138, line.length * 6.8 + 14);
+    const bx = Math.max(6, Math.min(W - bw - 6, sx - bw / 2));
+    const by = sz - 103;
+    const fade = heroNear ? 0.95 : Math.min(1, cycle * 2.5) * Math.min(1, (4.5 - cycle) * 2);
+    ctx.globalAlpha = Math.max(0, fade);
+    roundRectPath(bx, by, bw, 13.5, 4);
+    ctx.fillStyle = "rgba(22, 18, 36, 0.92)"; ctx.fill();
+    ctx.strokeStyle = "rgba(255, 224, 140, 0.75)"; ctx.lineWidth = 0.7; ctx.stroke();
+    ctx.fillStyle = "#fff4d6"; ctx.font = uiFont(6.4, false);
+    ctx.fillText(line, bx + bw / 2, by + 9.2);
+  }
   ctx.textAlign = "left";
+  ctx.restore();
+}
+
+// Detailed HD DNF Kiri Reinforcement Machine (凯丽强化台)
+function renderTownAnvil(x, z) {
+  const sx = x - game.camX, t = game.time;
+  const pulse = 0.68 + 0.32 * Math.sin(t * 4.4);
+  const heroNear = !!game.hero && Math.abs(game.hero.x - x) <= 48 && Math.abs(game.hero.z - z) <= 36;
+  const sp = IMG.props?.anvil;
+
+  // Grounded contact shadow + rotating arcane reinforcement magic circle
+  renderShadow(x, z + 1, 22, 7.5, 0);
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.fillStyle = radialGrad(sx, z, 2, sx, z, heroNear ? 44 : 36, [
+    [0, heroNear ? "rgba(120, 232, 255, 0.45)" : "rgba(86, 198, 255, 0.32)"],
+    [0.55, "rgba(56, 134, 255, 0.14)"],
+    [1, "rgba(0, 0, 0, 0)"],
+  ], "rgba(88, 184, 255, 0.2)");
+  ctx.beginPath(); ctx.ellipse(sx, z, heroNear ? 44 : 36, heroNear ? 14 : 11.5, 0, 0, Math.PI * 2); ctx.fill();
+
+  ctx.globalAlpha = (heroNear ? 0.88 : 0.6) * pulse;
+  ctx.strokeStyle = "#ffd347"; ctx.lineWidth = heroNear ? 1.2 : 0.9;
+  ctx.beginPath(); ctx.ellipse(sx, z, 30, 9.5, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = "#7ce8ff"; ctx.lineWidth = 0.8;
+  ctx.beginPath(); ctx.ellipse(sx, z, 23, 7.2, 0, t * 1.5, t * 1.5 + 4.6); ctx.stroke();
+  ctx.restore();
+
+  // Hand-painted HD Kiri Reinforcement Machine sprite
+  if (sp) {
+    ctx.save();
+    setSmooth(true);
+    ctx.drawImage(sp.img, sx - sp.ax, z - sp.ay, sp.w, sp.h);
+    ctx.restore();
+  }
+
+  // Live animated energy core glow, floating crystal halo & ascending enchantment motes
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = (0.34 + 0.18 * pulse) * (heroNear ? 1.2 : 1);
+  ctx.fillStyle = radialGrad(sx, z - 40, 1, sx, z - 40, 18, [
+    [0, "rgba(220, 252, 255, 0.9)"], [0.45, "rgba(72, 198, 255, 0.45)"], [1, "rgba(0,0,0,0)"],
+  ], "rgba(88, 198, 255, 0.4)");
+  ctx.beginPath(); ctx.arc(sx, z - 40, 18, 0, Math.PI * 2); ctx.fill();
+
+  const crystalY = z - 66 + Math.sin(t * 3.6) * 1.5;
+  ctx.fillStyle = radialGrad(sx, crystalY, 1, sx, crystalY, 13, [
+    [0, "rgba(225, 252, 255, 0.9)"], [0.5, "rgba(80, 206, 255, 0.4)"], [1, "rgba(0,0,0,0)"],
+  ], "rgba(88, 198, 255, 0.4)");
+  ctx.beginPath(); ctx.arc(sx, crystalY, 13, 0, Math.PI * 2); ctx.fill();
+
+  for (let i = 0; i < 5; i++) {
+    const k = (t * 0.85 + i * 0.2) % 1;
+    const mx = sx + Math.cos(t * 2.8 + i * 1.4) * 13;
+    const my = z - 24 - k * 46;
+    ctx.globalAlpha = Math.sin(k * Math.PI) * 0.85;
+    ctx.fillStyle = i % 2 ? "#ffd347" : "#9be8ff";
+    ctx.beginPath(); ctx.arc(mx, my, 1.15, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+
+  // Ornate nameplate cleanly above the hovering top crystal
+  ctx.save();
+  const lbl = heroNear ? "[F] 凯丽强化台" : "凯丽强化台";
+  const lw = heroNear ? 66 : 54;
+  roundRectPath(sx - lw / 2, z - 89, lw, 12, 3);
+  ctx.fillStyle = "rgba(12, 8, 22, 0.9)"; ctx.fill();
+  ctx.strokeStyle = heroNear ? "#ffe275" : "#d4a64a"; ctx.lineWidth = heroNear ? 1.0 : 0.75; ctx.stroke();
+  ctx.fillStyle = heroNear ? "#fff0a8" : "#ffd347"; ctx.font = uiFont(6.8, true);
+  ctx.textAlign = "center";
+  ctx.fillText(lbl, sx, z - 80.6);
+  ctx.textAlign = "left";
+  ctx.restore();
 }
 
 function renderPillars() {
   const pal = CLASSES[game.hero?.classId]?.pillarPal || ["#7a0c34", "#ff2e5c", "#ff9ab4", "#fff5e6"];
   for (const p of game.pillars) {
-    const sx = Math.round(p.x - game.camX);
-    const sy = Math.round(p.z);
-    if (CLASSES[game.hero?.classId]?.look?.skyBolts) { renderSkyBolt(p, sx, sy); continue; }
-    if (CLASSES[game.hero?.classId]?.look?.meteors) { renderMeteor(p, sx, sy); continue; }
+    const sx = p.x - game.camX;
+    const sy = p.z;
+    if (CLASSES[game.hero?.classId]?.look?.skyBolts) { renderSkyBolt(p, Math.round(sx), Math.round(sy)); continue; }
+    if (CLASSES[game.hero?.classId]?.look?.meteors) { renderMeteor(p, Math.round(sx), Math.round(sy)); continue; }
     ctx.save();
     if (p.delay > 0) {
-      ctx.globalAlpha = 0.5;
-      ctx.fillStyle = pal[1];
-      ctx.beginPath(); ctx.ellipse(sx, sy, 20, 7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = radialGrad(sx, sy, 2, sx, sy, 24, [[0, pal[2]], [0.6, pal[1]], [1, "rgba(0,0,0,0)"]], pal[1]);
+      ctx.beginPath(); ctx.ellipse(sx, sy, 24, 8, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = pal[3]; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(sx, sy, 18, 6, 0, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
       continue;
     }
     const t = p.age / p.dur;
-    const height = 168 * Math.min(1, 0.35 + p.age / 0.08);
-    const base = 40 * (t < 0.35 ? 1 : 1 - (t - 0.35) / 0.65);
-    const seed = Math.floor(game.time * 30);
-    ctx.globalAlpha = Math.min(1, (1 - t) * 1.8);
-    for (const [col, m] of [[pal[0], 1], [pal[1], 0.72], [pal[2], 0.42], [pal[3], 0.2]]) {
-      ctx.fillStyle = col;
-      for (let y = 0; y < height; y += 4) {
-        const taper = 1 - Math.pow(y / height, 2.4);
-        const n = ((y * 31 + seed * 57 + Math.round(p.x) * 7) % 11) / 11;
-        const w = Math.round(base * m * taper * (0.78 + n * 0.4));
-        if (w > 0) ctx.fillRect(sx - (w >> 1), sy - y - 4, w, 4);
-      }
-    }
+    const height = 180 * Math.min(1, 0.35 + p.age / 0.08);
+    const base = 42 * (t < 0.35 ? 1 : 1 - (t - 0.35) / 0.65);
     ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = (1 - t) * 0.3;
-    ctx.fillStyle = pal[1];
-    ctx.beginPath(); ctx.ellipse(sx, sy, 34 + t * 22, 12 + t * 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = Math.min(1, (1 - t) * 1.65);
+
+    // Smooth luminous vertical energy pillar layers
+    for (const [col, m, op] of [[pal[0], 1.15, 0.5], [pal[1], 0.82, 0.75], [pal[2], 0.48, 0.9], [pal[3], 0.22, 1]]) {
+      ctx.globalAlpha = Math.min(1, (1 - t) * 1.65) * op;
+      const bw = base * m * 0.5;
+      ctx.fillStyle = linearGrad(sx, sy, sx, sy - height, [[0, col], [0.75, col], [1, "rgba(0,0,0,0)"]], col);
+      ctx.beginPath();
+      ctx.moveTo(sx - bw, sy);
+      ctx.quadraticCurveTo(sx - bw * 0.75, sy - height * 0.55, sx, sy - height);
+      ctx.quadraticCurveTo(sx + bw * 0.75, sy - height * 0.55, sx + bw, sy);
+      ctx.closePath(); ctx.fill();
+    }
+
+    // Ground glow & expanding shockwave rings
+    ctx.globalAlpha = (1 - t) * 0.45;
+    ctx.fillStyle = radialGrad(sx, sy, 2, sx, sy, 44 + t * 24, [[0, pal[3]], [0.4, pal[1]], [1, "rgba(0,0,0,0)"]], pal[1]);
+    ctx.beginPath(); ctx.ellipse(sx, sy, 44 + t * 24, 15 + t * 9, 0, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1 - t;
     ctx.strokeStyle = pal[2]; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.ellipse(sx, sy, 22 + t * 26, 8 + t * 9, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(sx, sy, 22 + t * 30, 8 + t * 10, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
   }
+}
+
+// Deterministic ambient environment particles (snow in Frost Crypt, embers in Boss Throne, sunlit dust in Town)
+function renderAtmosphere(room) {
+  const plate = room.plate || "plate";
+  ctx.save();
+  if (room.area === 2) {
+    // Layered parallax falling snowflakes
+    for (let i = 0; i < 28; i++) {
+      const layer = i % 3;
+      const speedY = 14 + layer * 10;
+      const speedX = -10 - layer * 7;
+      const px = ((i * 53.7 + game.time * speedX - game.camX * (0.25 + layer * 0.25)) % (W + 20) + (W + 20)) % (W + 20) - 10;
+      const py = ((i * 37.3 + game.time * speedY) % (H - 22));
+      const r = 0.75 + layer * 0.45;
+      ctx.globalAlpha = 0.28 + layer * 0.18;
+      ctx.fillStyle = layer === 2 ? "#ffffff" : "#bceeff";
+      ctx.beginPath(); ctx.arc(px + Math.sin(game.time * 2 + i) * 3, py, r, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (plate === "throne_plate") {
+    // Rising glowing magma ash sparks
+    ctx.globalCompositeOperation = "lighter";
+    for (let i = 0; i < 22; i++) {
+      const speedY = 18 + (i % 4) * 9;
+      const px = ((i * 41.3 + Math.sin(game.time * 1.6 + i) * 14 - game.camX * 0.6) % W + W) % W;
+      const py = H - 24 - ((i * 29.1 + game.time * speedY) % (H - 36));
+      const life = Math.sin(((H - 24 - py) / (H - 36)) * Math.PI);
+      ctx.globalAlpha = life * 0.72;
+      ctx.fillStyle = i % 3 === 0 ? "#fff0a8" : "#ff6b2b";
+      ctx.beginPath(); ctx.arc(px, py, i % 3 === 0 ? 1.4 : 1.0, 0, Math.PI * 2); ctx.fill();
+    }
+  } else {
+    // Warm sunlit / dungeon floating dust motes
+    const col = plate === "town_plate" ? "#ffe9a8" : "#d8c8ff";
+    for (const m of game.motes) {
+      ctx.globalAlpha = m.a * (plate === "town_plate" ? 0.55 : 0.36);
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(m.x, m.y, 1.0, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.restore();
 }
 
 export function render() {
   beginFrame();
   if (game.mode === "loading" || !IMG.scene?.plate) {
-    ctx.fillStyle = "#0e0c16"; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#0b0914"; ctx.fillRect(0, 0, W, H);
     const { loaded, total } = game.loadProgress || { loaded: 0, total: 1 };
     const frac = total > 0 ? Math.min(1, loaded / total) : 0;
     ctx.textAlign = "center";
-    ctx.fillStyle = "#ffd347"; ctx.font = uiFont(10.5, true);
-    ctx.fillText("Loading Hi-bit Dungeon Assets...", W / 2, 118);
-    ctx.fillStyle = "#221a30"; ctx.fillRect(140, 128, 200, 10);
-    ctx.fillStyle = "#e03c48"; ctx.fillRect(141, 129, Math.round(198 * frac), 8);
-    ctx.lineWidth = 0.6;
-    ctx.strokeStyle = "#6c5b8e"; ctx.strokeRect(140.3, 128.3, 199.4, 9.4);
+    ctx.fillStyle = "#ffd347"; ctx.font = uiFont(11, true);
+    ctx.fillText("正在载入暗影地下城 HD 高清资源...", W / 2, 116);
+    roundRectPath(136, 128, 208, 10, 4);
+    ctx.fillStyle = "#1d162c"; ctx.fill();
+    ctx.strokeStyle = "#8a6d3b"; ctx.lineWidth = 0.8; ctx.stroke();
+    roundRectPath(137.5, 129.5, Math.max(4, 205 * frac), 7, 3);
+    ctx.fillStyle = linearGrad(137, 129, 342, 129, [[0, "#b81d32"], [0.6, "#ff4757"], [1, "#ffd347"]], "#e03c48");
+    ctx.fill();
     ctx.fillStyle = "#b8aecf"; ctx.font = monoFont(7.8, false);
     ctx.fillText(`${loaded} / ${total || "..."}`, W / 2, 152);
     ctx.textAlign = "left";
@@ -545,8 +935,6 @@ export function render() {
   }
 
   const room = ROOMS[game.roomIdx];
-  // Underlay: the shaken frame leaves an uncovered strip at the edges, which would
-  // otherwise show smeared pixels from the previous frame.
   if (game.shakeX || game.shakeY) renderBackground(room);
   ctx.save();
   ctx.translate(game.shakeX, game.shakeY);
@@ -554,7 +942,7 @@ export function render() {
 
   // Awakening dramatic dim overlay behind actors
   if (game.dimAlpha > 0) {
-    ctx.fillStyle = `rgba(12, 4, 16, ${game.dimAlpha})`;
+    ctx.fillStyle = `rgba(10, 4, 18, ${game.dimAlpha})`;
     ctx.fillRect(-20, -20, W + 40, H + 40);
   }
 
@@ -562,7 +950,7 @@ export function render() {
   renderBossTelegraphs();
   const ghost = CLASSES[game.hero?.classId]?.look?.ghost || "redTint";
   for (const g of game.ghosts) {
-    drawSprite(g.sp, g.x, g.z, g.h, g.facing, { ghost, rot: g.rot, alpha: 0.5 * g.life / g.maxLife });
+    drawSprite(g.sp, g.x, g.z, g.h, g.facing, { ghost, rot: g.rot, alpha: 0.48 * g.life / g.maxLife });
   }
 
   for (const sl of game.slashes) if (isBehind(sl.kind) || isUnderfoot(sl.kind)) renderSlash(sl);
@@ -576,11 +964,11 @@ export function render() {
       z: p.z,
       draw: () => {
         if (p.kind === "dummy") {
-          renderShadow(p.x, p.z, 12, 5, 0);
+          renderShadow(p.x, p.z, 13, 5, 0);
           renderTrainingDummy(p);
           return;
         }
-        renderShadow(p.x, p.z, 13, 5, 0);
+        renderShadow(p.x, p.z, 14, 5, 0);
         const jx = p.shakeT > 0 ? Math.sin(game.time * 70) * 2 : 0;
         drawSprite(IMG.props[p.kind], p.x, p.z, 0, 1, { flash: p.flash > 0, jitterX: jx });
       },
@@ -588,75 +976,78 @@ export function render() {
   }
 
   if (room.anvil) drawables.push({ z: room.anvil.z, draw: () => renderTownAnvil(room.anvil.x, room.anvil.z) });
+  if (room.npc) drawables.push({ z: room.npc.z, draw: () => renderSeriaNpc(room.npc) });
 
   for (const pk of game.pickups) {
     drawables.push({
       z: pk.z,
       draw: () => {
         const bob = pk.h <= 0 ? Math.sin(game.time * 5 + pk.x) * 2 + 2 : pk.h;
-        renderShadow(pk.x, pk.z, pk.kind === "epic" ? 12 : 6, 3, bob);
-        const sx = Math.round(pk.x - game.camX);
-        const sy = Math.round(pk.z - bob);
+        renderShadow(pk.x, pk.z, pk.kind === "epic" ? 13 : 6.5, 3, bob);
+        const sx = pk.x - game.camX;
+        const sy = pk.z - bob;
 
         if (pk.kind === "coin") {
-          const spinW = Math.max(2, Math.round(Math.abs(Math.cos(game.time * 8 + pk.x)) * 7));
-          ctx.fillStyle = "#b87a14"; ctx.fillRect(sx - (spinW >> 1) - 1, sy - 9, spinW + 2, 9);
-          ctx.fillStyle = "#ffd347"; ctx.fillRect(sx - (spinW >> 1), sy - 8, spinW, 7);
-          ctx.fillStyle = "#fff8cc"; ctx.fillRect(sx - Math.max(1, spinW >> 2), sy - 7, Math.max(1, spinW >> 1), 3);
+          const spinW = Math.max(1.8, Math.abs(Math.cos(game.time * 8 + pk.x)) * 4.2);
+          ctx.fillStyle = "#a3650d";
+          ctx.beginPath(); ctx.ellipse(sx, sy - 4.5, spinW + 0.8, 4.6, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#ffd347";
+          ctx.beginPath(); ctx.ellipse(sx, sy - 4.5, spinW, 3.8, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#fff8d2";
+          ctx.beginPath(); ctx.ellipse(sx - spinW * 0.2, sy - 5.5, Math.max(0.6, spinW * 0.4), 1.6, 0, 0, Math.PI * 2); ctx.fill();
         } else if (pk.kind === "loot") {
-          // DNF-style rarity vertical loot beam (silver / sky-blue / gold)
           const col = pk.rarity === "epic" ? "#ffd347" : pk.rarity === "rare" ? "#4cc3ff" : "#dcd6eb";
-          const core = pk.rarity === "epic" ? "#fff4ad" : pk.rarity === "rare" ? "#d6f5ff" : "#ffffff";
-          const pulse = 0.65 + 0.35 * Math.sin(game.time * 7 + pk.x);
-          const beamW = pk.rarity === "epic" ? 28 : pk.rarity === "rare" ? 20 : 14;
+          const core = pk.rarity === "epic" ? "#fff6bf" : pk.rarity === "rare" ? "#dcf7ff" : "#ffffff";
+          const pulse = 0.68 + 0.32 * Math.sin(game.time * 7 + pk.x);
+          const beamW = pk.rarity === "epic" ? 30 : pk.rarity === "rare" ? 22 : 14;
           ctx.save();
-          ctx.globalAlpha = 0.24 * pulse;
-          ctx.fillStyle = col;
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = 0.36 * pulse;
+          ctx.fillStyle = linearGrad(sx - beamW / 2, 0, sx + beamW / 2, 0, [
+            [0, "rgba(0,0,0,0)"], [0.35, col], [0.5, core], [0.65, col], [1, "rgba(0,0,0,0)"],
+          ], col);
           ctx.fillRect(sx - beamW / 2, 0, beamW, pk.z + 2);
-          ctx.globalAlpha = 0.52 * pulse;
-          ctx.fillStyle = core;
-          ctx.fillRect(sx - Math.max(2, beamW / 5), 0, Math.max(4, beamW / 2.5), pk.z + 1);
           ctx.globalAlpha = 0.85;
-          ctx.strokeStyle = col; ctx.lineWidth = 1.5;
+          ctx.strokeStyle = col; ctx.lineWidth = 1.4;
           ctx.beginPath(); ctx.ellipse(sx, pk.z, 13 + Math.sin(game.time * 6) * 2, 4.5, 0, 0, Math.PI * 2); ctx.stroke();
           ctx.restore();
-          // Glowing orb / chest icon
-          ctx.fillStyle = col; ctx.fillRect(sx - 4, sy - 9, 8, 8);
-          ctx.fillStyle = core; ctx.fillRect(sx - 2, sy - 7, 4, 4);
+
+          // Luminous faceted loot orb
+          ctx.fillStyle = col;
+          ctx.beginPath(); ctx.arc(sx, sy - 5, 4.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = core;
+          ctx.beginPath(); ctx.arc(sx - 1, sy - 6, 2.2, 0, Math.PI * 2); ctx.fill();
           if (pk.label) {
-            const lw = Math.max(66, pk.label.length * 7 + 10);
-            ctx.fillStyle = "rgba(12, 8, 20, 0.88)";
-            ctx.fillRect(sx - lw / 2, sy - 27, lw, 12);
-            ctx.lineWidth = 0.6;
-            ctx.strokeStyle = col; ctx.strokeRect(sx - lw / 2 + 0.3, sy - 26.7, lw - 0.6, 11.4);
+            const lw = Math.max(68, pk.label.length * 7.2 + 12);
+            roundRectPath(sx - lw / 2, sy - 27, lw, 12.5, 2.5);
+            ctx.fillStyle = "rgba(10, 7, 18, 0.88)"; ctx.fill();
+            ctx.lineWidth = 0.7; ctx.strokeStyle = col; ctx.stroke();
             ctx.fillStyle = col; ctx.font = uiFont(6.8, true);
             ctx.textAlign = "center";
-            ctx.fillText(pk.label, sx, sy - 18.8);
+            ctx.fillText(pk.label, sx, sy - 18.6);
             ctx.textAlign = "left";
           }
         } else if (pk.kind === "epic") {
-          // Golden loot beam
-          const pulse = 0.65 + 0.35 * Math.sin(game.time * 8);
+          const pulse = 0.7 + 0.3 * Math.sin(game.time * 8);
           ctx.save();
-          ctx.globalAlpha = 0.28 * pulse;
-          ctx.fillStyle = "#ffbe2e";
-          ctx.fillRect(sx - 18, 0, 36, pk.z + 4);
-          ctx.globalAlpha = 0.55 * pulse;
-          ctx.fillStyle = "#fff199";
-          ctx.fillRect(sx - 7, 0, 14, pk.z + 2);
-          ctx.globalAlpha = 0.85;
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = 0.45 * pulse;
+          ctx.fillStyle = linearGrad(sx - 24, 0, sx + 24, 0, [
+            [0, "rgba(0,0,0,0)"], [0.3, "#ffaa1e"], [0.5, "#fff8c2"], [0.7, "#ffaa1e"], [1, "rgba(0,0,0,0)"],
+          ], "#ffbe2e");
+          ctx.fillRect(sx - 24, 0, 48, pk.z + 4);
+          ctx.globalAlpha = 0.9;
           ctx.strokeStyle = "#ffd347"; ctx.lineWidth = 1.6;
-          ctx.beginPath(); ctx.ellipse(sx, pk.z, 18 + Math.sin(game.time * 6) * 3, 6, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); ctx.ellipse(sx, pk.z, 20 + Math.sin(game.time * 6) * 3, 6.5, 0, 0, Math.PI * 2); ctx.stroke();
           ctx.restore();
           drawSprite(IMG.props.epic, pk.x, pk.z, bob + 4, 1);
-          // Floating Epic Nameplate
-          ctx.fillStyle = "rgba(12, 8, 20, 0.88)";
-          ctx.fillRect(sx - 38, sy - 46, 76, 13);
-          ctx.lineWidth = 0.7;
-          ctx.strokeStyle = "#ffd347"; ctx.strokeRect(sx - 37.6, sy - 45.6, 75.2, 12.2);
+          const lw = Math.max(82, (pk.label?.length || 8) * 7.6 + 14);
+          roundRectPath(sx - lw / 2, sy - 47, lw, 13.5, 3);
+          ctx.fillStyle = "rgba(14, 8, 22, 0.92)"; ctx.fill();
+          ctx.lineWidth = 0.9; ctx.strokeStyle = "#ffd347"; ctx.stroke();
           ctx.fillStyle = "#ffd347"; ctx.font = uiFont(7.4, true);
           ctx.textAlign = "center";
-          ctx.fillText(pk.label, sx, sy - 37);
+          ctx.fillText(pk.label, sx, sy - 37.8);
           ctx.textAlign = "left";
         } else {
           drawSprite(IMG.props[pk.kind], pk.x, pk.z, bob, 1);
@@ -670,9 +1061,9 @@ export function render() {
       z: e.z,
       draw: () => {
         const isBoss = e.type === "boss" || e.type === "frost_boss";
-        const rx = isBoss ? 30 : (e.type === "skeleton" || e.type === "frost_knight") ? 18 : 14;
-        renderShadow(e.x, e.z, rx, Math.round(rx * 0.34), e.h);
-        const jx = e.shakeT > 0 ? Math.round(Math.sin(game.time * 85) * 3) : 0;
+        const rx = isBoss ? 32 : (e.type === "skeleton" || e.type === "frost_knight") ? 19 : 15;
+        renderShadow(e.x, e.z, rx, rx * 0.34, e.h);
+        const jx = e.shakeT > 0 ? Math.sin(game.time * 85) * 3 : 0;
         const bob = (e.state === "chase" && e.h <= 0) ? Math.abs(Math.sin(game.time * (e.type === "goblin" ? 13 : 9))) * 2.5 : 0;
         const stride = e.state === "chase" && Math.floor(game.time * (e.type === "goblin" ? 8 : 6.5)) % 2 === 1;
         let sp;
@@ -691,7 +1082,6 @@ export function render() {
           else if (stride && grp.walk) sp = grp.walk;
           else sp = grp.idle;
         }
-        // Launched mobs tip backwards; staggered bosses/elites hunch down with dizzy stars
         const rot = e.state === "staggered" ? 0.14
           : isBoss ? 0
           : e.state === "dead" ? -1.35 * (1 - e.deadTimer / 0.55)
@@ -700,6 +1090,20 @@ export function render() {
           || e.state === "magma_windup" || e.state === "leap_windup" || e.state === "axe_windup"
           || e.state === "shot_windup" || e.state === "lance_windup" || e.state === "frost_cast" || e.state === "frost_wave_windup";
         const alpha = e.state === "dead" ? Math.max(0, e.deadTimer / 0.55) : 1;
+
+        // Subtle boss / elite aura ring on ground
+        if ((isBoss || e.elite) && e.hp > 0) {
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          const auraCol = e.type === "frost_boss" ? "rgba(82, 212, 255, 0.32)" : e.enraged ? "rgba(255, 56, 66, 0.45)" : "rgba(255, 166, 48, 0.25)";
+          const ar = isBoss ? 38 : 22;
+          ctx.fillStyle = radialGrad(e.x - game.camX, e.z, 2, e.x - game.camX, e.z, ar, [
+            [0, auraCol], [1, "rgba(0,0,0,0)"],
+          ], auraCol);
+          ctx.beginPath(); ctx.ellipse(e.x - game.camX, e.z, ar, ar * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+
         drawSprite(sp, e.x, e.z, e.h + bob, e.facing, {
           flash: e.flash > 0,
           gold: e.superArmor && e.flash <= 0,
@@ -712,33 +1116,35 @@ export function render() {
         });
         if (e.status.freeze > 0 && e.state !== "dead") renderFrozen(Math.round(e.x - game.camX), Math.round(e.z - e.h), sp.w, sp.h);
         if (e.state === "staggered" && e.hp > 0) {
-          const sx = Math.round(e.x - game.camX);
-          const sy = Math.round(e.z - e.h - sp.h * 0.88);
+          const sx = e.x - game.camX;
+          const sy = e.z - e.h - sp.h * 0.88;
           for (let k = 0; k < 3; k++) {
             const a = game.time * 7 + (k * Math.PI * 2) / 3;
-            const px = Math.round(sx + Math.cos(a) * 16);
-            const py = Math.round(sy + Math.sin(a) * 5);
+            const px = sx + Math.cos(a) * 16;
+            const py = sy + Math.sin(a) * 5;
             ctx.fillStyle = "#ffd347";
-            ctx.fillRect(px - 2, py, 5, 1);
-            ctx.fillRect(px, py - 2, 1, 5);
+            ctx.beginPath(); ctx.arc(px, py, 2.2, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath(); ctx.arc(px, py, 1, 0, Math.PI * 2); ctx.fill();
           }
         }
         if (e.foe && e.hp > 0) {
-          const fx = Math.round(e.x - game.camX), fy = Math.round(e.z - e.h - sp.h - 10);
+          const fx = e.x - game.camX, fy = e.z - e.h - sp.h - 10;
           ctx.textAlign = "center"; ctx.font = uiFont(7.6, true);
-          ctx.lineWidth = 1.2; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(14, 6, 18, 0.9)";
+          ctx.lineWidth = 1.4; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(14, 6, 18, 0.92)";
           ctx.strokeText(e.name, fx, fy);
           ctx.fillStyle = "#ff8590";
           ctx.fillText(e.name, fx, fy);
           ctx.textAlign = "left";
         }
-        // Small overhead HP bar + crisp status pips (burn / slow / freeze / root / armor / staggered) for non-boss mobs
         if (!isBoss && e.hp > 0 && (e.hp < e.maxHp || e.status.burn > 0 || e.status.slow > 0 || e.status.freeze > 0 || e.status.root > 0 || e.staggeredT > 0)) {
-          const sx = Math.round(e.x - game.camX);
-          const sy = Math.round(e.z - e.h - sp.h - 6);
-          ctx.fillStyle = "#160e1c"; ctx.fillRect(sx - 16, sy, 32, 4);
+          const sx = e.x - game.camX;
+          const sy = e.z - e.h - sp.h - 7;
+          roundRectPath(sx - 17, sy, 34, 4.5, 1.5);
+          ctx.fillStyle = "rgba(14, 10, 22, 0.9)"; ctx.fill();
+          ctx.strokeStyle = "rgba(255,255,255,0.18)"; ctx.lineWidth = 0.5; ctx.stroke();
           ctx.fillStyle = e.elite ? "#ffaa2b" : "#e53946";
-          ctx.fillRect(sx - 15, sy + 1, Math.round(30 * (e.hp / e.maxHp)), 2);
+          ctx.fillRect(sx - 16, sy + 1, Math.max(0, 32 * (e.hp / e.maxHp)), 2.5);
           const tags = [];
           if (e.status.freeze > 0) tags.push(["冻", "#8cf0ff"]);
           if (e.status.root > 0) tags.push(["缚", "#8fe08a"]);
@@ -750,11 +1156,12 @@ export function render() {
             ctx.font = uiFont(6.4, true);
             ctx.textAlign = "center";
             tags.forEach(([ch, col], ti) => {
-              const bx = sx - 16 + ti * 11, by = sy - 9;
-              ctx.fillStyle = "rgba(12, 8, 20, 0.88)";
-              ctx.fillRect(bx, by, 10, 8);
+              const bx = sx - 16 + ti * 11, by = sy - 9.5;
+              roundRectPath(bx, by, 10, 8.5, 2);
+              ctx.fillStyle = "rgba(12, 8, 20, 0.9)"; ctx.fill();
+              ctx.strokeStyle = col; ctx.lineWidth = 0.5; ctx.stroke();
               ctx.fillStyle = col;
-              ctx.fillText(ch, bx + 5, by + 6.5);
+              ctx.fillText(ch, bx + 5, by + 6.6);
             });
             ctx.textAlign = "left";
           }
@@ -769,7 +1176,6 @@ export function render() {
       draw: () => {
         renderShadow(a.x, a.z, 17, 6, 0);
         const bob = a.state === "chase" ? Math.abs(Math.sin(game.time * 9)) * 2.5 : 0;
-        // Blinks for its last second as a warning
         const fading = a.life < 1 && Math.floor(game.time * 12) % 2 === 0;
         drawSprite(a.state === "attack" ? IMG.skeleton.atk : IMG.skeleton.idle, a.x, a.z, bob, a.facing,
           { flash: a.flash > 0, cold: 0.5, alpha: fading ? 0.35 : 0.9 });
@@ -778,35 +1184,40 @@ export function render() {
   }
   for (const p of game.projectiles) {
     drawables.push({ z: p.z, draw: () => renderProjectile(p) });
-    if (p.front) drawables.push({ z: p.z + 0.5, draw: () => renderProjectile(p, true) }); // the half that passes in front of the hero
+    if (p.front) drawables.push({ z: p.z + 0.5, draw: () => renderProjectile(p, true) });
   }
   for (const ep of game.enemyProjectiles) {
     drawables.push({
       z: ep.z,
       draw: () => {
-        const sx = Math.round(ep.x - game.camX), sy = Math.round(ep.z - ep.h);
+        const sx = ep.x - game.camX, sy = ep.z - ep.h;
         renderShadow(ep.x, ep.z, ep.kind === "enemyMagma" ? 16 : 9, 4, ep.h);
         ctx.save();
         ctx.translate(sx, sy);
         if (ep.kind === "enemyAxe") {
           ctx.rotate(ep.age * 20 * ep.dir);
-          ctx.fillStyle = "#4c3626"; ctx.fillRect(-10, -2, 20, 4);
-          ctx.fillStyle = "#c8d2e2"; ctx.fillRect(3, -10, 7, 20);
-          ctx.fillStyle = "#ffffff"; ctx.fillRect(8, -8, 2, 16);
-          ctx.fillStyle = "#a45cff"; ctx.fillRect(4, -2, 3, 4);
+          ctx.fillStyle = "#4c3626"; roundRectPath(-10, -2, 20, 4, 1); ctx.fill();
+          ctx.fillStyle = linearGrad(2, -11, 10, 11, [[0, "#ffffff"], [0.5, "#b8c6de"], [1, "#6d7a96"]], "#c8d2e2");
+          ctx.beginPath(); ctx.moveTo(2, -11); ctx.quadraticCurveTo(12, 0, 2, 11); ctx.lineTo(1, 0); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = "#c06eff"; ctx.beginPath(); ctx.arc(4, 0, 2.2, 0, Math.PI * 2); ctx.fill();
         } else if (ep.kind === "enemyIceArrow") {
           if (ep.dir < 0) ctx.scale(-1, 1);
-          ctx.fillStyle = "#2b6cb0"; ctx.fillRect(-14, -3, 24, 6);
-          ctx.fillStyle = "#7ee8ff"; ctx.fillRect(-10, -2, 22, 4);
-          ctx.fillStyle = "#ffffff"; ctx.fillRect(4, -4, 8, 8);
-          ctx.fillRect(10, -2, 5, 4);
+          ctx.globalCompositeOperation = "lighter";
+          ctx.fillStyle = radialGrad(6, 0, 1, 6, 0, 14, [[0, "#ffffff"], [0.4, "#5cd8ff"], [1, "rgba(0,0,0,0)"]], "#5cd8ff");
+          ctx.beginPath(); ctx.arc(6, 0, 14, 0, Math.PI * 2); ctx.fill();
+          ctx.globalCompositeOperation = "source-over";
+          ctx.fillStyle = "#2b6cb0"; ctx.beginPath(); ctx.moveTo(-14, -2); ctx.lineTo(14, 0); ctx.lineTo(-14, 2); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = "#9beeff"; ctx.beginPath(); ctx.moveTo(-10, -1.5); ctx.lineTo(16, 0); ctx.lineTo(-10, 1.5); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.moveTo(2, -3.5); ctx.lineTo(16, 0); ctx.lineTo(2, 3.5); ctx.closePath(); ctx.fill();
         } else {
-          // Blazing Magma Wave crest
           if (ep.dir < 0) ctx.scale(-1, 1);
-          ctx.fillStyle = "#5c1410"; ctx.fillRect(-18, -10, 36, 18);
-          ctx.fillStyle = "#ff4724"; ctx.fillRect(-14, -14, 28, 20);
-          ctx.fillStyle = "#ffaa2b"; ctx.fillRect(-8, -11, 18, 13);
-          ctx.fillStyle = "#fff5b8"; ctx.fillRect(-2, -7, 10, 6);
+          ctx.globalCompositeOperation = "lighter";
+          ctx.fillStyle = radialGrad(0, -4, 2, 0, -4, 24, [[0, "#fff2a6"], [0.45, "#ff5024"], [1, "rgba(0,0,0,0)"]], "#ff5024");
+          ctx.beginPath(); ctx.arc(0, -4, 24, 0, Math.PI * 2); ctx.fill();
+          ctx.globalCompositeOperation = "source-over";
+          ctx.fillStyle = "#6e1610"; ctx.beginPath(); ctx.moveTo(-18, 6); ctx.quadraticCurveTo(0, -18, 18, 6); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = "#ff5024"; ctx.beginPath(); ctx.moveTo(-13, 5); ctx.quadraticCurveTo(2, -14, 14, 5); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = "#ffe680"; ctx.beginPath(); ctx.moveTo(-6, 3); ctx.quadraticCurveTo(3, -8, 8, 3); ctx.closePath(); ctx.fill();
         }
         ctx.restore();
       },
@@ -818,7 +1229,31 @@ export function render() {
     drawables.push({
       z: h.z,
       draw: () => {
-        renderShadow(h.x, h.z, 19, 6, h.h);
+        renderShadow(h.x, h.z, 20, 6.5, h.h);
+        // Subtle class-colored ground presence glow + DNF +7/+10/+12 weapon reinforcement aura!
+        const accent = CLASSES[h.classId]?.accent || "#ffd347";
+        const forgeLv = game.progress?.forged?.[h.loadout?.weapon] || 0;
+        const forgeCol = forgeLv >= 12 ? "#ffd347" : forgeLv >= 10 ? "#ff7ae6" : forgeLv >= 7 ? "#58d5ff" : null;
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = h.sprinting || h.buffs.haste > 0 ? 0.28 : 0.14;
+        ctx.fillStyle = radialGrad(h.x - game.camX, h.z, 1, h.x - game.camX, h.z, 24, [
+          [0, forgeCol || accent], [1, "rgba(0,0,0,0)"],
+        ], forgeCol || accent);
+        ctx.beginPath(); ctx.ellipse(h.x - game.camX, h.z, 24, 8, 0, 0, Math.PI * 2); ctx.fill();
+        if (forgeCol) {
+          const pulse = 0.65 + 0.35 * Math.sin(game.time * 6);
+          ctx.globalAlpha = 0.26 * pulse;
+          ctx.fillStyle = radialGrad(h.x - game.camX, h.z - h.h - 32, 3, h.x - game.camX, h.z - h.h - 32, 34, [
+            [0, "#ffffff"], [0.4, forgeCol], [1, "rgba(0,0,0,0)"],
+          ], forgeCol);
+          ctx.beginPath(); ctx.arc(h.x - game.camX, h.z - h.h - 32, 34, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 0.72 * pulse;
+          ctx.strokeStyle = forgeCol; ctx.lineWidth = 1.1;
+          ctx.beginPath(); ctx.ellipse(h.x - game.camX, h.z, 22 + pulse * 3, 7, 0, game.time * 2.4, game.time * 2.4 + 4.2); ctx.stroke();
+        }
+        ctx.restore();
+
         const blink = h.invuln > 0 && Math.floor(game.time * 22) % 2 === 0 && !h.state.endsWith("awaken");
         const swingPop = h.state in ATTACKS && h.stateTime < 0.06 ? 0.06 : 0;
         const spin = ACTIONS[h.state]?.spin;
@@ -849,7 +1284,7 @@ export function render() {
   for (const sl of game.slashes) if (!isBehind(sl.kind) && !isUnderfoot(sl.kind)) renderSlash(sl);
   renderPillars();
 
-  // Particles (color-batched to minimize fillStyle state switches)
+  // Smooth luminous particles with crisp velocity streaks
   if (game.particles.length) {
     const byColor = new Map();
     for (const pt of game.particles) {
@@ -858,18 +1293,25 @@ export function render() {
       arr.push(pt);
     }
     ctx.save();
+    ctx.lineCap = "round";
     for (const [col, list] of byColor) {
       ctx.fillStyle = col;
+      ctx.strokeStyle = col;
       for (const pt of list) {
-        const sx = Math.round(pt.x - game.camX);
-        const sy = Math.round(pt.z - pt.h);
-        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
-        ctx.fillRect(sx, sy, pt.size, pt.size);
+        const sx = pt.x - game.camX;
+        const sy = pt.z - pt.h;
+        const a = Math.max(0, pt.life / pt.maxLife);
+        ctx.globalAlpha = a;
         if (pt.streak) {
-          for (let i = 1; i <= 5; i++) {
-            const w = i < 3 ? 2 : 1;
-            ctx.fillRect(Math.round(sx - pt.vx * 0.008 * i), Math.round(sy - pt.vh * 0.008 * i), w, w);
-          }
+          ctx.lineWidth = Math.max(1.1, pt.size * 0.85 * a);
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx - pt.vx * 0.042, sy - pt.vh * 0.042);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.arc(sx, sy, Math.max(0.8, pt.size * 0.55), 0, Math.PI * 2);
+          ctx.fill();
         }
       }
     }
@@ -878,34 +1320,47 @@ export function render() {
   for (const im of game.impacts) renderImpact(im);
   renderHitboxes();
 
-  // Ambient dust motes
-  ctx.fillStyle = "#ffe5ad";
-  for (const m of game.motes) {
-    ctx.globalAlpha = m.a * 0.45;
-    ctx.fillRect(Math.round(m.x), Math.round(m.y), 1, 1);
-  }
-  ctx.globalAlpha = 1;
+  // Ambient weather & environment particles
+  renderAtmosphere(room);
 
-  // Damage & event popups
+  // Stylized DNF Arcade Damage & Event Popups
   for (const pp of game.popups) {
-    const sx = Math.round(pp.x - game.camX);
-    const sy = Math.round(pp.y);
+    const sx = pp.x - game.camX;
+    const sy = pp.y;
+    const age = pp.maxLife - pp.life;
+    const isCrit = typeof pp.text === "string" && (pp.text.startsWith("CRIT") || pp.text.includes("破防") || pp.text.includes("LEVEL"));
     ctx.save();
-    ctx.globalAlpha = Math.min(1, (pp.life / pp.maxLife) * 1.6);
+    ctx.globalAlpha = Math.min(1, (pp.life / pp.maxLife) * 1.65);
     ctx.textAlign = "center";
-    const punch = 1 + 0.7 * Math.max(0, 1 - (pp.maxLife - pp.life) / 0.1);
-    const sz = Math.round(9.5 * pp.scale * punch);
-    ctx.font = monoFont(sz, true);
-    ctx.lineWidth = Math.max(1.2, sz * 0.16);
+    const punch = 1 + (isCrit ? 0.85 : 0.58) * Math.max(0, 1 - age / 0.11);
+    const sz = Math.round((isCrit ? 10.2 : 9.4) * pp.scale * punch);
+    ctx.font = `${isCrit ? "italic " : ""}${monoFont(sz, true)}`;
+    ctx.lineWidth = Math.max(1.6, sz * 0.2);
     ctx.lineJoin = "round";
-    ctx.strokeStyle = "rgba(14, 6, 18, 0.92)";
+    // Crisp dark drop shadow + thick contour
+    ctx.strokeStyle = "rgba(10, 4, 16, 0.94)";
+    ctx.strokeText(pp.text, sx + 0.6, sy + 0.8);
     ctx.strokeText(pp.text, sx, sy);
-    ctx.fillStyle = pp.color;
+    if (isCrit) {
+      ctx.fillStyle = linearGrad(sx, sy - sz, sx, sy + 2, [
+        [0, "#ffffff"], [0.35, "#ffe466"], [0.8, "#ff7b24"], [1, "#ff2e4c"],
+      ], pp.color);
+    } else if (pp.color === "#ffffff") {
+      ctx.fillStyle = linearGrad(sx, sy - sz, sx, sy + 2, [
+        [0, "#ffffff"], [0.65, "#fff4d4"], [1, "#ffd27a"],
+      ], "#ffffff");
+    } else {
+      ctx.fillStyle = pp.color;
+    }
     ctx.fillText(pp.text, sx, sy);
     ctx.restore();
   }
 
   ctx.restore();
+
+  // Soft cinematic dungeon vignette
+  ctx.fillStyle = vignetteGrad;
+  ctx.fillRect(0, 0, W, H);
 
   if (game.hurtVig > 0) {
     ctx.globalAlpha = game.hurtVig;
@@ -914,7 +1369,7 @@ export function render() {
     ctx.globalAlpha = 1;
   }
   if (game.screenFlash > 0) {
-    ctx.fillStyle = `rgba(255, 236, 214, ${game.screenFlash})`;
+    ctx.fillStyle = `rgba(255, 240, 220, ${game.screenFlash})`;
     ctx.fillRect(0, 0, W, H);
   }
 

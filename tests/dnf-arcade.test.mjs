@@ -67,22 +67,42 @@ test("纯 DNF 复活币系统：血量为 0 时进入复活币界面，原地满
   render();
 });
 
-test("无体力条畅爽战斗：冲刺无消耗，闪避采用短冷却且完美闪避立刻重置冷却并必暴击", () => {
+test("无体力条畅爽战斗：冲刺无消耗，后跳撤步保持朝向且支持 ↓+跳 与空中后跳反击", () => {
   const h = fresh({ dx: 200 });
   down("ShiftLeft"); down("KeyD");
   step(120);
   assert.equal(h.sprinting, true, "长时间冲刺绝不喘气");
   up("ShiftLeft"); up("KeyD");
 
-  // Dodge triggers short CD; perfect dodge resets CD immediately and grants guaranteed crit
+  // Backstep always leaps backward without flipping facing, even while holding forward!
+  h.x = 220; h.facing = 1;
+  down("KeyD");
   tap("KeyL");
   step(4);
+  up("KeyD");
   assert.equal(h.state, "dodge");
+  assert.equal(h.facing, 1, "后跳时保持面向前方敌人");
+  assert.ok(h.x < 218, "按住前方向后跳依然向后跃退");
+  assert.ok(h.h > 0, "后跳应离地形成低弧线");
   assert.ok(h.dodgeCd > 0);
+
+  // Perfect backstep resets CD immediately and grants guaranteed crit
   damageHero(50, h.x + 30); // inside [0.04, 0.12] perfect window!
-  assert.equal(h.hp, h.maxHp, "完美闪避无伤");
-  assert.equal(h.dodgeCd, 0, "完美闪避立刻重置闪避冷却");
-  assert.ok(h.critNext > 0, "完美闪避下一击必暴击");
+  assert.equal(h.hp, h.maxHp, "完美后跳无伤");
+  assert.equal(h.dodgeCd, 0, "完美后跳立刻重置后跳冷却");
+  assert.ok(h.critNext > 0, "完美后跳下一击必暴击");
+
+  // Mid-backstep attack cancels into Backstep Counter (后跳斩)
+  tap("KeyJ");
+  step(1);
+  assert.equal(h.state, "air_atk", "后跳空中按 J 触发后跳反击");
+
+  // Wait to land, then verify classic DNF ↓+Space triggers Backstep
+  step(40);
+  h.dodgeCd = 0; h.x = 220; h.facing = 1;
+  down("KeyS"); tap("Space"); step(3); up("KeyS");
+  assert.equal(h.state, "dodge", "↓ + 跳跃键触发经典 DNF 后跳");
+  assert.ok(h.x < 218 && h.h > 0);
 });
 
 test("全职业自然回蓝 + 整局刷图通关保留所有金币与等级", () => {
@@ -124,4 +144,54 @@ test("全职业自然回蓝 + 整局刷图通关保留所有金币与等级", ()
   game.progress = null;
   loadSave();
   assert.ok(game.progress.gold > 100);
+});
+
+test("正统 DNF 玩法闭环：4档难度倍率、冒险任务领奖、赛丽亚商店与通关4选1翻牌", async () => {
+  const { activeQuest, claimQuest } = await import("../public/js/quests.js");
+  const { flipVictoryCard } = await import("../public/js/world.js");
+
+  // 1. 4-tier difficulty scales enemy HP/ATK
+  fresh();
+  game.progress.difficulty = "normal";
+  const eNorm = world.spawnEnemy({ type: "goblin", x: 300, z: 200 });
+  game.progress.difficulty = "abyss";
+  const eAbyss = world.spawnEnemy({ type: "goblin", x: 300, z: 200 });
+  assert.ok(eAbyss.maxHp > eNorm.maxHp * 2, "深渊难度怪物血量应超过普通难度2倍");
+  assert.ok(eAbyss.atk > eNorm.atk * 1.5, "深渊难度怪物攻击应显著提升");
+  game.progress.difficulty = "normal";
+
+  // 2. Adventure Quest progression & claiming
+  game.progress.stats.kills = 5;
+  const aq = activeQuest(game.progress);
+  assert.equal(aq.q.id, "q_first_blood");
+  assert.equal(aq.ready, true);
+  const g0 = game.progress.gold;
+  const claimed = claimQuest(aq.q.id, game.progress);
+  assert.ok(claimed && game.progress.gold === g0 + aq.q.gold);
+
+  // 3. Seria NPC interaction in town opens shop & +12 weapon aura renders deterministically
+  world.loadRoom(roomIndex("camp"));
+  game.progress.forged[game.hero.loadout.weapon] = 12;
+  game.hero.x = 138; game.hero.z = 186;
+  const rb = env.randCount;
+  render();
+  assert.equal(env.randCount, rb, "+12 强化光环与赛丽亚 NPC 渲染不得消耗随机数");
+  tap("KeyF"); step(2);
+  assert.equal(game.mode, "menu");
+  assert.match(document.getElementById("menu").innerHTML, /土罐/);
+  tap("KeyB");
+
+  // 4. Victory 4-Card Flip: free card + 300G golden bonus card
+  world.loadRoom(roomIndex("throne"));
+  game.progress.gold = 500;
+  game.pickups.push({ kind: "epic", x: game.hero.x, z: game.hero.z, h: 0, vx: 0, vz: 0, vh: 0, age: 1, label: "史诗" });
+  step(2);
+  assert.equal(game.mode, "victory");
+  assert.equal(game.victoryCards?.cards.length, 4);
+  assert.equal(flipVictoryCard(0), true, "第一张免费翻牌成功");
+  assert.equal(game.victoryCards.cards[0].flipped, true);
+  assert.equal(flipVictoryCard(1), true, "第二张300金币黄金加翻成功");
+  assert.equal(flipVictoryCard(2), false, "两次翻牌后不可再翻第三张");
+  step(20);
+  render();
 });

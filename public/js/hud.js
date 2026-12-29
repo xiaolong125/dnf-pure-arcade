@@ -1,13 +1,15 @@
 import { IMG } from "./assets.js";
 import { H, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
+import { currentDifficulty } from "./data/difficulty.js";
 import { ROOMS } from "./data/rooms.js";
 import { SKILLS } from "./data/skills.js";
 import { LINK_WINDOW, activeSlot, skillCooldown, skillCost } from "./equipment.js";
 import { currentHint } from "./hints.js";
 import { expNeeded, level } from "./progress.js";
+import { activeQuest } from "./quests.js";
 import { charProgress, currentClassId, hasCharProgress, hasProgress } from "./save.js";
-import { ctx, monoFont, uiFont } from "./screen.js";
+import { ctx, linearGrad, monoFont, radialGrad, roundRectPath, setSmooth, uiFont } from "./screen.js";
 import { game } from "./state.js";
 
 export const CLASS_ORDER = ["swordsman", "striker", "ranger", "mage"];
@@ -17,68 +19,380 @@ export const TITLE_LAYOUT = {
   startBtn: { x: 118, y: 222, w: 244, h: 28 },
 };
 
+export const VICTORY_LAYOUT = {
+  cards: [0, 1, 2, 3].map((i) => ({ x: 56 + i * 94, y: 116, w: 84, h: 90 })),
+  backBtn: { x: 164, y: 228, w: 152, h: 22 },
+};
+
+// Crisp graphical ARPG skill icons drawn cleanly inside bottom HUD slots
+function drawSkillIcon(slotKind, classId, cx, cy, col, ready) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = ready ? col : "#5f5773";
+  ctx.fillStyle = ready ? col : "#5f5773";
+  ctx.lineWidth = 1.4;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  if (slotKind === "attack") {
+    if (classId === "striker") {
+      // Knuckle fist + impact burst
+      roundRectPath(-5, -4, 9, 8, 2.5); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(5, -5); ctx.lineTo(8, -7); ctx.moveTo(6, 0); ctx.lineTo(9, 0); ctx.moveTo(5, 5); ctx.lineTo(8, 7); ctx.stroke();
+    } else if (classId === "ranger") {
+      // Twin pistol silhouette + muzzle spark
+      ctx.beginPath(); ctx.moveTo(-7, -2); ctx.lineTo(4, -2); ctx.lineTo(4, 1); ctx.lineTo(-2, 1); ctx.lineTo(-4, 6); ctx.lineTo(-7, 6); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(6, -3); ctx.lineTo(9, -5); ctx.moveTo(6, -1); ctx.lineTo(9, 1); ctx.stroke();
+    } else if (classId === "mage") {
+      // Crescent moon staff tip
+      ctx.beginPath(); ctx.moveTo(-6, 6); ctx.lineTo(2, -2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(3, -3, 4.5, 0.4, Math.PI * 1.65); ctx.stroke();
+    } else {
+      // Diagonal greatsword slash
+      ctx.beginPath(); ctx.moveTo(-6, 6); ctx.lineTo(6, -6); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-5, 1); ctx.lineTo(-1, 5); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, 7, -2.2, 0.2); ctx.lineWidth = 1.1; ctx.stroke();
+    }
+  } else if (slotKind === "launcher") {
+    // Rising crescent uppercut arc + upward arrow
+    ctx.beginPath(); ctx.arc(-1, 2, 7.5, -Math.PI * 0.85, Math.PI * 0.08); ctx.lineWidth = 2.0; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(2, -7); ctx.lineTo(5, -4); ctx.moveTo(2, -7); ctx.lineTo(-1, -4); ctx.lineWidth = 1.3; ctx.stroke();
+  } else if (slotKind === "weapon") {
+    // Shattering impact star / crossed blades
+    ctx.beginPath(); ctx.moveTo(-7, 5); ctx.lineTo(7, -6); ctx.moveTo(-7, -6); ctx.lineTo(7, 5); ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 3.2, 0, Math.PI * 2); ctx.fill();
+  } else if (slotKind === "relic") {
+    // Swirling arcane cyclone / diamond emblem
+    ctx.beginPath(); ctx.ellipse(0, 0, 7.5, 3.4, -0.35, 0, Math.PI * 1.65); ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(3.5, 0); ctx.lineTo(0, 6); ctx.lineTo(-3.5, 0); ctx.closePath(); ctx.fill();
+  } else {
+    // Awakening radiant 4-point star + outer halo
+    ctx.beginPath(); ctx.arc(0, 0, 7.5, 0, Math.PI * 2); ctx.lineWidth = 0.9; ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, -7.5); ctx.lineTo(2.2, -2.2); ctx.lineTo(7.5, 0); ctx.lineTo(2.2, 2.2);
+    ctx.lineTo(0, 7.5); ctx.lineTo(-2.2, 2.2); ctx.lineTo(-7.5, 0); ctx.lineTo(-2.2, -2.2);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// Ornate beveled DNF-style dark obsidian & gold panel
+function drawDnfPanel(x, y, w, h, { r = 3, border = "#7a6340", fillTop = "rgba(20, 16, 32, 0.92)", fillBot = "rgba(10, 8, 18, 0.95)", lineWidth = 0.85 } = {}) {
+  roundRectPath(x, y, w, h, r);
+  ctx.fillStyle = linearGrad(x, y, x, y + h, [[0, fillTop], [1, fillBot]], fillBot);
+  ctx.fill();
+  ctx.lineWidth = lineWidth;
+  ctx.strokeStyle = border;
+  ctx.stroke();
+  // Subtle inner highlight along top edge
+  ctx.fillStyle = "rgba(255, 236, 190, 0.08)";
+  ctx.fillRect(x + r, y + 0.7, Math.max(0, w - r * 2), 1);
+}
+
+// Clipped circular HD portrait inside a metallic bronze-gold ring
+function drawPortraitCircle(key, cx, cy, radius, rimColor = "#d9ad4a", glowColor = null) {
+  const port = IMG.portraits?.[key]?.img;
+  ctx.save();
+  if (glowColor) {
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = radialGrad(cx, cy, radius * 0.5, cx, cy, radius * 1.45, [[0, glowColor], [1, "rgba(0,0,0,0)"]], glowColor);
+    ctx.beginPath(); ctx.arc(cx, cy, radius * 1.45, 0, Math.PI * 2); ctx.fill();
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+  }
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fillStyle = "#120d1c";
+  ctx.fill();
+  if (port) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius - 0.6, 0, Math.PI * 2);
+    ctx.clip();
+    setSmooth(true);
+    // Focus slightly upward on the character's face/bust
+    const sz = radius * 2.25;
+    ctx.drawImage(port, cx - sz * 0.5, cy - sz * 0.44, sz, sz);
+    ctx.restore();
+  }
+  // Metallic outer rim + bright top glint
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = linearGrad(cx, cy - radius, cx, cy + radius, [[0, "#fff0b0"], [0.45, rimColor], [1, "#5c4119"]], rimColor);
+  ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+}
+
+// Iconic DNF Crimson HP / Sapphire MP Glass Orb with rippling liquid & specular reflection
+function drawGlassOrb(cx, cy, r, frac, lagFrac, colTop, colBot, colGlow) {
+  const f = Math.max(0, Math.min(1, frac));
+  const lf = Math.max(f, Math.min(1, lagFrac ?? f));
+  ctx.save();
+  // Dark glass basin
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = "#100a18"; ctx.fill();
+
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, cy, r - 0.8, 0, Math.PI * 2);
+  ctx.clip();
+
+  // White lag-damage drain layer
+  if (lf > f + 0.005) {
+    const ly = cy + r - lf * (r * 2);
+    ctx.fillStyle = "rgba(255, 224, 180, 0.72)";
+    ctx.fillRect(cx - r, ly, r * 2, cy + r - ly);
+  }
+  // Main liquid body with gentle deterministic wave surface
+  if (f > 0.005) {
+    const fy = cy + r - f * (r * 2);
+    ctx.fillStyle = linearGrad(cx, fy, cx, cy + r, [[0, colTop], [1, colBot]], colTop);
+    ctx.beginPath();
+    ctx.moveTo(cx - r - 1, cy + r + 1);
+    for (let dx = -r; dx <= r; dx += 2) {
+      const wave = Math.sin(game.time * 4.6 + dx * 0.28) * (f > 0.06 && f < 0.96 ? 1.0 : 0.2);
+      ctx.lineTo(cx + dx, fy + wave);
+    }
+    ctx.lineTo(cx + r + 1, cy + r + 1);
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner bottom luminescence
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = radialGrad(cx, cy + r * 0.4, 1, cx, cy + r * 0.4, r, [[0, colGlow], [1, "rgba(0,0,0,0)"]], colGlow);
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+  }
+
+  // Curved glass specular highlight
+  ctx.fillStyle = "rgba(255, 255, 255, 0.32)";
+  ctx.beginPath();
+  ctx.ellipse(cx - r * 0.28, cy - r * 0.36, r * 0.34, r * 0.2, -0.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Ornate gilded metallic ring
+  ctx.lineWidth = 1.3;
+  ctx.strokeStyle = linearGrad(cx, cy - r, cx, cy + r, [[0, "#ffe89e"], [0.5, "#b88a38"], [1, "#4a3314"]], "#c79a42");
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+}
+
+// Signature DNF Awakening Full-Screen Diagonal Cut-In Banner!
+function renderAwakeningCutIn() {
+  const c = game.cutIn;
+  if (!c) return;
+  const p = c.age / c.dur;
+  const enter = Math.min(1, c.age / 0.14);
+  const exit = p > 0.78 ? Math.max(0, 1 - (p - 0.78) / 0.22) : 1;
+  const easeOut = 1 - Math.pow(1 - enter, 3);
+  const alpha = Math.min(1, enter * 2.2) * exit;
+  const port = IMG.portraits?.[c.classId]?.img;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  // Slanted full-width dark energy band across mid-upper screen
+  const bandTop = 58, bandH = 104, skew = 26;
+  const slideX = (1 - easeOut) * -120 + (1 - exit) * 90;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(-20, bandTop + 10);
+  ctx.lineTo(W + 20, bandTop - 10);
+  ctx.lineTo(W + 20, bandTop + bandH - 10);
+  ctx.lineTo(-20, bandTop + bandH + 10);
+  ctx.closePath();
+  ctx.fillStyle = linearGrad(0, bandTop, W, bandTop + bandH, [
+    [0, "rgba(10, 4, 18, 0.94)"],
+    [0.45, "rgba(24, 10, 36, 0.92)"],
+    [1, "rgba(8, 4, 16, 0.88)"],
+  ], "rgba(14, 6, 22, 0.92)");
+  ctx.fill();
+  ctx.clip();
+
+  // Class-colored dramatic energy wash
+  ctx.globalCompositeOperation = "lighter";
+  ctx.fillStyle = radialGrad(165 + slideX * 0.4, bandTop + bandH * 0.5, 10, 165, bandTop + bandH * 0.5, 220, [
+    [0, c.accent], [0.55, "rgba(40, 10, 60, 0.25)"], [1, "rgba(0,0,0,0)"],
+  ], c.accent);
+  ctx.globalAlpha = alpha * 0.48;
+  ctx.fillRect(0, bandTop - 20, W, bandH + 40);
+
+  // High-speed anime kinetic lines streaming across the banner (deterministic)
+  ctx.globalAlpha = alpha * 0.52;
+  for (let i = 0; i < 16; i++) {
+    const ly = bandTop + ((i * 7.3) % bandH);
+    const lx = ((i * 67 + c.age * (540 + (i % 4) * 140)) % (W + 180)) - 90;
+    const lw = 34 + (i % 5) * 18;
+    ctx.fillStyle = i % 3 === 0 ? "#ffffff" : i % 2 === 0 ? "#ffd347" : c.accent;
+    ctx.fillRect(lx, ly - (lx / W) * 16, lw, i % 4 === 0 ? 1.6 : 0.9);
+  }
+  ctx.globalCompositeOperation = "source-over";
+
+  // Hero HD Anime Portrait inside slanted showcase window
+  if (port) {
+    const px = 44 + slideX * 0.65 + (c.age * 14);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.moveTo(px + skew, bandTop - 16);
+    ctx.lineTo(px + 158 + skew, bandTop - 16);
+    ctx.lineTo(px + 158, bandTop + bandH + 16);
+    ctx.lineTo(px, bandTop + bandH + 16);
+    ctx.closePath();
+    ctx.clip();
+    setSmooth(true);
+    const zoom = 1.0 + c.age * 0.06;
+    const drawSz = 166 * zoom;
+    ctx.drawImage(port, px + 80 - drawSz * 0.48, bandTop - 20 - (drawSz - 166) * 0.35, drawSz, drawSz);
+    // Subtle dark gradient on right edge of portrait to blend seamlessly into text area
+    ctx.fillStyle = linearGrad(px + 100, 0, px + 178, 0, [[0, "rgba(10,4,18,0)"], [1, "rgba(10,4,18,0.88)"]], "rgba(10,4,18,0)");
+    ctx.fillRect(px + 95, bandTop - 20, 90, bandH + 40);
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // Blazing gold + class-accent diagonal border lines
+  ctx.save();
+  ctx.strokeStyle = "#ffd347"; ctx.lineWidth = 2.0;
+  ctx.beginPath(); ctx.moveTo(-10, bandTop + 10); ctx.lineTo(W + 10, bandTop - 10); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-10, bandTop + bandH + 10); ctx.lineTo(W + 10, bandTop + bandH - 10); ctx.stroke();
+  ctx.strokeStyle = c.accent; ctx.lineWidth = 1.1;
+  ctx.beginPath(); ctx.moveTo(-10, bandTop + 13); ctx.lineTo(W + 10, bandTop - 7); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-10, bandTop + bandH + 7); ctx.lineTo(W + 10, bandTop + bandH - 13); ctx.stroke();
+
+  // Awakening Title Calligraphy on the right half
+  const tx = 224 - slideX * 0.45;
+  ctx.textAlign = "left";
+  // Badge
+  roundRectPath(tx, bandTop + 18, 94, 13.5, 2.5);
+  ctx.fillStyle = c.accent; ctx.fill();
+  ctx.lineWidth = 0.7; ctx.strokeStyle = "#ffd347"; ctx.stroke();
+  ctx.fillStyle = "#ffffff"; ctx.font = monoFont(7.2, true);
+  ctx.fillText("AWAKENING · 觉醒", tx + 7, bandTop + 27.2);
+
+  // Huge bold italic skill title
+  ctx.font = `italic ${uiFont(24, true)}`;
+  ctx.lineWidth = 3.2; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(10, 4, 16, 0.96)";
+  ctx.strokeText(`${c.title}!!`, tx, bandTop + 62);
+  ctx.fillStyle = linearGrad(tx, bandTop + 36, tx, bandTop + 66, [
+    [0, "#ffffff"], [0.45, "#ffe985"], [0.85, c.accent], [1, "#ff2e4c"],
+  ], "#ffd347");
+  ctx.fillText(`${c.title}!!`, tx, bandTop + 62);
+
+  // Subtitle
+  ctx.fillStyle = "#e6ddf5"; ctx.font = monoFont(7.8, true);
+  ctx.fillText(c.sub, tx + 2, bandTop + 77);
+  ctx.restore();
+
+  // Initial impact white flash on cut-in entry
+  if (c.age < 0.09) {
+    ctx.fillStyle = `rgba(255, 250, 235, ${(1 - c.age / 0.09) * 0.42})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+  ctx.restore();
+}
+
 export function renderHUD() {
   const h = game.hero;
   const r = ROOMS[game.roomIdx];
 
-  // Top-left Room Info + Gold + Resurrection Tokens
-  ctx.fillStyle = "rgba(12, 10, 18, 0.8)";
-  ctx.fillRect(6, 6, 148, 30);
-  ctx.strokeStyle = "#4c3e68"; ctx.lineWidth = 0.6;
-  ctx.strokeRect(6.3, 6.3, 147.4, 29.4);
-  ctx.fillStyle = "#f5c249";
-  ctx.font = uiFont(8.4, true);
-  ctx.fillText(`${r.title} ${r.name.slice(0, 7)}`, 10, 15.6);
-  ctx.fillStyle = "#ffd347";
-  ctx.font = monoFont(7.2, true);
-  ctx.fillText(`金币 ${game.progress.gold}`, 10, 25.2);
-  ctx.fillStyle = game.tokens > 0 ? "#9fe8ff" : "#ff6b6b";
-  ctx.fillText(`复活币 x${game.tokens}`, 82, 25.2);
-  ctx.fillStyle = "#b8aecf";
-  ctx.font = monoFont(6.5, false);
-  ctx.fillText(`SCORE ${game.score}`, 10, 33.4);
+  // Top-left Ornate Room Info + Difficulty Badge + Gold + Resurrection Tokens
+  const diff = currentDifficulty(game.progress);
+  drawDnfPanel(6, 5, 158, 31, { border: "#826942" });
+  ctx.fillStyle = "#ffd65c";
+  ctx.font = uiFont(8.2, true);
+  ctx.fillText(`${r.title} · ${r.name.slice(0, 6)}`, 11, 15.0);
+  // Difficulty pill
+  roundRectPath(130, 7.5, 30, 10, 2);
+  ctx.fillStyle = "rgba(10, 8, 20, 0.9)"; ctx.fill();
+  ctx.strokeStyle = diff.color; ctx.lineWidth = 0.7; ctx.stroke();
+  ctx.fillStyle = diff.color; ctx.font = uiFont(6.3, true);
+  ctx.textAlign = "center";
+  ctx.fillText(diff.name, 145, 14.8);
+  ctx.textAlign = "left";
 
-  // Top-right minimap (5 rooms of current area)
+  ctx.fillStyle = "#ffd347";
+  ctx.font = monoFont(7.0, true);
+  ctx.fillText(`金币 ${game.progress.gold}`, 11, 24.8);
+  ctx.fillStyle = game.tokens > 0 ? "#8cf0ff" : "#ff6b6b";
+  ctx.fillText(`复活币 x${game.tokens}`, 84, 24.8);
+  ctx.fillStyle = "#bfb5d6";
+  ctx.font = monoFont(6.3, false);
+  ctx.fillText(`SCORE ${game.score}`, 11, 33.2);
+
+  // Compact DNF Adventure Quest Tracker right beneath top-left stage card
+  const aq = activeQuest(game.progress);
+  if (aq && !game.cutIn) {
+    const qy = 39;
+    const pulse = aq.ready ? (0.72 + 0.28 * Math.sin(game.time * 7)) : 1;
+    ctx.save();
+    ctx.globalAlpha = pulse;
+    drawDnfPanel(6, qy, 134, 18, { border: aq.ready ? "#ffd347" : "#4f436b", fillTop: "rgba(16, 13, 28, 0.84)", fillBot: "rgba(10, 8, 18, 0.88)", r: 3 });
+    ctx.fillStyle = aq.ready ? "#ffe275" : "#d9d0eb";
+    ctx.font = uiFont(6.4, true);
+    ctx.fillText(aq.ready ? `★ ${aq.q.title} · 按B领奖!` : `任务: ${aq.q.title}`, 10, qy + 8.5);
+    ctx.fillStyle = "#9d92b8"; ctx.font = monoFont(6.0, true);
+    ctx.textAlign = "right";
+    ctx.fillText(`${aq.cur}/${aq.target}`, 136, qy + 8.5);
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#1c162b"; ctx.fillRect(10, qy + 11.5, 126, 3);
+    ctx.fillStyle = aq.ready ? "#ffd347" : "#58c4ff";
+    ctx.fillRect(10, qy + 11.5, Math.round(126 * (aq.cur / Math.max(1, aq.target))), 3);
+    ctx.restore();
+  }
+
+  // Top-right Ornate Minimap (5 rooms of current area)
   const area = r.area || 1;
   const areaRooms = ROOMS.map((rm, idx) => ({ rm, idx })).filter(({ rm }) => (rm.area || 1) === area);
-  const mx = W - 6 - areaRooms.length * 20, my = 8;
-  ctx.lineWidth = 0.6;
+  const mmW = areaRooms.length * 20 + 6;
+  const mx = W - 6 - mmW + 5, my = 8;
+  drawDnfPanel(W - 6 - mmW, 5, mmW, 19, { border: "#6b5785", r: 3 });
   for (let i = 0; i < areaRooms.length; i++) {
     const { rm, idx } = areaRooms[i];
     const rx = mx + i * 20;
-    ctx.fillStyle = idx < game.roomIdx ? "#397a54" : idx === game.roomIdx ? (area === 2 ? "#3b82f6" : "#e03c48") : "#242033";
-    ctx.fillRect(rx, my, 14, 12);
-    ctx.strokeStyle = idx === game.roomIdx ? "#ffd347" : "#5a4d75";
-    ctx.strokeRect(rx + 0.3, my + 0.3, 13.4, 11.4);
-    ctx.fillStyle = "#fff"; ctx.font = monoFont(7.4, true);
+    const isCur = idx === game.roomIdx;
+    roundRectPath(rx, my, 14, 12.5, 2);
+    ctx.fillStyle = idx < game.roomIdx ? "#2f7a52" : isCur ? (area === 2 ? "#2e7cf6" : "#d93446") : "#211c30";
+    ctx.fill();
+    ctx.lineWidth = isCur ? 1.0 : 0.6;
+    ctx.strokeStyle = isCur ? "#ffd347" : "#5e5078";
+    ctx.stroke();
+    ctx.fillStyle = isCur ? "#ffffff" : "#d9d0eb";
+    ctx.font = monoFont(7.2, true);
     ctx.textAlign = "center";
-    ctx.fillText(rm.label, rx + 7, my + 8.8);
+    ctx.fillText(rm.label, rx + 7, my + 9.0);
     ctx.textAlign = "left";
     if (i < areaRooms.length - 1) {
-      ctx.fillStyle = "#6c5f87";
-      ctx.fillRect(rx + 14, my + 5, 6, 2);
+      ctx.fillStyle = idx < game.roomIdx ? "#6ed69c" : "#6a5c87";
+      ctx.fillRect(rx + 14.5, my + 5.5, 5, 1.8);
     }
   }
 
-  // Active Enemy / Boss Multi-Bar HP Gauge + Golden Stagger Gauge
+  // Active Enemy / Boss Multi-Bar HP Gauge + Portrait + Golden Stagger Gauge
   const boss = game.enemies.find(e => e.type === "boss" || e.type === "frost_boss");
   const target = boss || (game.lastTargetTimer > 0 && game.lastTarget && game.lastTarget.hp > 0 ? game.lastTarget : null);
   if (target) {
     const targetIsBoss = target.type === "boss" || target.type === "frost_boss";
     const hasPoise = target.maxStagger > 0;
-    const bw = targetIsBoss ? 196 : 148;
-    const bx = Math.round((W - bw) / 2);
-    const by = 8;
-    const boxH = hasPoise ? 28 : 22;
-    ctx.fillStyle = "rgba(10, 8, 16, 0.86)";
-    ctx.fillRect(bx - 4, by - 2, bw + 8, boxH);
-    ctx.lineWidth = 0.7;
-    ctx.strokeStyle = target.staggeredT > 0 ? "#ffd347" : targetIsBoss ? (target.type === "frost_boss" ? "#58d5ff" : "#ff4757") : "#584b70";
-    ctx.strokeRect(bx - 3.6, by - 1.6, bw + 7.2, boxH - 0.8);
+    const bw = targetIsBoss ? 186 : 146;
+    const portPad = targetIsBoss ? 22 : 0;
+    const bx = Math.round((W - (bw + portPad)) / 2) + portPad;
+    const by = 6;
+    const boxH = hasPoise ? 30 : 23;
+    const frameCol = target.staggeredT > 0 ? "#ffd347" : targetIsBoss ? (target.type === "frost_boss" ? "#58d5ff" : "#e84352") : "#6c5a8a";
 
-    ctx.fillStyle = targetIsBoss ? "#ffd347" : "#f0eaf8";
+    drawDnfPanel(bx - 5 - portPad, by - 1, bw + 10 + portPad, boxH + 1, { border: frameCol, r: 3 });
+
+    if (targetIsBoss) {
+      drawPortraitCircle(target.type, bx - 14, by + boxH * 0.48, 12.5, frameCol, frameCol);
+    }
+
+    ctx.fillStyle = targetIsBoss ? "#ffe074" : "#f2ecfc";
     ctx.font = uiFont(7.8, true);
-    ctx.fillText(target.staggeredT > 0 ? `${target.name} · 破防!` : target.name, bx, by + 6.8);
+    ctx.fillText(target.staggeredT > 0 ? `${target.name} · 破防!` : target.name, bx + 1, by + 7.6);
 
     const bars = target.bars || 1;
     const barHp = target.maxHp / bars;
@@ -86,36 +400,38 @@ export function renderHUD() {
     const curFrac = target.hp <= 0 ? 0 : ((target.hp - (remBars - 1) * barHp) / barHp);
     const palette = ["#e03546", "#f5a623", "#49c964", "#3d9cff", "#b35cff"];
 
-    ctx.fillStyle = "#221a2a";
-    ctx.fillRect(bx, by + 10, bw, 7);
+    // Recessed HP track
+    roundRectPath(bx, by + 10.5, bw, 7.5, 1.5);
+    ctx.fillStyle = "#191224"; ctx.fill();
     if (remBars > 1) {
       ctx.fillStyle = palette[(remBars - 2) % palette.length];
-      ctx.fillRect(bx, by + 10, bw, 7);
+      ctx.fillRect(bx + 0.5, by + 11, bw - 1, 6.5);
     }
     if (remBars >= 1) {
       const lagFrac = Math.min(1, ((target.lagHp ?? target.hp) - (remBars - 1) * barHp) / barHp);
-      ctx.fillStyle = "#fff0c8";
-      ctx.fillRect(bx, by + 10, Math.round(bw * lagFrac), 7);
+      ctx.fillStyle = "#fff1cc";
+      ctx.fillRect(bx + 0.5, by + 11, Math.round((bw - 1) * lagFrac), 6.5);
       ctx.fillStyle = palette[(remBars - 1) % palette.length];
-      ctx.fillRect(bx, by + 10, Math.round(bw * curFrac), 7);
+      ctx.fillRect(bx + 0.5, by + 11, Math.round((bw - 1) * curFrac), 6.5);
     }
-    ctx.fillStyle = "rgba(255,255,255,0.22)";
-    ctx.fillRect(bx, by + 10, bw, 2);
+    // Glossy specular strip
+    ctx.fillStyle = "rgba(255, 255, 255, 0.28)";
+    ctx.fillRect(bx + 0.5, by + 11, bw - 1, 2.2);
     if (bars > 1) {
-      ctx.fillStyle = "#ffd347"; ctx.font = monoFont(7.6, true);
+      ctx.fillStyle = "#ffd347"; ctx.font = monoFont(7.8, true);
       ctx.textAlign = "right";
-      ctx.fillText(`x${Math.max(0, remBars)}`, bx + bw, by + 6.8);
+      ctx.fillText(`x${Math.max(0, remBars)}`, bx + bw, by + 7.6);
       ctx.textAlign = "left";
     }
     if (hasPoise) {
-      ctx.fillStyle = "#1c1522";
-      ctx.fillRect(bx, by + 19, bw, 4);
+      ctx.fillStyle = "#18111f";
+      ctx.fillRect(bx, by + 20.5, bw, 4.2);
       const frac = target.staggeredT > 0 ? Math.max(0, target.staggeredT / 2.5) : Math.min(1, (target.stagger || 0) / target.maxStagger);
       const flash = target.staggeredT > 0 && Math.floor(game.time * 14) % 2 === 0;
-      ctx.fillStyle = target.staggeredT > 0 ? (flash ? "#ffffff" : "#ffd347") : "#f5a623";
-      ctx.fillRect(bx, by + 19, Math.round(bw * frac), 4);
-      ctx.fillStyle = "rgba(255,255,255,0.28)";
-      ctx.fillRect(bx, by + 19, Math.round(bw * frac), 1);
+      ctx.fillStyle = target.staggeredT > 0 ? (flash ? "#ffffff" : "#ffd347") : linearGrad(bx, 0, bx + bw, 0, [[0, "#d48814"], [1, "#ffe066"]], "#f5a623");
+      ctx.fillRect(bx, by + 20.5, Math.round(bw * frac), 4.2);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.3)";
+      ctx.fillRect(bx, by + 20.5, Math.round(bw * frac), 1.3);
     }
     const badges = [];
     if (target.staggeredT > 0) badges.push([`破防 ${target.staggeredT.toFixed(1)}s`, "#ffd347"]);
@@ -127,219 +443,352 @@ export function renderHUD() {
     if (target.superArmor) badges.push(["霸体", "#ffcf40"]);
     if (badges.length) {
       let sx = bx;
-      const sy = by + boxH + 1;
+      const sy = by + boxH + 2;
       ctx.font = uiFont(6.5, true);
       ctx.lineWidth = 0.6;
       for (const [txt, col] of badges) {
-        const w = txt.length * 6 + 6;
-        ctx.fillStyle = "rgba(10, 8, 16, 0.86)";
-        ctx.fillRect(sx, sy, w, 10);
-        ctx.strokeStyle = col;
-        ctx.strokeRect(sx + 0.3, sy + 0.3, w - 0.6, 9.4);
+        const w = txt.length * 6 + 7;
+        roundRectPath(sx, sy, w, 10, 2);
+        ctx.fillStyle = "rgba(10, 8, 18, 0.9)"; ctx.fill();
+        ctx.strokeStyle = col; ctx.stroke();
         ctx.fillStyle = col;
-        ctx.fillText(txt, sx + 3, sy + 7.5);
+        ctx.fillText(txt, sx + 3.5, sy + 7.6);
         sx += w + 3;
       }
     }
   } else if (r.safe) {
-    const tip = CLASSES[h.classId]?.tip || "F 凯丽强化/换装 · L 完美闪避重置冷却";
-    const tw = Math.min(256, tip.length * 7 + 20);
-    const tx = Math.round((W - tw) / 2);
-    const ty = (typeof document !== "undefined" && document.body?.classList?.contains("fs-mode")) ? 25 : 7;
-    ctx.fillStyle = "rgba(10, 8, 16, 0.78)";
-    ctx.fillRect(tx, ty, tw, 15);
-    ctx.lineWidth = 0.6;
-    ctx.strokeStyle = "#483a63";
-    ctx.strokeRect(tx + 0.3, ty + 0.3, tw - 0.6, 14.4);
+    const tip = CLASSES[h.classId]?.tip || "F 凯丽强化/换装 · L/↓+跳 后跳躲招";
+    const gapL = 168, gapR = W - 8 - mmW;
+    const gapW = Math.max(120, gapR - gapL);
+    const gapCx = Math.round((gapL + gapR) / 2);
+    const tw = Math.min(gapW, tip.length * 6.3 + 16);
+    const tx = Math.round(gapCx - tw / 2);
+    const ty = (typeof document !== "undefined" && document.body?.classList?.contains("fs-mode")) ? 25 : 6;
+    drawDnfPanel(tx, ty, tw, 15, { border: "#7a6340", r: 3 });
     ctx.fillStyle = CLASSES[h.classId]?.accent || "#ffd347";
-    ctx.font = uiFont(6.9, true);
+    ctx.font = uiFont(6.1, true);
     ctx.textAlign = "center";
-    ctx.fillText(`✦ ${tip}`, W / 2, ty + 10);
+    ctx.fillText(`✦ ${tip}`, gapCx, ty + 10);
     if (r.key === "camp" && !currentHint()) {
       const drill = game.maxCombo >= 5
         ? "★ 连招热身完成！向右进「暗影地牢」，或向左进「寒霜古墓」"
-        : "木桩练招: [J]三连 → 连按[K/U]变招 · [L]闪避";
-      const dw = Math.min(276, drill.length * 7 + 16);
-      const dx = Math.round((W - dw) / 2);
-      ctx.fillStyle = "rgba(10, 8, 16, 0.74)";
-      ctx.fillRect(dx, ty + 16, dw, 13);
-      ctx.fillStyle = game.maxCombo >= 5 ? "#9fe08a" : "#e5dcf8";
-      ctx.fillText(drill, W / 2, ty + 24.8);
+        : "木桩练招: [J]三连 → [L/↓+跳]后跳斩 · 连按[K/U]变招";
+      const dw = Math.min(gapW + 24, drill.length * 6.2 + 16);
+      const dx = Math.round(gapCx - dw / 2);
+      drawDnfPanel(dx, ty + 16.5, dw, 13, { border: "#52436e", r: 2.5 });
+      ctx.fillStyle = game.maxCombo >= 5 ? "#9fe08a" : "#e8e0fa";
+      ctx.fillText(drill, gapCx, ty + 25.3);
     }
     ctx.textAlign = "left";
   }
 
   const hint = currentHint();
-  if (hint) {
-    ctx.fillStyle = "rgba(12, 10, 18, 0.86)"; ctx.fillRect(160, 53, 224, 16);
-    ctx.lineWidth = 0.7;
-    ctx.strokeStyle = "#ffd347"; ctx.strokeRect(160.3, 53.3, 223.4, 15.4);
-    ctx.fillStyle = "#ffe9a8"; ctx.font = uiFont(8.2, true); ctx.textAlign = "center";
-    ctx.fillText(hint.text(document.body.classList.contains("touch-on")), 272, 64);
+  if (hint && !game.cutIn && game.bannerTimer <= 0) {
+    drawDnfPanel(158, 52, 228, 17, { border: "#ffd347", r: 3 });
+    ctx.fillStyle = "#ffeaa8"; ctx.font = uiFont(8.1, true); ctx.textAlign = "center";
+    ctx.fillText(hint.text(document.body.classList.contains("touch-on")), 272, 63.2);
     ctx.textAlign = "left";
   }
 
-  // DNF-style Combo Counter (Top-Right below minimap)
+  // Stylized DNF Arcade Combo Counter & Style Rank (Top-Right below minimap)
   if (game.combo >= 2) {
-    const cx = W - 92, cy = 42;
-    const rank = game.combo >= 30 ? "SSS · UNSTOPPABLE!" : game.combo >= 18 ? "SS · SICK!!" : game.combo >= 10 ? "S · AWESOME!" : game.combo >= 5 ? "A · GREAT!" : "B · GOOD!";
-    const comboSz = 18 + Math.round(game.comboPop / 0.14 * 9);
-    ctx.font = monoFont(comboSz, true);
-    ctx.lineWidth = 2.2; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(14, 6, 18, 0.9)";
+    const cx = W - 94, cy = 47;
+    const tier = game.combo >= 30 ? ["SSS", "UNSTOPPABLE!", "#ff3c5c"]
+      : game.combo >= 18 ? ["SS", "SICK!!", "#d66bff"]
+      : game.combo >= 10 ? ["S", "AWESOME!", "#ffd347"]
+      : game.combo >= 5 ? ["A", "GREAT!", "#58d5ff"]
+      : ["B", "GOOD!", "#d6d0e8"];
+    const pop = game.comboPop / 0.14;
+    const comboSz = 19 + Math.round(pop * 9);
+    ctx.save();
+    // Subtle glow behind combo
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.25 + pop * 0.25;
+    ctx.fillStyle = radialGrad(cx + 34, cy - 4, 2, cx + 34, cy - 4, 42, [[0, tier[2]], [1, "rgba(0,0,0,0)"]], tier[2]);
+    ctx.beginPath(); ctx.ellipse(cx + 34, cy - 4, 42, 18, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+
+    ctx.font = `italic ${monoFont(comboSz, true)}`;
+    ctx.lineWidth = 2.6; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(12, 4, 18, 0.94)";
     ctx.strokeText(`${game.combo}`, cx, cy);
-    ctx.fillStyle = "#ffd347";
+    ctx.fillStyle = linearGrad(cx, cy - comboSz, cx, cy + 2, [[0, "#ffffff"], [0.4, "#ffe066"], [1, "#ff6830"]], "#ffd347");
     ctx.fillText(`${game.combo}`, cx, cy);
+
+    ctx.font = `italic ${monoFont(8.5, true)}`;
+    ctx.lineWidth = 1.6;
+    ctx.strokeText("HIT!", cx + (game.combo >= 100 ? 44 : game.combo >= 10 ? 33 : 20), cy - 2);
     ctx.fillStyle = "#ff5e6c";
-    ctx.font = monoFont(8.5, true);
-    ctx.fillText("HIT!", cx + 32, cy - 2);
-    ctx.fillStyle = "#fff0a8";
-    ctx.font = monoFont(7.2, true);
-    ctx.fillText(rank, cx, cy + 10);
-    ctx.fillStyle = "#2b2238";
-    ctx.fillRect(cx, cy + 13, 76, 3);
-    ctx.fillStyle = "#ff5e6c";
-    ctx.fillRect(cx, cy + 13, Math.round(76 * (game.comboTimer / 2.6)), 3);
+    ctx.fillText("HIT!", cx + (game.combo >= 100 ? 44 : game.combo >= 10 ? 33 : 20), cy - 2);
+
+    // Style rank badge + text with crisp dark contour
+    ctx.font = `italic ${monoFont(8.4, true)}`;
+    ctx.lineWidth = 1.6; ctx.strokeStyle = "rgba(10, 4, 16, 0.92)";
+    ctx.strokeText(`${tier[0]} · ${tier[1]}`, cx, cy + 10.5);
+    ctx.fillStyle = tier[2];
+    ctx.fillText(`${tier[0]} · ${tier[1]}`, cx, cy + 10.5);
+
+    roundRectPath(cx, cy + 13.5, 80, 3.2, 1.5);
+    ctx.fillStyle = "rgba(18, 12, 28, 0.88)"; ctx.fill();
+    ctx.fillStyle = linearGrad(cx, 0, cx + 80, 0, [[0, "#ff4757"], [1, "#ffd347"]], "#ff5e6c");
+    ctx.fillRect(cx + 0.4, cy + 13.9, Math.max(0, 79.2 * (game.comboTimer / 2.6)), 2.4);
+    ctx.restore();
   }
 
-  const hasNextInArea = game.roomIdx < ROOMS.length - 1 && (ROOMS[game.roomIdx + 1]?.area || 1) === area;
-  if (game.roomCleared && hasNextInArea) {
-    if (Math.floor(game.time * 4) % 2 === 0) {
-      ctx.fillStyle = "rgba(12, 10, 20, 0.84)";
-      ctx.fillRect(W - 96, 102, 86, 22);
-      ctx.lineWidth = 0.8;
-      ctx.strokeStyle = "#ffd347"; ctx.strokeRect(W - 95.6, 102.4, 85.2, 21.2);
-      ctx.fillStyle = "#ffd347"; ctx.font = monoFont(10, true);
-      ctx.textAlign = "center";
-      ctx.fillText("GO NEXT →", W - 53, 116.5);
-      ctx.textAlign = "left";
+  // DNF Side-Screen Tactical Combat Callouts (COUNTER / BACK ATTACK / BREAK / PERFECT)
+  if (Array.isArray(game.callouts) && game.callouts.length && !game.cutIn) {
+    const baseY = game.combo >= 2 ? 70 : 34;
+    ctx.save();
+    for (let i = 0; i < game.callouts.length; i++) {
+      const co = game.callouts[i];
+      const enter = Math.min(1, co.age / 0.12);
+      const exit = co.age > co.dur - 0.25 ? Math.max(0, (co.dur - co.age) / 0.25) : 1;
+      const slide = (1 - enter) * 28;
+      const y = baseY + i * 15;
+      ctx.globalAlpha = enter * exit * 0.95;
+      const x = W - 102 + slide;
+      roundRectPath(x, y, 94, 12.5, 2.5);
+      ctx.fillStyle = "rgba(12, 8, 22, 0.86)"; ctx.fill();
+      ctx.strokeStyle = co.color; ctx.lineWidth = 0.7; ctx.stroke();
+      ctx.fillStyle = co.color; ctx.font = `italic ${monoFont(6.5, true)}`;
+      ctx.fillText(co.title, x + 4, y + 8.6);
+      if (co.sub) {
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#e6def6"; ctx.font = uiFont(5.8, false);
+        ctx.fillText(co.sub, x + 90, y + 8.5);
+        ctx.textAlign = "left";
+      }
     }
+    ctx.restore();
+  }
+
+  // Animated GO NEXT sign in cleared combat rooms (positioned cleanly above the right portal nameplate)
+  const hasNextInArea = game.roomIdx < ROOMS.length - 1 && (ROOMS[game.roomIdx + 1]?.area || 1) === area;
+  if (game.roomCleared && hasNextInArea && !r.safe && game.bannerTimer <= 0 && !game.cutIn) {
+    const pulse = 0.55 + 0.45 * Math.sin(game.time * 8);
+    const nudge = Math.sin(game.time * 6) * 2.5;
+    ctx.save();
+    ctx.globalAlpha = 0.4 + pulse * 0.6;
+    drawDnfPanel(W - 96 + nudge, 74, 86, 22, { border: "#ffd347", fillTop: "rgba(38, 14, 24, 0.92)", fillBot: "rgba(16, 8, 22, 0.94)" });
+    ctx.fillStyle = "#ffe070"; ctx.font = `italic ${monoFont(10, true)}`;
+    ctx.textAlign = "center";
+    ctx.fillText("GO NEXT →", W - 53 + nudge, 88.6);
+    ctx.textAlign = "left";
+    ctx.restore();
   }
 
   // ========================
-  // BOTTOM HUD BAR (y: 242..270)
+  // ORNATE DNF BOTTOM ACTION BAR (y: 238..270)
   // ========================
-  const hy = H - 28;
-  ctx.fillStyle = "rgba(12, 10, 18, 0.94)";
-  ctx.fillRect(0, hy, W, 28);
-  ctx.fillStyle = "#483a63";
-  ctx.fillRect(0, hy, W, 0.8);
+  const hy = H - 31;
+  ctx.fillStyle = linearGrad(0, hy, 0, H, [
+    [0, "rgba(26, 21, 38, 0.96)"],
+    [0.16, "rgba(15, 12, 24, 0.97)"],
+    [1, "rgba(8, 6, 14, 0.98)"],
+  ], "rgba(12, 10, 18, 0.96)");
+  ctx.fillRect(0, hy, W, 31);
+  // Gilded metallic top border strip
+  ctx.fillStyle = linearGrad(0, hy, W, hy, [
+    [0, "#5c4420"], [0.25, "#d4a64a"], [0.5, "#ffe596"], [0.75, "#d4a64a"], [1, "#5c4420"],
+  ], "#8a6d3b");
+  ctx.fillRect(0, hy, W, 1.1);
 
-  const curLv = level(game.progress);
-  ctx.fillStyle = "#f2eafc"; ctx.font = uiFont(7.6, true);
-  ctx.fillText(`${CLASSES[h.classId].name} LV.${curLv}`, 8, hy + 8);
-
-  const BUFFS = { lifesteal: ["吸血", "#ff5e6c"], stone: ["霸体", "#ffcf40"], haste: ["急速", "#ff8ae0"] };
+  // Active buffs floating just above bottom bar
+  const BUFFS = { lifesteal: ["吸血", "#ff5e6c"], stone: ["霸体", "#ffcf40"], haste: ["急速", "#ff8ae0"], ward: ["护盾", "#6ee7ff"] };
   let bx0 = 8;
+  if (game.blessing) {
+    drawDnfPanel(bx0, hy - 14, 52, 11.5, { border: "#ffd347", r: 2.5 });
+    ctx.fillStyle = "#ffe275"; ctx.font = uiFont(6.8, true);
+    ctx.fillText("祝福 +15%", bx0 + 4, hy - 5.8);
+    bx0 += 55;
+  }
   for (const k in BUFFS) {
     if (!(h.buffs[k] > 0)) continue;
-    ctx.fillStyle = "rgba(12, 10, 18, 0.84)"; ctx.fillRect(bx0, hy - 13, 44, 11);
-    ctx.fillStyle = BUFFS[k][1]; ctx.font = uiFont(7.2, true);
-    ctx.fillText(`${BUFFS[k][0]} ${h.buffs[k].toFixed(1)}`, bx0 + 3, hy - 5.2);
-    bx0 += 47;
+    drawDnfPanel(bx0, hy - 14, 46, 11.5, { border: BUFFS[k][1], r: 2.5 });
+    ctx.fillStyle = BUFFS[k][1]; ctx.font = uiFont(7.0, true);
+    ctx.fillText(`${BUFFS[k][0]} ${h.buffs[k].toFixed(1)}`, bx0 + 4, hy - 5.8);
+    bx0 += 49;
   }
 
-  // HP
-  ctx.fillStyle = "#28141c"; ctx.fillRect(8, hy + 10, 112, 6);
-  ctx.fillStyle = "#ffd9a0"; ctx.fillRect(8, hy + 10, Math.round(112 * (h.lagHp / h.maxHp)), 6);
-  ctx.fillStyle = "#e53946"; ctx.fillRect(8, hy + 10, Math.round(112 * (h.hp / h.maxHp)), 6);
-  ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(8, hy + 10, Math.round(112 * (h.hp / h.maxHp)), 2);
-  ctx.font = monoFont(6.1, true);
-  const hpTxt = `HP ${Math.ceil(h.hp)}/${h.maxHp}`;
-  ctx.fillStyle = "#100712"; ctx.fillText(hpTxt, 11.5, hy + 15.4);
-  ctx.fillStyle = "#fff"; ctx.fillText(hpTxt, 11, hy + 14.9);
+  // Hero HD Portrait Medallion + LV pill
+  const curLv = level(game.progress);
+  const clsAccent = CLASSES[h.classId]?.accent || "#ffd347";
+  drawPortraitCircle(h.classId, 17, hy + 15.5, 12.2, "#d9ad4a", clsAccent);
+  roundRectPath(6, hy + 22.5, 22, 7.2, 2);
+  ctx.fillStyle = "rgba(12, 8, 22, 0.95)"; ctx.fill();
+  ctx.strokeStyle = "#ffd347"; ctx.lineWidth = 0.6; ctx.stroke();
+  ctx.fillStyle = "#ffe070"; ctx.font = monoFont(5.6, true);
+  ctx.textAlign = "center";
+  ctx.fillText(`LV.${curLv}`, 17, hy + 27.9);
+  ctx.textAlign = "left";
 
-  // MP
-  ctx.fillStyle = "#141d2e"; ctx.fillRect(8, hy + 17, 112, 6);
-  ctx.fillStyle = "#2f8cff"; ctx.fillRect(8, hy + 17, Math.round(112 * (h.mp / h.maxMp)), 6);
-  ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(8, hy + 17, Math.round(112 * (h.mp / h.maxMp)), 2);
-  const mpTxt = `MP ${Math.floor(h.mp)}/${h.maxMp}`;
-  ctx.fillStyle = "#080f1a"; ctx.fillText(mpTxt, 11.5, hy + 22.4);
-  ctx.fillStyle = "#fff"; ctx.fillText(mpTxt, 11, hy + 21.9);
+  // DNF HP Crimson Orb + MP Sapphire Orb + Crisp Numeric Bars
+  drawGlassOrb(41.5, hy + 14.5, 10.2, h.hp / h.maxHp, h.lagHp / h.maxHp, "#ff4b5c", "#8f0e22", "#ff9ea8");
+  drawGlassOrb(64.5, hy + 14.5, 10.2, h.mp / h.maxMp, h.mp / h.maxMp, "#3da2ff", "#123882", "#9be8ff");
 
-  // DNF EXP Progress Bar (replaces stamina bar)
-  const need = expNeeded(curLv);
-  const expFrac = Math.min(1, (game.progress.exp || 0) / Math.max(1, need));
-  ctx.fillStyle = "#1e162e"; ctx.fillRect(8, hy + 24, 112, 3);
-  ctx.fillStyle = "#d4a024"; ctx.fillRect(8, hy + 24, Math.round(112 * expFrac), 3);
+  // Compact readout bars beside the orbs
+  const rx0 = 78;
+  ctx.fillStyle = "#f2eafc"; ctx.font = uiFont(7.0, true);
+  ctx.fillText(CLASSES[h.classId].name, rx0, hy + 8.5);
 
-  // Skill Hotkeys (Center)
-  const slots = [{ label: CLASSES[h.classId]?.atkIcon || "斩", key: "J", cd: 0, maxCd: 1, mp: 0, col: "#e0e0e0" }];
+  // HP Bar
+  roundRectPath(rx0, hy + 10.5, 58, 6.2, 1.5);
+  ctx.fillStyle = "#241019"; ctx.fill();
+  ctx.fillStyle = "#ffd9a0"; ctx.fillRect(rx0 + 0.5, hy + 11, Math.round(57 * (h.lagHp / h.maxHp)), 5.2);
+  ctx.fillStyle = linearGrad(rx0, hy + 11, rx0, hy + 16, [[0, "#ff5464"], [1, "#b81c2e"]], "#e53946");
+  ctx.fillRect(rx0 + 0.5, hy + 11, Math.round(57 * (h.hp / h.maxHp)), 5.2);
+  ctx.font = monoFont(5.5, true);
+  const hpTxt = `${Math.ceil(h.hp)}/${h.maxHp}`;
+  ctx.fillStyle = "#10050c"; ctx.fillText(hpTxt, rx0 + 3.4, hy + 15.6);
+  ctx.fillStyle = "#fff"; ctx.fillText(hpTxt, rx0 + 3, hy + 15.2);
+
+  // MP Bar
+  roundRectPath(rx0, hy + 18, 58, 6.2, 1.5);
+  ctx.fillStyle = "#101a2e"; ctx.fill();
+  ctx.fillStyle = linearGrad(rx0, hy + 18.5, rx0, hy + 23.5, [[0, "#4ab4ff"], [1, "#1c58bd"]], "#2f8cff");
+  ctx.fillRect(rx0 + 0.5, hy + 18.5, Math.round(57 * (h.mp / h.maxMp)), 5.2);
+  const mpTxt = `${Math.floor(h.mp)}/${h.maxMp}`;
+  ctx.fillStyle = "#080e1a"; ctx.fillText(mpTxt, rx0 + 3.4, hy + 23.1);
+  ctx.fillStyle = "#fff"; ctx.fillText(mpTxt, rx0 + 3, hy + 22.7);
+
+  // Ornate Skill Hotkeys with Graphical ARPG Icons & Radial Cooldown Sweep (Center)
+  const slots = [{ kind: "attack", label: CLASSES[h.classId]?.atkIcon || "普攻", key: "J", cd: 0, maxCd: 1, mp: 0, col: CLASSES[h.classId]?.accent || "#f0e8ff" }];
   for (const [slot, key] of [["launcher", "K"], ["weapon", "U"], ["relic", "I"], ["awaken", "O"]]) {
     const cast = activeSlot(h, slot), id = h.slots[cast], sk = SKILLS[id];
-    slots.push({ label: sk.icon, key, cd: h.cds[id], maxCd: skillCooldown(h, cast), mp: skillCost(h, id), col: sk.color,
-      link: cast !== slot ? h.links[slot] / LINK_WINDOW : 0 });
+    slots.push({
+      kind: slot,
+      label: sk.short || sk.icon, key, cd: h.cds[id], maxCd: skillCooldown(h, cast), mp: skillCost(h, id), col: sk.color,
+      link: cast !== slot ? h.links[slot] / LINK_WINDOW : 0,
+      isAwaken: slot === "awaken",
+    });
   }
-  const sx0 = 132, pitch = 43;
+  const sx0 = 144, pitch = 42;
   slots.forEach((s, idx) => {
     const x = sx0 + idx * pitch;
-    const y = hy + 3;
+    const y = hy + 3.5;
     const ready = s.cd <= 0 && h.mp >= s.mp;
-    ctx.fillStyle = ready ? "#241d33" : "#15121f";
-    ctx.fillRect(x, y, 38, 22);
-    ctx.lineWidth = s.link ? 0.9 : 0.6;
-    ctx.strokeStyle = s.link ? "#ffd347" : ready ? s.col : "#463d59";
-    ctx.strokeRect(x + 0.3, y + 0.3, 37.4, 21.4);
-    if (s.link) { ctx.fillStyle = "#ffd347"; ctx.fillRect(x + 1, y + 1, Math.round(36 * s.link), 2); }
+    roundRectPath(x, y, 37, 22, 3);
+    ctx.fillStyle = ready
+      ? linearGrad(x, y, x, y + 22, [[0, s.isAwaken ? "#3a1b4f" : "#2b223d"], [1, "#140f22"]], "#241d33")
+      : "#13101c";
+    ctx.fill();
+    ctx.lineWidth = s.link ? 1.2 : ready ? 0.85 : 0.6;
+    ctx.strokeStyle = s.link ? "#ffd347" : ready ? s.col : "#423956";
+    ctx.stroke();
 
-    ctx.textAlign = "center";
-    ctx.fillStyle = ready ? s.col : "#6f6782";
-    ctx.font = uiFont(8.8, true);
-    ctx.fillText(s.label, x + 19, y + 11.6);
+    // Soft colored inner glow + graphical ARPG icon
+    if (ready) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = 0.22;
+      ctx.fillStyle = radialGrad(x + 18.5, y + 9, 1, x + 18.5, y + 9, 14, [[0, s.col], [1, "rgba(0,0,0,0)"]], s.col);
+      ctx.fillRect(x + 1, y + 1, 35, 19);
+      ctx.restore();
+      ctx.fillStyle = "rgba(255, 255, 255, 0.11)";
+      ctx.fillRect(x + 2, y + 1, 33, 5);
+    }
+    drawSkillIcon(s.kind, h.classId, x + 18.5, y + 9.2, s.col, ready);
+
+    if (s.link) {
+      ctx.fillStyle = "#ffd347";
+      ctx.fillRect(x + 1.5, y + 1.2, Math.round(34 * s.link), 2.2);
+    }
+
     ctx.textAlign = "left";
-    ctx.fillStyle = "#d9d0eb"; ctx.font = monoFont(6.5, true);
-    ctx.fillText(s.key, x + 3.5, y + 19.8);
+    ctx.fillStyle = "#f2ebff"; ctx.font = monoFont(6.1, true);
+    ctx.fillText(s.key, x + 2.8, y + 20.1);
+    ctx.textAlign = "center";
+    ctx.fillStyle = ready ? "#ebe4fa" : "#786f8c"; ctx.font = uiFont(5.6, true);
+    ctx.fillText(s.label.slice(0, 2), x + 18.5, y + 20.1);
     if (s.mp > 0) {
       ctx.textAlign = "right";
-      ctx.fillStyle = "#66b8ff";
-      ctx.fillText(`${s.mp}`, x + 34.5, y + 19.8);
-      ctx.textAlign = "left";
+      ctx.fillStyle = "#6cc2ff"; ctx.font = monoFont(5.6, true);
+      ctx.fillText(`${s.mp}`, x + 34.4, y + 20.1);
     }
+    ctx.textAlign = "left";
+
+    // Radial pie-sweep cooldown overlay
     if (s.cd > 0) {
-      const ch = Math.round(22 * (s.cd / s.maxCd));
-      ctx.fillStyle = "rgba(8, 6, 14, 0.72)";
-      ctx.fillRect(x + 1, y + 22 - ch, 36, ch);
-      ctx.fillStyle = "#fff"; ctx.font = monoFont(8.4, true);
+      const frac = Math.min(1, s.cd / Math.max(0.01, s.maxCd));
+      ctx.save();
+      roundRectPath(x + 0.6, y + 0.6, 35.8, 20.8, 2.5);
+      ctx.clip();
+      ctx.fillStyle = "rgba(6, 4, 14, 0.78)";
+      ctx.beginPath();
+      ctx.moveTo(x + 18.5, y + 11);
+      ctx.arc(x + 18.5, y + 11, 24, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = "#ffffff"; ctx.font = monoFont(8.4, true);
       ctx.textAlign = "center";
-      ctx.fillText(s.cd >= 100 ? `${s.cd}` : s.cd.toFixed(1), x + 19, y + 14);
+      ctx.fillText(s.cd >= 100 ? `${s.cd}` : s.cd.toFixed(1), x + 18.5, y + 14.2);
       ctx.textAlign = "left";
     }
   });
 
   // Potions (Right side of HUD)
-  const px0 = 352;
-  ctx.lineWidth = 0.6;
-  ctx.fillStyle = "#241724"; ctx.fillRect(px0, hy + 3, 56, 22);
-  ctx.strokeStyle = "#8a2f40"; ctx.strokeRect(px0 + 0.3, hy + 3.3, 55.4, 21.4);
-  if (IMG.props.hp) ctx.drawImage(IMG.props.hp.img, px0 + 4, hy + 5, 11, 16);
-  ctx.fillStyle = "#ff8590"; ctx.font = monoFont(7.6, true);
-  ctx.fillText(`[1] x${h.hpPots}`, px0 + 18, hy + 16.8);
+  const px0 = 358;
+  drawDnfPanel(px0, hy + 3.5, 55, 22, { border: "#9c3448", fillTop: "rgba(44, 18, 28, 0.94)", fillBot: "rgba(22, 10, 16, 0.96)", r: 3 });
+  if (IMG.props.hp) {
+    setSmooth(true);
+    ctx.drawImage(IMG.props.hp.img, px0 + 4, hy + 6, 11, 16);
+  }
+  ctx.fillStyle = "#ff8a96"; ctx.font = monoFont(7.4, true);
+  ctx.fillText(`[1] x${h.hpPots}`, px0 + 17.5, hy + 17.2);
 
-  ctx.fillStyle = "#161d2e"; ctx.fillRect(px0 + 62, hy + 3, 56, 22);
-  ctx.strokeStyle = "#2e5c99"; ctx.strokeRect(px0 + 62.3, hy + 3.3, 55.4, 21.4);
-  if (IMG.props.mp) ctx.drawImage(IMG.props.mp.img, px0 + 66, hy + 5, 10, 16);
-  ctx.fillStyle = "#7cc4ff"; ctx.font = monoFont(7.6, true);
-  ctx.fillText(`[2] x${h.mpPots}`, px0 + 80, hy + 16.8);
+  drawDnfPanel(px0 + 60, hy + 3.5, 56, 22, { border: "#3369b0", fillTop: "rgba(18, 28, 52, 0.94)", fillBot: "rgba(10, 16, 30, 0.96)", r: 3 });
+  if (IMG.props.mp) {
+    setSmooth(true);
+    ctx.drawImage(IMG.props.mp.img, px0 + 64, hy + 6, 10, 16);
+  }
+  ctx.fillStyle = "#82cbff"; ctx.font = monoFont(7.4, true);
+  ctx.fillText(`[2] x${h.mpPots}`, px0 + 77.5, hy + 17.2);
 
+  // Full-width gleaming DNF EXP Ribbon Bar along the very bottom edge (y: 267..270)
+  const need = expNeeded(curLv);
+  const expFrac = Math.min(1, (game.progress.exp || 0) / Math.max(1, need));
+  ctx.fillStyle = "#120d1c"; ctx.fillRect(0, H - 3.2, W, 3.2);
+  ctx.fillStyle = linearGrad(0, H - 3, W, H - 3, [[0, "#b87a14"], [0.5, "#ffd859"], [1, "#ff9e2c"]], "#d4a024");
+  ctx.fillRect(0, H - 2.8, Math.round(W * expFrac), 2.4);
+  ctx.fillStyle = "rgba(8, 5, 14, 0.55)";
+  for (let t = 1; t < 10; t++) ctx.fillRect(Math.round((W * t) / 10), H - 3.2, 0.8, 3.2);
+
+  // Dramatic Stage / Boss Entrance Banner
   if (game.bannerTimer > 0) {
     const a = Math.min(1, game.bannerTimer * 1.5);
+    const isBossWarn = r.boss && !game.roomCleared;
     ctx.save();
     ctx.globalAlpha = a;
-    ctx.fillStyle = "rgba(10, 6, 16, 0.82)";
-    ctx.fillRect(0, 74, W, 42);
-    ctx.fillStyle = r.boss && !game.roomCleared ? "#ff3c4d" : "#ffd347";
-    ctx.fillRect(0, 74, W, 1.5);
-    ctx.fillRect(0, 114.5, W, 1.5);
+    ctx.fillStyle = linearGrad(0, 72, 0, 118, [
+      [0, "rgba(10, 6, 18, 0)"],
+      [0.14, isBossWarn ? "rgba(42, 6, 14, 0.9)" : "rgba(12, 8, 22, 0.86)"],
+      [0.86, isBossWarn ? "rgba(32, 4, 12, 0.9)" : "rgba(12, 8, 22, 0.86)"],
+      [1, "rgba(10, 6, 18, 0)"],
+    ], "rgba(12, 8, 20, 0.85)");
+    ctx.fillRect(0, 72, W, 46);
+    const lineCol = isBossWarn ? "#ff384c" : "#ffd347";
+    ctx.fillStyle = linearGrad(0, 0, W, 0, [[0, "rgba(0,0,0,0)"], [0.2, lineCol], [0.8, lineCol], [1, "rgba(0,0,0,0)"]], lineCol);
+    ctx.fillRect(0, 76, W, 1.4);
+    ctx.fillRect(0, 113, W, 1.4);
+    if (isBossWarn) {
+      const bKey = r.area === 2 ? "frost_boss" : "boss";
+      drawPortraitCircle(bKey, W / 2 - 110, 95, 16, "#ff4757", "#ff4757");
+    }
     ctx.textAlign = "center";
-    ctx.font = uiFont(15, true);
-    ctx.lineWidth = 1.6; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(12, 6, 16, 0.9)";
-    ctx.strokeText(game.bannerText, W / 2, 95);
-    ctx.fillText(game.bannerText, W / 2, 95);
-    ctx.fillStyle = "#e3daf2";
-    ctx.font = uiFont(8.4, false);
-    ctx.fillText(game.bannerSub, W / 2, 108);
+    ctx.font = `italic ${uiFont(15.5, true)}`;
+    ctx.lineWidth = 2.0; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(12, 4, 16, 0.95)";
+    ctx.strokeText(game.bannerText, W / 2, 95.5);
+    ctx.fillStyle = isBossWarn ? "#ff6878" : "#ffe070";
+    ctx.fillText(game.bannerText, W / 2, 95.5);
+    ctx.fillStyle = "#e6def6";
+    ctx.font = uiFont(8.2, false);
+    ctx.fillText(game.bannerSub, W / 2, 108.5);
     ctx.textAlign = "left";
     ctx.restore();
   }
+
+  // Awakening Cut-In rendered right on top of the HUD!
+  renderAwakeningCutIn();
 }
 
 export function renderOverlay() {
@@ -347,17 +796,33 @@ export function renderOverlay() {
     const selectedId = currentClassId();
     const selectedCls = CLASSES[selectedId] || CLASSES.swordsman;
 
-    ctx.fillStyle = "rgba(8, 6, 14, 0.72)";
+    // Rich dark atmospheric backdrop over live animated HD background
+    ctx.fillStyle = linearGrad(0, 0, 0, H, [
+      [0, "rgba(8, 5, 16, 0.86)"],
+      [0.5, "rgba(12, 8, 22, 0.72)"],
+      [1, "rgba(6, 4, 12, 0.9)"],
+    ], "rgba(8, 6, 14, 0.78)");
     ctx.fillRect(0, 0, W, H);
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#e03c48";
-    ctx.font = monoFont(7.2, true);
-    ctx.fillText("PURE DNF ARCADE · HI-BIT HD EDITION", W / 2, 15.5);
 
-    ctx.font = uiFont(15.5, true);
-    ctx.fillStyle = "#180a10";
-    ctx.fillText("暗影地下城 · 纯正 DNF 街机版", W / 2 + 0.8, 34.8);
-    ctx.fillStyle = "#ffd347";
+    // Subtle class-colored ambient aura behind title
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.22;
+    ctx.fillStyle = radialGrad(W / 2, 120, 10, W / 2, 120, 220, [
+      [0, selectedCls.accent || "#ffd347"], [1, "rgba(0,0,0,0)"],
+    ], selectedCls.accent || "#ffd347");
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ff5e6c";
+    ctx.font = monoFont(7.2, true);
+    ctx.fillText("PURE DNF ARCADE · HD AWAKENING EDITION", W / 2, 14.5);
+
+    ctx.font = `italic ${uiFont(16, true)}`;
+    ctx.lineWidth = 2.2; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(12, 4, 16, 0.95)";
+    ctx.strokeText("暗影地下城 · 纯正 DNF 街机版", W / 2, 34);
+    ctx.fillStyle = linearGrad(W / 2, 18, W / 2, 36, [[0, "#ffffff"], [0.45, "#ffe47a"], [1, "#e89e24"]], "#ffd347");
     ctx.fillText("暗影地下城 · 纯正 DNF 街机版", W / 2, 34);
 
     const frameKey = Math.floor(game.time * 4) % 2 === 0 ? "idle0" : "idle1";
@@ -369,50 +834,90 @@ export function renderOverlay() {
       const saved = charProgress(card.id);
       const hasSaved = hasCharProgress(card.id);
       const cx = card.x + card.w / 2;
+      const port = IMG.portraits?.[card.id]?.img;
 
-      ctx.fillStyle = selected ? (cls.accentBg || "rgba(42, 20, 32, 0.94)") : "rgba(16, 13, 26, 0.9)";
-      ctx.fillRect(card.x, card.y, card.w, card.h);
-      ctx.strokeStyle = selected ? "#ffd347" : "#443a5c";
-      ctx.lineWidth = selected ? 1.2 : 0.6;
-      ctx.strokeRect(card.x + 0.4, card.y + 0.4, card.w - 0.8, card.h - 0.8);
-      ctx.lineWidth = 0.6;
-
+      ctx.save();
+      // Outer golden halo on selected class card
       if (selected) {
-        ctx.fillStyle = cls.accent || "#e03c48";
-        ctx.fillRect(card.x + 2, card.y + 2, card.w - 4, 2.5);
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = 0.24 + 0.08 * Math.sin(game.time * 5);
+        ctx.fillStyle = radialGrad(cx, card.y + card.h * 0.45, 10, cx, card.y + card.h * 0.45, 86, [
+          [0, cls.accent || "#ffd347"], [1, "rgba(0,0,0,0)"],
+        ], cls.accent || "#ffd347");
+        ctx.fillRect(card.x - 10, card.y - 8, card.w + 20, card.h + 16);
+        ctx.restore();
       }
 
+      // Clipped card interior with HD Anime Portrait showcase
+      roundRectPath(card.x, card.y, card.w, card.h, 4);
+      ctx.fillStyle = selected ? "rgba(22, 16, 36, 0.96)" : "rgba(14, 11, 24, 0.92)";
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+
+      if (port) {
+        setSmooth(true);
+        ctx.globalAlpha = selected ? 0.95 : 0.56;
+        const pSize = card.w * 1.06;
+        ctx.drawImage(port, card.x - (pSize - card.w) * 0.5, card.y - 4, pSize, pSize);
+        ctx.globalAlpha = 1;
+        // Seamless dark vignette fading from portrait into lower info section
+        ctx.fillStyle = linearGrad(0, card.y + 42, 0, card.y + 104, [
+          [0, "rgba(12, 8, 22, 0)"],
+          [0.55, "rgba(14, 10, 26, 0.78)"],
+          [1, "rgba(14, 10, 26, 0.98)"],
+        ], "rgba(14, 10, 26, 0.9)");
+        ctx.fillRect(card.x, card.y + 42, card.w, card.h - 42);
+      }
+
+      // Animated Scale2x combat sprite preview tucked on the right side of the portrait
+      const sp = IMG[cls.sprites]?.[frameKey] || IMG[cls.sprites]?.idle0;
+      if (sp) {
+        const feetX = card.x + card.w - 23;
+        const feetY = card.y + 79;
+        ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+        ctx.beginPath(); ctx.ellipse(feetX, feetY, 13, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+        const sc = Math.min(0.58, 42 / Math.max(1, sp.h), 46 / Math.max(1, sp.w));
+        setSmooth(true);
+        ctx.drawImage(sp.img, feetX - sp.ax * sc, feetY - sp.ay * sc, sp.w * sc, sp.h * sc);
+      }
+
+      // Top dark bar for [1..4] and LV tag legibility
+      ctx.fillStyle = linearGrad(0, card.y, 0, card.y + 20, [[0, "rgba(8, 5, 16, 0.85)"], [1, "rgba(8, 5, 16, 0)"]], "rgba(8, 5, 16, 0.6)");
+      ctx.fillRect(card.x, card.y, card.w, 20);
+      if (selected) {
+        ctx.fillStyle = linearGrad(card.x, card.y, card.x + card.w, card.y, [[0, cls.accent || "#ffd347"], [0.5, "#ffe985"], [1, cls.accent || "#ffd347"]], "#ffd347");
+        ctx.fillRect(card.x, card.y, card.w, 2.2);
+      }
+      ctx.restore();
+
+      // Ornate card border
+      roundRectPath(card.x, card.y, card.w, card.h, 4);
+      ctx.strokeStyle = selected ? "#ffd347" : "#4b4066";
+      ctx.lineWidth = selected ? 1.4 : 0.7;
+      ctx.stroke();
+
       ctx.textAlign = "left";
-      ctx.fillStyle = selected ? "#ffd347" : "#8a80a3";
-      ctx.font = monoFont(7.4, true);
-      ctx.fillText(`[${i + 1}]`, card.x + 6, card.y + 14.5);
+      ctx.fillStyle = selected ? "#ffd347" : "#a89ec2";
+      ctx.font = monoFont(7.2, true);
+      ctx.fillText(`[${i + 1}]`, card.x + 6, card.y + 13.5);
       if (hasSaved && saved) {
         ctx.textAlign = "right";
         ctx.fillStyle = "#9fe8ff";
-        ctx.fillText(`LV.${level(saved)}`, card.x + card.w - 6, card.y + 14.5);
+        ctx.fillText(`LV.${level(saved)}`, card.x + card.w - 6, card.y + 13.5);
       } else if (selected) {
         ctx.textAlign = "right";
         ctx.fillStyle = "#ffd347";
-        ctx.font = uiFont(7.2, true);
-        ctx.fillText("已选择", card.x + card.w - 6, card.y + 14.5);
-      }
-
-      ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
-      ctx.beginPath();
-      ctx.ellipse(cx, card.y + 72, 19, 5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      const sp = IMG[cls.sprites]?.[frameKey] || IMG[cls.sprites]?.idle0;
-      if (sp) {
-        const feetY = card.y + 73;
-        const sc = Math.min(1, 58 / Math.max(1, sp.h), 92 / Math.max(1, sp.w));
-        const dw = Math.round(sp.w * sc);
-        const dh = Math.round(sp.h * sc);
-        ctx.drawImage(sp.img, Math.round(cx - sp.ax * sc), Math.round(feetY - sp.ay * sc), dw, dh);
+        ctx.font = uiFont(7.0, true);
+        ctx.fillText("已选择", card.x + card.w - 6, card.y + 13.5);
       }
 
       ctx.textAlign = "center";
-      ctx.fillStyle = selected ? "#ffd347" : "#f0e8fc";
-      ctx.font = uiFont(9.6, true);
+      ctx.font = uiFont(9.8, true);
+      ctx.lineWidth = 1.6; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(8, 4, 14, 0.92)";
+      ctx.strokeText(cls.name, cx, card.y + 90);
+      ctx.fillStyle = selected ? "#ffe275" : "#f2ebff";
       ctx.fillText(cls.name, cx, card.y + 90);
       ctx.fillStyle = cls.accent || "#ff8590";
       ctx.font = uiFont(6.8, true);
@@ -423,22 +928,27 @@ export function renderOverlay() {
       for (let s = 0; s < statLabels.length; s++) {
         const [lbl, key] = statLabels[s];
         const sy = card.y + 109 + s * 10;
-        ctx.fillStyle = "#b7adc9";
-        ctx.font = uiFont(6.8, false);
+        ctx.fillStyle = "#c0b6d6";
+        ctx.font = uiFont(6.7, false);
         ctx.fillText(lbl, card.x + 8, sy + 6);
-        ctx.fillStyle = "#261f36";
-        ctx.fillRect(card.x + 22, sy + 1, 80, 5);
-        ctx.fillStyle = selected ? (cls.accent || "#e03c48") : "#6a5d8a";
-        ctx.fillRect(card.x + 22, sy + 1, Math.round(80 * (Math.min(5, stats[key]) / 5)), 5);
+        roundRectPath(card.x + 22, sy + 1, 80, 5, 1.5);
+        ctx.fillStyle = "#221b33"; ctx.fill();
+        const fw = Math.round(80 * (Math.min(5, stats[key]) / 5));
+        roundRectPath(card.x + 22, sy + 1, fw, 5, 1.5);
+        ctx.fillStyle = selected
+          ? linearGrad(card.x + 22, 0, card.x + 102, 0, [[0, cls.accent || "#e03c48"], [1, "#ffd347"]], cls.accent || "#e03c48")
+          : "#6a5d8a";
+        ctx.fill();
       }
 
       ctx.textAlign = "center";
-      ctx.fillStyle = hasSaved ? "#ffd347" : "#9c92b3";
+      ctx.fillStyle = hasSaved ? "#ffd347" : "#a398ba";
       ctx.font = uiFont(6.6, false);
       const foot = hasSaved && saved
         ? `金币 ${saved.gold} · 通关 ${saved.clears}`
         : "无体力畅爽连招";
       ctx.fillText(foot, cx, card.y + 146);
+      ctx.restore();
     }
 
     ctx.textAlign = "center";
@@ -446,60 +956,76 @@ export function renderOverlay() {
     ctx.font = uiFont(7.8, true);
     ctx.fillText(`✦ ${selectedCls.name}特性：${selectedCls.tip || selectedCls.role}`, W / 2, 211);
 
+    // Ornate Start CTA Button with animated golden shimmer
     const btn = TITLE_LAYOUT.startBtn;
-    const pulse = 0.82 + 0.18 * Math.sin(game.time * 5.5);
+    const pulse = 0.88 + 0.12 * Math.sin(game.time * 5.2);
+    ctx.save();
     ctx.globalAlpha = pulse;
-    ctx.fillStyle = selectedCls.accent || "#d93644";
-    ctx.fillRect(btn.x, btn.y, btn.w, btn.h);
-    ctx.lineWidth = 0.8;
+    roundRectPath(btn.x, btn.y, btn.w, btn.h, 5);
+    ctx.fillStyle = linearGrad(btn.x, btn.y, btn.x, btn.y + btn.h, [
+      [0, selectedCls.accent || "#e63946"],
+      [1, "#6e1022"],
+    ], selectedCls.accent || "#d93644");
+    ctx.fill();
+    ctx.lineWidth = 1.2;
     ctx.strokeStyle = "#ffd347";
-    ctx.strokeRect(btn.x + 0.4, btn.y + 0.4, btn.w - 0.8, btn.h - 0.8);
+    ctx.stroke();
+
+    // Animated specular sweep across the CTA button
+    ctx.save();
+    ctx.clip();
+    const sweepX = btn.x - 40 + ((game.time * 95) % (btn.w + 80));
+    ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+    ctx.beginPath();
+    ctx.moveTo(sweepX, btn.y);
+    ctx.lineTo(sweepX + 22, btn.y);
+    ctx.lineTo(sweepX + 8, btn.y + btn.h);
+    ctx.lineTo(sweepX - 14, btn.y + btn.h);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+
     ctx.fillStyle = "#fff";
-    ctx.font = uiFont(10, true);
+    ctx.font = uiFont(10.2, true);
     const cta = hasProgress()
       ? `以「${selectedCls.name}」继续冒险 (ENTER)`
       : `以「${selectedCls.name}」开始刷图 (ENTER)`;
-    ctx.fillText(cta, W / 2, btn.y + 17.5);
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = "#a59cba";
+    ctx.fillText(cta, W / 2, btn.y + 17.8);
+    ctx.restore();
+
+    ctx.fillStyle = "#aca3c2";
     ctx.font = uiFont(6.7, false);
-    ctx.fillText("←/→或1-4选职业 · WASD移动 · J攻 · Space跳 · L闪避 · K/U连按变招 · I/O技能 · F强化 · B装备 · N音乐", W / 2, 261.5);
+    ctx.fillText("←/→或1-4选职业 · WASD移动 · J攻 · Space跳 · L/↓+跳后跳 · K/U连按变招 · I/O技能 · F强化 · B装备 · N音乐", W / 2, 261.5);
     ctx.textAlign = "left";
   }
   else if (game.mode === "pause") {
-    ctx.fillStyle = "rgba(8, 6, 14, 0.68)";
+    ctx.fillStyle = "rgba(6, 4, 14, 0.72)";
     ctx.fillRect(0, 0, W, H);
+    drawDnfPanel(140, 100, 200, 62, { border: "#ffd347", r: 5 });
     ctx.textAlign = "center";
-    ctx.fillStyle = "#ffd347"; ctx.font = uiFont(17, true);
-    ctx.fillText("PAUSED · 已暂停", W / 2, 124);
-    ctx.fillStyle = "#ddd4ec"; ctx.font = uiFont(9.5, false);
-    ctx.fillText("按 P 或 ESC 继续战斗", W / 2, 144);
+    ctx.fillStyle = "#ffd347"; ctx.font = uiFont(16.5, true);
+    ctx.fillText("PAUSED · 已暂停", W / 2, 126);
+    ctx.fillStyle = "#ddd4ec"; ctx.font = uiFont(9.2, false);
+    ctx.fillText("按 P 或 ESC 继续战斗", W / 2, 146);
     ctx.textAlign = "left";
   }
   else if (game.mode === "revive") {
-    ctx.fillStyle = "rgba(8, 4, 12, 0.78)";
+    ctx.fillStyle = "rgba(6, 3, 12, 0.80)";
     ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = "rgba(22, 16, 36, 0.95)";
-    ctx.fillRect(108, 68, 264, 132);
-    ctx.strokeStyle = "#ffd347";
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(108, 68, 264, 132);
-    ctx.lineWidth = 0.6;
+    drawDnfPanel(104, 66, 272, 136, { border: "#ffd347", r: 5, lineWidth: 1.3 });
     ctx.textAlign = "center";
     ctx.font = uiFont(16.5, true);
-    ctx.lineWidth = 1.6; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(16, 8, 22, 0.92)";
-    ctx.strokeText("使用复活币原地复活!", W / 2, 96);
+    ctx.lineWidth = 1.8; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(16, 8, 22, 0.92)";
+    ctx.strokeText("使用复活币原地复活!", W / 2, 95);
     ctx.fillStyle = "#ffd347";
-    ctx.fillText("使用复活币原地复活!", W / 2, 96);
+    ctx.fillText("使用复活币原地复活!", W / 2, 95);
     ctx.fillStyle = "#9fe8ff"; ctx.font = uiFont(10.5, true);
-    ctx.fillText(`当前剩余复活币：${game.tokens} 枚`, W / 2, 118);
+    ctx.fillText(`当前剩余复活币：${game.tokens} 枚`, W / 2, 117);
     ctx.fillStyle = "#ddd4ec"; ctx.font = uiFont(8.5, false);
-    ctx.fillText("消耗 1 枚原地满血满蓝复活，震飞周围敌人并无敌 2 秒", W / 2, 138);
-    ctx.fillStyle = "#d93644";
-    ctx.fillRect(148, 150, 184, 22);
-    ctx.lineWidth = 0.8;
-    ctx.strokeStyle = "#ffd347";
-    ctx.strokeRect(148.4, 150.4, 183.2, 21.2);
+    ctx.fillText("消耗 1 枚原地满血满蓝复活，震飞周围敌人并无敌 2 秒", W / 2, 137);
+    roundRectPath(148, 150, 184, 22, 4);
+    ctx.fillStyle = linearGrad(148, 150, 148, 172, [[0, "#e63946"], [1, "#8f1524"]], "#d93644");
+    ctx.fill();
+    ctx.lineWidth = 1; ctx.strokeStyle = "#ffd347"; ctx.stroke();
     ctx.fillStyle = "#fff"; ctx.font = uiFont(9.5, true);
     ctx.fillText("按 ENTER 或点击 立即复活", W / 2, 164.5);
     ctx.fillStyle = "#a59cba"; ctx.font = uiFont(7.6, false);
@@ -507,66 +1033,120 @@ export function renderOverlay() {
     ctx.textAlign = "left";
   }
   else if (game.mode === "gameover") {
-    ctx.fillStyle = "rgba(8, 4, 8, 0.8)";
+    ctx.fillStyle = "rgba(8, 3, 8, 0.84)";
     ctx.fillRect(0, 0, W, H);
+    drawDnfPanel(100, 82, 280, 108, { border: "#e03c48", r: 5, lineWidth: 1.3 });
     ctx.textAlign = "center";
-    ctx.font = uiFont(22, true);
-    ctx.lineWidth = 2; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(18, 4, 8, 0.95)";
+    ctx.font = uiFont(20, true);
+    ctx.lineWidth = 2.2; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(18, 4, 8, 0.95)";
     ctx.strokeText("挑战失败 · 复活币已用尽", W / 2, 114);
-    ctx.fillStyle = "#e03c48";
+    ctx.fillStyle = "#ff4f5e";
     ctx.fillText("挑战失败 · 复活币已用尽", W / 2, 114);
-    ctx.font = uiFont(9.5, false);
+    ctx.font = uiFont(9.2, false);
     ctx.fillStyle = "#ffd347";
     ctx.fillText(`持有金币 ${game.progress.gold} · LV.${level(game.progress)}（所有金币与经验全部保留）`, W / 2, 140);
     ctx.fillStyle = "#ddd4ec";
-    ctx.fillText("按 ENTER 或点击 返回赛丽亚旅馆", W / 2, 168);
+    ctx.fillText("按 ENTER 或点击 返回赛丽亚旅馆", W / 2, 166);
     ctx.textAlign = "left";
   }
   else if (game.mode === "victory") {
-    ctx.fillStyle = "rgba(8, 6, 14, 0.8)";
+    ctx.fillStyle = "rgba(6, 4, 14, 0.86)";
     ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = "rgba(20, 16, 32, 0.95)";
-    ctx.fillRect(92, 42, 296, 184);
-    ctx.strokeStyle = "#ffd347";
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(92, 42, 296, 184);
-    ctx.lineWidth = 0.6;
+    drawDnfPanel(34, 14, 412, 244, { border: "#ffd347", r: 6, lineWidth: 1.4 });
 
+    const diff = currentDifficulty(game.progress);
     ctx.textAlign = "center";
-    ctx.fillStyle = "#ffd347";
-    ctx.font = uiFont(16, true);
-    ctx.fillText("DUNGEON CLEAR · 地下城通关!", W / 2, 68);
+    ctx.fillStyle = linearGrad(W / 2, 20, W / 2, 42, [[0, "#ffffff"], [0.5, "#ffe47a"], [1, "#e89e24"]], "#ffd347");
+    ctx.font = `italic ${uiFont(15.5, true)}`;
+    ctx.fillText(`DUNGEON CLEAR · 地下城通关 [${diff.name}]`, W / 2, 36);
 
     const rankScore = 50 + Math.min(30, game.maxCombo * 1.4) + Math.max(0, 25 - game.hitsTaken * 3 - game.deaths * 8) + (game.runTime < 120 ? 15 : 5);
     const rank = rankScore >= 95 ? "SSS" : rankScore >= 82 ? "SS" : rankScore >= 68 ? "S" : rankScore >= 50 ? "A" : "B";
-    ctx.font = monoFont(28, true);
-    ctx.lineWidth = 2; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(18, 6, 18, 0.9)";
-    ctx.strokeText(rank, W / 2 + 95, 118);
-    ctx.fillStyle = "#ff5e6c";
-    ctx.fillText(rank, W / 2 + 95, 118);
-    ctx.fillStyle = "#ffd347"; ctx.font = uiFont(7.8, true);
-    ctx.fillText("通关评级", W / 2 + 95, 130);
+    ctx.font = `italic ${monoFont(28, true)}`;
+    ctx.lineWidth = 2.4; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(18, 6, 18, 0.92)";
+    ctx.strokeText(rank, 404, 72);
+    ctx.fillStyle = linearGrad(0, 48, 0, 76, [[0, "#fff2a8"], [0.5, "#ff7846"], [1, "#e02446"]], "#ff5e6c");
+    ctx.fillText(rank, 404, 72);
+    ctx.fillStyle = "#ffd347"; ctx.font = uiFont(6.8, true);
+    ctx.fillText("通关评级", 404, 83);
 
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#ebe2f8"; ctx.font = uiFont(9.2, false);
-    ctx.fillText(`通关用时:  ${game.runTime.toFixed(1)} 秒`, 114, 98);
-    ctx.fillText(`最高连击:  ${game.maxCombo} HIT`, 114, 116);
-    ctx.fillText(`击杀怪物:  ${game.kills} 只`, 114, 134);
-    ctx.fillText(`角色等级:  LV.${level(game.progress)} · 复活 ${game.deaths} 次`, 114, 152);
-    ctx.fillStyle = "#ffd347";
-    ctx.fillText(`总得分:    ${game.score}  |  金币 ${game.progress.gold}`, 114, 170);
+    // Compact summary strip
     const vCls = CLASSES[game.hero?.classId] || CLASSES.swordsman;
-    ctx.fillStyle = "#ffcf40";
-    ctx.fillText(`★ 史诗战利品: ${vCls.epicName || "[史诗] 赤炎魔剑"}`, 114, 186);
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#ebe2f8"; ctx.font = uiFont(8.0, false);
+    ctx.fillText(`用时 ${game.runTime.toFixed(1)}s  ·  最高连击 ${game.maxCombo} HIT  ·  击杀 ${game.kills} 只  ·  LV.${level(game.progress)}`, 54, 57);
+    ctx.fillStyle = "#ffd347"; ctx.font = uiFont(8.0, true);
+    ctx.fillText(`总分 ${game.score}  |  金币 ${game.progress.gold} G  |  ★ 史诗战利品: ${vCls.epicName || "[史诗] 赤炎魔剑"}`, 54, 72);
 
+    // Signature DNF 4-Card Victory Flip!
+    const vc = game.victoryCards;
     ctx.textAlign = "center";
-    ctx.fillStyle = "#d93644";
-    ctx.fillRect(164, 196, 152, 22);
-    ctx.lineWidth = 0.8;
-    ctx.strokeStyle = "#ffd347";
-    ctx.strokeRect(164.4, 196.4, 151.2, 21.2);
-    ctx.fillStyle = "#fff"; ctx.font = uiFont(9.5, true);
-    ctx.fillText("按 ENTER 或点击 返回城镇", W / 2, 210.5);
+    ctx.fillStyle = "#ffe68a"; ctx.font = uiFont(8.2, true);
+    ctx.fillText(vc?.notice || "点击或按 1-4 翻开通关奖励牌！", W / 2, 102);
+
+    if (vc) {
+      const canPayBonus = vc.freeLeft === 0 && !vc.paidUsed;
+      for (let i = 0; i < VICTORY_LAYOUT.cards.length; i++) {
+        const box = VICTORY_LAYOUT.cards[i];
+        const card = vc.cards[i];
+        const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+        const flipScale = card.flipped ? Math.max(0.08, Math.abs(Math.cos((1 - card.flipT) * Math.PI))) : 1;
+        const showFront = card.flipped && card.flipT >= 0.5;
+        const hoverPulse = !card.flipped && (vc.freeLeft > 0 || canPayBonus) ? Math.sin(game.time * 5 + i) * 1.4 : 0;
+
+        ctx.save();
+        ctx.translate(cx, cy + hoverPulse);
+        ctx.scale(flipScale, 1);
+        const rx = -box.w / 2, ry = -box.h / 2;
+        if (showFront) {
+          drawDnfPanel(rx, ry, box.w, box.h, {
+            border: card.color,
+            fillTop: "rgba(34, 24, 52, 0.96)",
+            fillBot: "rgba(16, 11, 28, 0.98)",
+            r: 5, lineWidth: 1.3,
+          });
+          ctx.fillStyle = card.color;
+          ctx.font = monoFont(7.2, true);
+          ctx.fillText("★ REWARD ★", 0, ry + 16);
+          ctx.fillStyle = "#ffffff";
+          ctx.font = uiFont(8.2, true);
+          ctx.fillText(card.title.slice(0, 8), 0, 2);
+          ctx.fillStyle = card.color;
+          ctx.font = uiFont(6.8, true);
+          ctx.fillText(card.sub.slice(0, 12), 0, 18);
+          ctx.fillStyle = "#9fe8a8";
+          ctx.font = uiFont(6.4, false);
+          ctx.fillText("已收入背包", 0, ry + box.h - 10);
+        } else {
+          const isGoldOffer = canPayBonus;
+          drawDnfPanel(rx, ry, box.w, box.h, {
+            border: isGoldOffer ? "#ffd347" : "#7c65a8",
+            fillTop: isGoldOffer ? "rgba(62, 42, 16, 0.95)" : "rgba(32, 22, 54, 0.95)",
+            fillBot: "rgba(14, 10, 24, 0.98)",
+            r: 5, lineWidth: 1.2,
+          });
+          // Ornate card back emblem
+          ctx.strokeStyle = isGoldOffer ? "rgba(255, 211, 71, 0.55)" : "rgba(180, 152, 232, 0.45)";
+          ctx.lineWidth = 0.8;
+          ctx.strokeRect(rx + 6, ry + 6, box.w - 12, box.h - 12);
+          ctx.fillStyle = isGoldOffer ? "#ffd347" : "#c7b8e8";
+          ctx.font = monoFont(18, true);
+          ctx.fillText("?", 0, 4);
+          ctx.font = monoFont(7.4, true);
+          ctx.fillStyle = "#ffe275";
+          ctx.fillText(`[${i + 1}] ${isGoldOffer ? "300G加翻" : "免费翻牌"}`, 0, ry + box.h - 12);
+        }
+        ctx.restore();
+      }
+    }
+
+    const btn = VICTORY_LAYOUT.backBtn;
+    roundRectPath(btn.x, btn.y, btn.w, btn.h, 4);
+    ctx.fillStyle = linearGrad(btn.x, btn.y, btn.x, btn.y + btn.h, [[0, "#e63946"], [1, "#8f1524"]], "#d93644");
+    ctx.fill();
+    ctx.lineWidth = 1; ctx.strokeStyle = "#ffd347"; ctx.stroke();
+    ctx.fillStyle = "#fff"; ctx.font = uiFont(9.2, true);
+    ctx.fillText("返回赛丽亚旅馆 (ENTER)", W / 2, btn.y + 14.5);
     ctx.textAlign = "left";
   }
 }

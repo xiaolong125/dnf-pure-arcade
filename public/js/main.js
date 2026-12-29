@@ -2,14 +2,15 @@ import { loadAllAssets } from "./assets.js";
 import { sfx } from "./audio.js";
 import { bgm } from "./bgm.js";
 import { H, STEP, W } from "./config.js";
+import { DIFFICULTIES, currentDifficulty } from "./data/difficulty.js";
 import { ROOMS } from "./data/rooms.js";
 import { buffer, resetJoy, syncTouchUI, updateBgmBtn, updateMuteBtn } from "./input.js";
-import { closeMenu, toggleMenu } from "./menu.js";
+import { closeMenu, openMenu, toggleMenu } from "./menu.js";
 import { render } from "./render.js";
 import { currentClassId, loadSave, writeSave } from "./save.js";
 import { syncScreen } from "./screen.js";
 import { game } from "./state.js";
-import { createHero, loadRoom, nearAnvil, openCharacterSelect, startRun, tick } from "./world.js";
+import { createHero, loadRoom, nearAnvil, nearSeria, openCharacterSelect, startRun, tick } from "./world.js";
 
 let lastTs = 0, acc = 0;
 
@@ -50,7 +51,20 @@ function loop(ts) {
   syncBgm();
   render();
   syncTouchUI();
-  interactBtn.hidden = !(game.mode === "play" && nearAnvil());
+  const atAnvil = game.mode === "play" && nearAnvil();
+  const atSeria = game.mode === "play" && nearSeria() && !atAnvil;
+  interactBtn.hidden = !(atAnvil || atSeria);
+  if (atSeria) interactBtn.innerHTML = "<kbd>F</kbd> 赛丽亚商店 / 冒险任务";
+  else if (atAnvil) interactBtn.innerHTML = "<kbd>F</kbd> 凯丽强化 / 装备";
+  if (diffPillEl && game.progress) {
+    const d = currentDifficulty(game.progress);
+    const label = `难度: ${d.name}`;
+    if (diffPillEl.textContent !== label) {
+      diffPillEl.textContent = label;
+      diffPillEl.style.color = d.color;
+      diffPillEl.style.borderColor = d.color;
+    }
+  }
   requestAnimationFrame(loop);
 }
 
@@ -141,6 +155,21 @@ const doToggleTouch = () => { sfx.unlock(); document.body.classList.toggle("touc
 const doToggleBgm = () => { sfx.unlock(); bgm.toggleMute(); updateBgmBtn(); };
 const doToggleMute = () => { sfx.unlock(); sfx.muted = !sfx.muted; updateMuteBtn(); };
 const doToggleEquip = () => { sfx.unlock(); toggleMenu(); };
+const doOpenShopOrQuest = () => {
+  sfx.unlock();
+  if (game.mode === "menu") closeMenu();
+  else if (game.mode === "play") openMenu(!!ROOMS[game.roomIdx]?.safe, ROOMS[game.roomIdx]?.safe ? "shop" : "quests");
+};
+const doOpenDifficulty = () => {
+  sfx.unlock();
+  if (game.mode === "play" && ROOMS[game.roomIdx]?.safe) openMenu(true, "difficulty");
+  else if (game.mode === "play") openMenu(false, "quests");
+};
+const helpModal = document.getElementById("help-modal");
+const doToggleHelp = () => {
+  if (!helpModal) return;
+  helpModal.hidden = !helpModal.hidden;
+};
 const doRestart = () => { sfx.unlock(); if (game.mode === "title") return; closeMenu(); startRun(); };
 const doSelectHero = () => { sfx.unlock(); writeSave(); closeMenu(); openCharacterSelect(); };
 
@@ -154,6 +183,15 @@ updateBgmBtn();
 updateMuteBtn();
 bindBtn("btn-equip", doToggleEquip);
 bindBtn("fs-equip", doToggleEquip);
+bindBtn("btn-shop", doOpenShopOrQuest);
+bindBtn("fs-shop", doOpenShopOrQuest);
+const diffPillEl = document.getElementById("btn-diff");
+bindBtn("btn-diff", doOpenDifficulty);
+bindBtn("btn-help", doToggleHelp);
+bindBtn("help-close", doToggleHelp);
+if (helpModal) {
+  helpModal.addEventListener("click", (e) => { if (e.target === helpModal) helpModal.hidden = true; });
+}
 bindBtn("btn-restart", doRestart);
 bindBtn("fs-restart", doRestart);
 bindBtn("btn-select", doSelectHero);

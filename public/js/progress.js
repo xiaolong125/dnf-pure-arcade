@@ -1,5 +1,6 @@
 // Pure DNF character progression: automatic EXP leveling, Gold currency, and Kiri-style +12 weapon reinforcement.
 import { CLASSES } from "./data/classes.js";
+import { DIFFICULTIES } from "./data/difficulty.js";
 import { EQUIP_SLOTS } from "./data/items.js";
 import { allClassItems, starterItems } from "./loot.js";
 
@@ -7,6 +8,7 @@ export const MAX_LEVEL = 60;
 export const MAX_FORGE = 12;
 export const FORGE_ATK = 2;
 export const START_TOKENS = 3;
+export const MAX_TOKENS = 5;
 export const MAX_POTS = 5;
 export const START_POTS = 3;
 
@@ -18,10 +20,13 @@ export function newProgress(classId) {
     forged: {}, // weapon id -> reinforcement level (+1..+12)
     loadout: { ...CLASSES[classId].loadout },
     clears: 0,
+    difficulty: "normal",
     unlocked: starterItems(classId),
     lootMode: false, // false = all gear open for free play; true = DNF drop-to-unlock mode
     lootPity: 0,
     hints: [],
+    claimedQuests: [],
+    stats: { kills: 0, bestCombo: 0, boss1Kills: 0, boss2Kills: 0, masterClears: 0 },
   };
 }
 
@@ -79,6 +84,17 @@ export function sanitizeProgress(classId, raw) {
   p.unlocked = [...new Set([...starterItems(classId), ...rawUnlocked])];
   p.lootMode = !!raw.lootMode;
   p.lootPity = int(raw.lootPity, 10);
+  if (typeof raw.difficulty === "string" && Object.hasOwn(DIFFICULTIES, raw.difficulty)) p.difficulty = raw.difficulty;
   if (Array.isArray(raw.hints)) p.hints = [...new Set(raw.hints.filter((x) => typeof x === "string"))];
+  if (Array.isArray(raw.claimedQuests)) p.claimedQuests = [...new Set(raw.claimedQuests.filter((x) => typeof x === "string"))];
+  if (raw.stats && typeof raw.stats === "object") {
+    p.stats = {
+      kills: int(raw.stats.kills, 1e7),
+      bestCombo: int(raw.stats.bestCombo, 9999),
+      boss1Kills: int(raw.stats.boss1Kills, 1e5),
+      boss2Kills: int(raw.stats.boss2Kills, 1e5),
+      masterClears: int(raw.stats.masterClears, 1e5),
+    };
+  }
   return p;
 }

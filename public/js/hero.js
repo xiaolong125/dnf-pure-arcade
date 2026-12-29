@@ -5,7 +5,7 @@ import { applyHeroHitbox, applyZoneHit, impactFeedback, strikeEnemy } from "./co
 import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
 import { CHAINS, CLASSES } from "./data/classes.js";
 import { ROOMS } from "./data/rooms.js";
-import { ACTIONS, ATTACKS } from "./data/skills.js";
+import { ACTIONS, ATTACKS, SKILLS } from "./data/skills.js";
 import { LINK_WINDOW, activeSlot, hasteOf, skillCooldown, skillCost } from "./equipment.js";
 import { addPopup, addShake, burstParticles, pushParticle, spawnShock, spawnSlash } from "./fx.js";
 import { buffer, consumeBuffer, held, keys, touchStick } from "./input.js";
@@ -14,9 +14,9 @@ import { getHeroSprite, heroPose } from "./render.js";
 import { writeSave } from "./save.js";
 import { spawnProjectile } from "./projectiles.js";
 import { game } from "./state.js";
-import { loadRoom, nearAnvil, restAtTown } from "./world.js";
+import { loadRoom, nearAnvil, nearSeria, restAtTown } from "./world.js";
 
-const DODGE_BASE_CD = 0.65; // Pure DNF short dodge CD (no stamina bar! Perfect Dodge resets it instantly)
+const DODGE_BASE_CD = 0.45; // Pure DNF Backstep (后跳) short CD (no stamina bar! Perfect Backstep resets it instantly)
 
 const EFFECTS = {
   sfx: (h, name, ...args) => sfx[name](...args),
@@ -77,11 +77,28 @@ function startHeroState(st) {
   if (st !== "idle") h.comboGrace = 0;
 }
 
+const AWAKEN_SUBS = {
+  swordsman: "BLOOD DEMON AWAKENING",
+  striker: "THUNDER EMPEROR AWAKENING",
+  ranger: "CRIMSON REAPER AWAKENING",
+  mage: "ASTRAL METEOR AWAKENING",
+};
+
 function startAction(id) {
   const h = game.hero, act = ACTIONS[id];
   startHeroState(id);
   h.superArmor = !!act.armor;
   if (act.invuln) h.invuln = Math.max(h.invuln, act.invuln);
+  if (id === h.slots?.awaken && SKILLS[id]) {
+    game.cutIn = {
+      classId: h.classId,
+      title: SKILLS[id].name,
+      sub: AWAKEN_SUBS[h.classId] || "AWAKENING",
+      accent: CLASSES[h.classId]?.accent || "#ffd347",
+      age: 0,
+      dur: 1.05,
+    };
+  }
   if (act.start) runFx(act.start, 0);
 }
 
@@ -116,7 +133,8 @@ function consumeSkill(slot, ix) {
   return true;
 }
 
-// Pure DNF dodge / backstep: short CD instead of stamina bar, unlimited sprinting!
+// Pure DNF Backstep (后跳): always hops backward in a low parabolic arc without turning around,
+// can cancel normal attacks, supports mid-air Backstep Attack (后跳斩/后跳反击), and triggers on L / V or ↓+Jump.
 function tryDodge(ix, iz) {
   const h = game.hero;
   if (h.h > 0 || !(buffer.dodge > 0)) return false;
@@ -126,15 +144,25 @@ function tryDodge(ix, iz) {
   const d = CLASSES[h.classId].dodge;
   h.dodgeCd = DODGE_BASE_CD * (1 - (h.mods.dodgeCd || 0));
   startHeroState("dodge");
-  const rolling = ix !== 0 || iz !== 0;
-  const dxSign = Math.sign(ix), dzSign = Math.sign(iz);
-  if (dxSign !== 0) h.facing = dxSign;
-  h.dodge = { rolling, vx: rolling ? dxSign * d.speed[0] : -h.facing * d.backstep, vz: dzSign * d.speed[1], perfect: false };
+  const dzSign = Math.sign(iz);
+  h.vh = -(430 * d.dur); // parabolic hop matching backstep duration (~10..16px low arc)
+  h.h = 1;
+  h.airSpeed = CLASSES[h.classId].airWalk;
+  h.airSwings = 0;
+  h.dodge = { rolling: false, vx: -h.facing * d.backstep, vz: dzSign * 56, perfect: false };
   sfx.jump();
-  burstParticles(h.x, h.z, 2, 5, CLASSES[h.classId].look?.spark || "#8c829e", 55, 180);
+  burstParticles(h.x, h.z, 2, 6, CLASSES[h.classId].look?.spark || "#8c829e", 55, 180);
   const { dodgeFx } = CLASSES[h.classId].look || {};
   if (dodgeFx) spawnSlash(h, dodgeFx, d.dur);
   return true;
+}
+
+function tryBackstepJump(ix, iz) {
+  const h = game.hero;
+  if (h.h > 0 || iz <= 0 || ix !== 0 || !(buffer.jump > 0) || h.dodgeCd > 0) return false;
+  buffer.jump = 0;
+  buffer.dodge = 0.16;
+  return tryDodge(0, 0);
 }
 
 function landHero() {
@@ -252,7 +280,7 @@ function chargeFx(h) {
 
 function updateAction(h, act, dt, ix, iz, wantAttack) {
   const t = h.stateTime;
-  if ((h.state in ATTACKS || (act.cancelAt && t >= act.cancelAt)) && tryDodge(ix, iz)) return;
+  if ((h.state in ATTACKS || (act.cancelAt && t >= act.cancelAt)) && (tryDodge(ix, iz) || tryBackstepJump(ix, iz))) return;
   const dashing = act.dash && t < act.dash.until;
 
   if (dashing) {
@@ -364,13 +392,14 @@ export function updateHero(dt) {
     if (h.stateTime >= 0.30 && h.h <= 0) startHeroState("idle");
   }
   else if (h.state === "idle" || h.state === "run") {
-    if (nearAnvil() && consumeBuffer("interact")) {
+    if ((nearAnvil() || nearSeria()) && consumeBuffer("interact")) {
+      const atSeria = nearSeria() && !nearAnvil();
       startHeroState("idle");
       h.vx = h.vz = 0;
       restAtTown();
-      openMenu(true);
-    } else if (tryDodge(ix, iz)) {
-      // dodging
+      openMenu(true, atSeria ? "shop" : "forge");
+    } else if (tryDodge(ix, iz) || tryBackstepJump(ix, iz)) {
+      // backstepping
     } else if (tryStartSkill(ix)) {
       // skill started
     } else if (consumeBuffer("jump")) {
@@ -432,10 +461,29 @@ export function updateHero(dt) {
     }
   }
   else if (h.state === "dodge") {
-    const d = cls.dodge, slow = 1 - 0.55 * (h.stateTime / d.dur);
+    const d = cls.dodge, slow = 1 - 0.35 * Math.min(1, h.stateTime / d.dur);
     h.vx = h.dodge.vx * slow;
     h.vz = h.dodge.vz * slow;
-    if (h.stateTime >= d.dur) startHeroState("idle");
+    // DNF Backstep Counter-Attack (后跳斩 / 后跳射击 / 后跳空击): press Attack mid-backstep!
+    if (h.stateTime >= 0.05 && h.h > 1 && wantAttack()) {
+      h.airSwings = 1;
+      h.state = "air_atk";
+      h.stateTime = 0;
+      h.hitIds.clear();
+      h.vx *= 0.55;
+      if (cls.air.projectile) {
+        sfx[cls.air.projectile.sfx || "gunshot"](false);
+        h.vh = Math.min(h.vh, -65);
+        spawnProjectile(cls.air.projectile.kind, cls.air.projectile.opts, 1);
+      } else {
+        sfx.swing(1.18);
+        spawnSlash(h, cls.air.slashes[0]);
+      }
+    } else if (h.stateTime >= d.dur || (h.stateTime >= 0.10 && h.h <= 0 && h.vh >= 0)) {
+      h.h = 0; h.vh = 0;
+      landHero();
+      startHeroState("idle");
+    }
   }
   else {
     updateAction(h, ACTIONS[h.state], dt, ix, iz, wantAttack);

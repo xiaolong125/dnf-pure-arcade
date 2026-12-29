@@ -30,7 +30,7 @@ export const HINTS = [
   },
   { id: "move", show: () => game.roomIdx === 0, done: () => game.roomIdx > 0, text: (touch) => `${touch ? "左侧摇杆" : "WASD"} 移动：向右进地牢，向左进寒霜古墓` },
   { id: "attack", show: fighting, done: () => game.combo >= 3, text: (touch) => `${touch ? "按住右下大按钮" : "按住 J"} 连续普攻：流畅连招并回蓝` },
-  { id: "dodge", show: fighting, done: () => game.hero.state === "dodge", text: (touch) => `${touch ? "点「闪」" : "L 闪避"}：无体力限制，完美闪避立刻重置冷却并必暴击` },
+  { id: "dodge", show: fighting, done: () => game.hero.state === "dodge", text: (touch) => `${touch ? "点「后跳」" : "L / ↓+跳 后跳"}：撤步躲招，空中按 J 后跳反击` },
   skillHint("launcher", "K", "把敌人挑到空中"),
   skillHint("weapon", "U", "武器战技，换武器会变"),
   skillHint("relic", "I", "遗物技能，换遗物会变", () => reached("sanctum")),

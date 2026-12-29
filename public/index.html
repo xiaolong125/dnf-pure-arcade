@@ -30,16 +30,38 @@
     display: flex; flex-direction: column; align-items: center; justify-content: center;
   }
   #topbar {
-    width: min(96vw, 1280px, calc((100dvh - 108px) * 16 / 9));
+    width: min(97vw, 1340px, calc((100dvh - 58px) * 16 / 9));
     min-width: min(96vw, 760px);
-    display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    padding: 7px 12px; margin-bottom: 8px;
-    background: rgba(22, 20, 33, 0.92);
-    border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 5px 11px; margin-bottom: 6px;
+    background: linear-gradient(180deg, rgba(28, 22, 42, 0.94), rgba(14, 11, 24, 0.94));
+    border: 1px solid #6b5638;
     border-radius: 8px;
     font-size: 12px;
-    box-shadow: 0 6px 24px rgba(0,0,0,0.45);
+    box-shadow: 0 6px 24px rgba(0,0,0,0.55), 0 1px 0 rgba(255, 220, 130, 0.14) inset;
   }
+  #btn-diff {
+    font-weight: 700; font-size: 11px; padding: 2px 8px; border-radius: 999px;
+    background: rgba(14, 10, 24, 0.85); border: 1px solid #8a78a8; color: #c8d0e8;
+    cursor: pointer; white-space: nowrap;
+  }
+  #btn-diff:hover { filter: brightness(1.18); }
+  #help-modal {
+    position: fixed; inset: 0; z-index: 70;
+    background: rgba(5, 4, 12, 0.78); backdrop-filter: blur(4px);
+    display: flex; align-items: center; justify-content: center; padding: 14px;
+  }
+  #help-modal[hidden] { display: none; }
+  #help-modal .hbox {
+    width: min(560px, 95vw);
+    background: linear-gradient(180deg, #1b162a, #110e1c);
+    border: 1.5px solid #8c6f3e; border-radius: 10px; padding: 16px 18px;
+    box-shadow: 0 24px 64px rgba(0,0,0,0.85);
+  }
+  #help-modal h3 { margin: 0 0 10px; color: #ffe27a; font-size: 16px; display: flex; justify-content: space-between; align-items: center; }
+  #help-modal .hgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 14px; font-size: 12.5px; color: #d8d0ea; }
+  #help-modal kbd { background: #2d2442; border: 1px solid #594b78; border-radius: 4px; padding: 1px 6px; color: #fff; font-size: 11.5px; }
+  #help-modal .htip { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(212,166,74,0.25); font-size: 12px; color: #b5aacd; line-height: 1.55; }
   .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: 0.4px; white-space: nowrap; flex-shrink: 0; }
   .badge {
     background: linear-gradient(135deg, #a81c28, #e03c48);
@@ -96,12 +118,12 @@
 
   #stage-wrap {
     position: relative;
-    width: min(96vw, 1280px, calc((100dvh - 108px) * 16 / 9));
+    width: min(97vw, 1340px, calc((100dvh - 58px) * 16 / 9));
     aspect-ratio: 16 / 9;
     background: #000;
-    border: 2px solid #433758;
+    border: 2px solid #7c623a;
     border-radius: 8px;
-    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255,255,255,0.04) inset;
+    box-shadow: 0 22px 68px rgba(0, 0, 0, 0.82), 0 0 24px rgba(212, 166, 74, 0.14), 0 0 0 1px rgba(255,230,150,0.12) inset;
     overflow: hidden;
   }
   canvas#game {
@@ -253,38 +275,257 @@
   #interact[hidden] { display: none; }
   #interact kbd { background: #6b3f1c; border-radius: 3px; padding: 1px 6px; }
 
-  /* Bonfire / equipment panel */
-  #menu { position: fixed; inset: 0; z-index: 60; background: rgba(6, 5, 10, 0.72); display: flex; align-items: center; justify-content: center; padding: 10px; }
+  /* DNF Character Sheet, Equipment Paperdoll & Inventory Panel */
+  #menu {
+    position: fixed; inset: 0; z-index: 60;
+    background: rgba(5, 4, 12, 0.78);
+    backdrop-filter: blur(4px);
+    display: flex; align-items: center; justify-content: center; padding: 10px;
+  }
   #menu[hidden] { display: none; }
   #menu .box {
-    width: min(720px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 10px;
-    background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px;
+    width: min(880px, 98vw); max-height: min(92dvh, 660px);
+    display: flex; flex-direction: column; gap: 10px;
+    background: linear-gradient(180deg, #1b162a 0%, #110e1c 100%);
+    border: 1.5px solid #8c6f3e;
+    border-radius: 10px; padding: 12px 14px;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.85), 0 1px 0 rgba(255, 224, 140, 0.22) inset;
   }
-  #menu header { display: flex; justify-content: space-between; align-items: center; color: var(--gold); font-size: 17px; }
-  #menu .tabs { display: flex; gap: 4px; }
-  #menu .tabs button { font: inherit; font-size: 14px; color: var(--muted); background: none; border: 0; border-bottom: 2px solid transparent; padding: 5px 10px; cursor: pointer; }
-  #menu .tabs .on { color: var(--gold); border-color: var(--gold); }
-  #menu .item.off { opacity: 0.55; }
-  #menu footer strong { display: block; color: #ff9aa3; font-weight: 600; }
+  #menu header {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    border-bottom: 1px solid rgba(212, 166, 74, 0.28); padding-bottom: 7px;
+  }
+  #menu .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  #menu .tabs button {
+    font: inherit; font-size: 13px; font-weight: 600; color: #a79cc2;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid transparent; border-radius: 6px 6px 0 0;
+    padding: 5px 12px; cursor: pointer; transition: all 0.12s;
+  }
+  #menu .tabs button:hover { color: #f2ebff; background: rgba(255, 255, 255, 0.06); }
+  #menu .tabs .on {
+    color: #ffe27a;
+    background: linear-gradient(180deg, rgba(212, 166, 74, 0.2), rgba(212, 166, 74, 0.05));
+    border-color: rgba(212, 166, 74, 0.55); border-bottom-color: transparent;
+  }
+
+  /* Two-column DNF Character Sheet + Inventory Grid layout */
+  #menu .char-layout {
+    display: grid; grid-template-columns: 318px 1fr; gap: 12px;
+    min-height: 0; flex: 1; overflow: hidden;
+  }
+  #menu .char-sheet {
+    display: flex; flex-direction: column; gap: 8px;
+    background: linear-gradient(180deg, rgba(28, 22, 44, 0.9), rgba(14, 11, 24, 0.95));
+    border: 1px solid #4d3f69; border-radius: 8px; padding: 10px;
+    overflow-y: auto;
+  }
+  #menu .char-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  }
+  #menu .char-title { display: flex; align-items: baseline; gap: 6px; }
+  #menu .char-title b { font-size: 15px; color: #ffe27a; }
+  #menu .char-title small { font-size: 11px; color: #b7abcf; }
+  #menu .lv-pill {
+    font-size: 11px; font-weight: 700; color: #ffe27a;
+    background: rgba(212, 166, 74, 0.16); border: 1px solid rgba(212, 166, 74, 0.55);
+    padding: 1px 7px; border-radius: 999px;
+  }
+  #menu .fame-pill {
+    font-size: 11px; font-weight: 700; color: #8ef0ff;
+    background: rgba(72, 198, 255, 0.12); border: 1px solid rgba(72, 198, 255, 0.4);
+    padding: 1px 7px; border-radius: 999px; white-space: nowrap;
+  }
+  #menu .exp-wrap { display: flex; flex-direction: column; gap: 3px; }
+  #menu .exp-bar {
+    height: 6px; background: #140f22; border-radius: 999px; overflow: hidden;
+    border: 1px solid #3c3154;
+  }
+  #menu .exp-bar i {
+    display: block; height: 100%;
+    background: linear-gradient(90deg, #b87a14, #ffd859);
+  }
+  #menu .exp-meta { display: flex; justify-content: space-between; font-size: 10.5px; color: #9c90b8; }
+
+  /* Paperdoll: Portrait flanked by 4 equipped gear slots */
+  #menu .paperdoll {
+    display: grid; grid-template-columns: 78px 1fr 78px; gap: 7px; align-items: center;
+    background: radial-gradient(circle at 50% 45%, rgba(84, 52, 120, 0.28), rgba(12, 9, 20, 0.85));
+    border: 1px solid #44375e; border-radius: 8px; padding: 8px 7px;
+  }
+  #menu .pd-col { display: flex; flex-direction: column; gap: 7px; }
+  #menu .pd-slot {
+    font: inherit; text-align: center; cursor: pointer;
+    background: rgba(16, 13, 28, 0.92); border: 1.5px solid #4d4068; border-radius: 7px;
+    padding: 5px 4px; color: var(--text); position: relative;
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    transition: transform 0.08s, border-color 0.12s, box-shadow 0.12s;
+  }
+  #menu .pd-slot:hover { transform: translateY(-1px); border-color: #9e8ec4; }
+  #menu .pd-slot.on { border-color: #ffd347 !important; box-shadow: 0 0 12px rgba(255, 211, 71, 0.3); }
+  #menu .pd-slot.rar-rare { border-color: #3f8fd6; box-shadow: inset 0 0 10px rgba(88, 184, 255, 0.14); }
+  #menu .pd-slot.rar-epic { border-color: #d6a22c; box-shadow: inset 0 0 12px rgba(255, 207, 64, 0.22); }
+  #menu .pd-slot small { font-size: 9.5px; color: #9c90b8; }
+  #menu .pd-slot .pd-name { font-size: 10.5px; font-weight: 600; line-height: 1.2; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #menu .pd-slot .plus-tag {
+    position: absolute; top: 2px; right: 3px; font-size: 9.5px; font-weight: 700;
+    color: #ffd347; text-shadow: 0 1px 2px #000;
+  }
+  #menu .pd-center {
+    position: relative; height: 126px; border-radius: 7px; overflow: hidden;
+    border: 1.5px solid #8c6f3e; background: #0e0a18;
+    box-shadow: 0 0 18px rgba(0, 0, 0, 0.6) inset;
+  }
+  #menu .pd-center img.pd-port {
+    width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%;
+    display: block; filter: contrast(1.04);
+  }
+  #menu .pd-center .pd-grad {
+    position: absolute; inset: 0;
+    background: linear-gradient(180deg, rgba(10,6,18,0.08) 45%, rgba(10,6,18,0.88) 100%);
+    pointer-events: none;
+  }
+  #menu .pd-center .pd-role {
+    position: absolute; left: 0; right: 0; bottom: 4px; text-align: center;
+    font-size: 10px; font-weight: 700; color: #ffe8a3; text-shadow: 0 1px 3px #000;
+  }
+
+  /* Detailed Character Attributes Table */
+  #menu .stat-section-title {
+    font-size: 11px; font-weight: 700; color: #d9b66c; letter-spacing: 0.4px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  #menu .stat-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px;
+    background: rgba(12, 9, 22, 0.72); border: 1px solid #352c4a; border-radius: 6px;
+    padding: 7px 8px; font-size: 11.5px;
+  }
+  #menu .stat-row { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+  #menu .stat-row span { color: #9c90b8; }
+  #menu .stat-row b { color: #f2ebff; font-weight: 600; font-variant-numeric: tabular-nums; }
+  #menu .stat-row b.hi { color: #7ef0a6; }
+  #menu .stat-row b.dn { color: #ff8590; }
+  #menu .stat-row b.mod-on { color: #ffd347; }
+  #menu .skill-strip {
+    display: flex; flex-direction: column; gap: 3px;
+    background: rgba(12, 9, 22, 0.68); border: 1px solid #352c4a; border-radius: 6px;
+    padding: 6px 8px; font-size: 11px; color: #cfc6e6; line-height: 1.4;
+  }
+
+  /* Right Column: DNF Backpack Grid + Item Inspector + Consumables */
+  #menu .bag-pane {
+    display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: hidden;
+  }
   #menu nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-  #menu nav button, #menu .item {
-    font: inherit; font-size: 13px; color: var(--text); background: #1d1a2b; text-align: left;
-    border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px; cursor: pointer;
+  #menu nav button {
+    font: inherit; font-size: 12.5px; color: var(--text);
+    background: #1b162a; text-align: left;
+    border: 1px solid #44385c; border-radius: 7px; padding: 6px 8px; cursor: pointer;
+    transition: border-color 0.12s, background 0.12s;
   }
-  #menu nav small { display: block; color: var(--muted); font-size: 11px; }
-  #menu nav .on { border-color: var(--gold); background: #2a2438; }
-  #menu .list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 60px; }
+  #menu nav button:hover { border-color: #8271a8; }
+  #menu nav small { display: block; color: var(--muted); font-size: 10.5px; }
+  #menu nav .on {
+    border-color: #ffd347;
+    background: linear-gradient(180deg, #2d243f, #1f192e);
+    box-shadow: 0 0 10px rgba(255, 211, 71, 0.16);
+  }
+
+  #menu .bag-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+    gap: 7px; overflow-y: auto; padding: 2px; flex: 1; align-content: start;
+  }
+  #menu .bag-cell {
+    font: inherit; text-align: left; cursor: pointer; position: relative;
+    background: linear-gradient(180deg, #211b33, #151124);
+    border: 1.5px solid #453a5e; border-radius: 7px; padding: 8px 8px 7px;
+    color: var(--text); display: flex; flex-direction: column; gap: 4px;
+    transition: transform 0.08s, border-color 0.12s, background 0.12s;
+  }
+  #menu .bag-cell:hover { transform: translateY(-1px); border-color: #8e7eb8; }
+  #menu .bag-cell.rar-rare { border-color: #3b86cc; background: linear-gradient(180deg, #1b243b, #121728); }
+  #menu .bag-cell.rar-epic { border-color: #c99728; background: linear-gradient(180deg, #2e2418, #191418); }
+  #menu .bag-cell.cursor { border-color: #ffe27a !important; box-shadow: 0 0 0 1px #ffe27a, 0 0 14px rgba(255, 211, 71, 0.28); }
+  #menu .bag-cell.worn { box-shadow: inset 0 0 0 1px rgba(255, 211, 71, 0.65); }
+  #menu .bag-cell.off { opacity: 0.52; }
+  #menu .cell-top { display: flex; align-items: center; gap: 7px; }
+  #menu .item-ico {
+    width: 30px; height: 30px; border-radius: 6px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(8, 6, 16, 0.72); border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+  #menu .item-ico svg { width: 20px; height: 20px; display: block; }
+  #menu .cell-meta { min-width: 0; flex: 1; }
+  #menu .cell-meta b { display: block; font-size: 12.5px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #menu .cell-meta small { display: block; font-size: 10.5px; color: #a89dc2; margin-top: 1px; }
+  #menu .cell-badges { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+  #menu .tag-worn {
+    font-size: 9.5px; font-weight: 700; color: #161006; background: #ffd347;
+    padding: 0 5px; border-radius: 3px;
+  }
+  #menu .tag-plus {
+    font-size: 10px; font-weight: 700; color: #ff9ae0;
+    background: rgba(214, 107, 255, 0.18); border: 1px solid rgba(214, 107, 255, 0.45);
+    padding: 0 4px; border-radius: 3px;
+  }
+  #menu .tag-rar { font-size: 10px; font-weight: 600; }
+
+  /* Selected Item Inspector Box */
+  #menu .inspector {
+    background: linear-gradient(180deg, rgba(24, 19, 38, 0.96), rgba(13, 10, 22, 0.98));
+    border: 1px solid #6b5638; border-radius: 8px; padding: 9px 11px;
+    display: flex; flex-direction: column; gap: 5px; font-size: 12px;
+  }
+  #menu .insp-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  #menu .insp-head b { font-size: 13.5px; }
+  #menu .insp-desc { color: #bfb6d4; font-size: 11.5px; line-height: 1.45; }
+  #menu .insp-skill { color: #efe8ff; font-size: 11.5px; line-height: 1.45; }
+  #menu .insp-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 2px; }
+
+  /* Consumables & Currency Pocket Bar */
+  #menu .pocket-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    background: rgba(14, 11, 24, 0.92); border: 1px solid #44385c; border-radius: 7px;
+    padding: 6px 9px; font-size: 11.5px;
+  }
+  #menu .pocket-items { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  #menu .pocket-btn {
+    font: inherit; font-size: 11.5px; color: #f2ebff; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px;
+    background: #211b33; border: 1px solid #52456e; border-radius: 6px; padding: 3px 8px;
+  }
+  #menu .pocket-btn:hover:not(:disabled) { border-color: #ffd347; background: #2c2445; }
+  #menu .pocket-btn:disabled { opacity: 0.45; cursor: default; }
+  #menu .pocket-btn img { width: 11px; height: 15px; image-rendering: auto; }
+  #menu .pocket-stat { display: flex; gap: 10px; align-items: center; color: #cfc6e6; font-size: 11.5px; }
+  #menu .pocket-stat em { color: #ffd347; font-style: normal; font-weight: 700; }
+
+  /* Standard List Pages (Forge / Travel / Music / Save) */
+  #menu .list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 60px; flex: 1; }
+  #menu .item {
+    font: inherit; font-size: 13px; color: var(--text);
+    background: linear-gradient(180deg, #211c32, #171324); text-align: left;
+    border: 1px solid #44385c; border-radius: 7px; padding: 8px 10px; cursor: pointer;
+  }
+  #menu .item.off { opacity: 0.55; }
   #menu .item b { font-size: 14px; }
   #menu .item i { font-style: normal; color: var(--muted); font-size: 11px; margin-left: 8px; }
   #menu .item span { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
   #menu .item .skill { color: var(--text); }
-  #menu .item.cursor { border-color: #9a8cc4; background: #29243c; }
+  #menu .item.cursor { border-color: #ffd347; background: #29233d; }
   #menu .item.worn { box-shadow: inset 3px 0 0 var(--gold); }
   #menu .item.worn b::after { content: "当前"; color: var(--gold); font-size: 11px; font-weight: 400; margin-left: 8px; }
-  #menu kbd { background: #342c4c; border-radius: 3px; padding: 0 5px; font-size: 11px; }
-  #menu footer { font-size: 13px; line-height: 1.6; border-top: 1px solid var(--border); padding-top: 8px; }
-  #menu footer em { color: var(--gold); font-style: normal; }
+  #menu kbd { background: #342c4c; border: 1px solid #564a78; border-radius: 3px; padding: 0 5px; font-size: 10.5px; color: #fff; }
+  #menu footer { font-size: 12px; line-height: 1.5; border-top: 1px solid rgba(212, 166, 74, 0.25); padding-top: 7px; color: #c7bedb; }
+  #menu footer strong { display: block; color: #ff9aa3; font-weight: 600; margin-bottom: 2px; }
+  #menu footer em { color: var(--gold); font-style: normal; font-weight: 700; }
   #menu footer small { display: block; color: var(--muted); font-size: 11px; }
+
+  @media (max-width: 740px) {
+    #menu .char-layout { grid-template-columns: 1fr; overflow-y: auto; }
+    #menu .char-sheet { overflow: visible; }
+    #menu .bag-pane { overflow: visible; }
+  }
 
   /* Topbar & responsive layout */
 
@@ -438,35 +679,27 @@
   <div id="topbar">
     <div class="brand">
       <span class="badge">纯正 DNF</span>
-      <span>暗影地下城 · 街机动作版</span>
-    </div>
-    <div class="controls-inline">
-      <span><kbd>WASD</kbd>/<kbd>↑↓←→</kbd> 移动(双击冲刺)</span>
-      <span><kbd>J</kbd>/<kbd>X</kbd> 普攻(可长按)</span>
-      <span><kbd>Space</kbd>/<kbd>C</kbd> 跳</span>
-      <span><kbd>L</kbd>/<kbd>V</kbd> 闪避</span>
-      <span><kbd>K</kbd>/<kbd>Z</kbd> 职业技</span>
-      <span><kbd>U</kbd>/<kbd>Q</kbd> 武器战技(K/U 再按变招)</span>
-      <span><kbd>I</kbd>/<kbd>E</kbd> 遗物技能</span>
-      <span><kbd>O</kbd>/<kbd>R</kbd> 觉醒</span>
-      <span><kbd>1</kbd>/<kbd>2</kbd> 红蓝瓶</span>
-      <span><kbd>B</kbd> 装备</span>
+      <span>暗影地下城</span>
+      <button id="btn-diff" title="城镇中可切换副本难度（普通/冒险/王者/深渊）">难度: 普通</button>
     </div>
     <div class="top-btns">
-      <button class="btn primary" id="btn-full" title="横屏全屏游玩">⛶ 横屏全屏</button>
+      <button class="btn" id="btn-equip" title="打开人物面板与装备背包 (B)">🎒 人物/背包</button>
+      <button class="btn" id="btn-shop" title="赛丽亚商店、开罐子与冒险任务">🛒 商店/任务</button>
       <button class="btn" id="btn-select" title="返回选择角色">换角色</button>
-      <button class="btn" id="btn-equip" title="查看装备 (B)">装备</button>
+      <button class="btn" id="btn-help" title="查看操作按键与玩法指南">❓ 指南</button>
+      <button class="btn" id="btn-bgm" title="背景音乐开关 (N)">🎵</button>
+      <button class="btn" id="btn-mute" title="音效开关 (M)">🔊</button>
       <button class="btn" id="btn-touch" title="显示/隐藏虚拟触屏手柄">触屏</button>
-      <button class="btn" id="btn-bgm" title="背景音乐开关 (N)">🎵<span class="btn-lbl"> 音乐</span></button>
-      <button class="btn" id="btn-mute" title="音效开关 (M)">🔊<span class="btn-lbl"> 音效</span></button>
-      <button class="btn" id="btn-restart" title="返回城镇并刷新复活币">↻<span class="btn-lbl"> 回城镇</span></button>
+      <button class="btn" id="btn-restart" title="返回赛丽亚旅馆">↻</button>
+      <button class="btn primary" id="btn-full" title="横屏全屏游玩">⛶ 全屏</button>
     </div>
   </div>
 
   <div id="viewport-root">
     <div id="fs-bar">
+      <button class="btn" id="fs-equip" title="人物面板与装备背包 (B)">🎒 背包</button>
+      <button class="btn" id="fs-shop" title="赛丽亚商店 / 冒险任务">🛒 商店</button>
       <button class="btn" id="fs-select" title="返回选择角色">换角色</button>
-      <button class="btn" id="fs-equip" title="装备 (B)">装备</button>
       <button class="btn" id="fs-touch" title="显示/隐藏虚拟触屏手柄">触屏</button>
       <button class="btn" id="fs-bgm" title="背景音乐开关 (N)">🎵</button>
       <button class="btn" id="fs-mute" title="音效开关 (M)">🔊</button>
@@ -494,15 +727,34 @@
         <div class="tbtn" id="tb-weapon" data-act="weapon">裂地<span class="cd-txt"></span></div>
         <div class="tbtn" id="tb-relic" data-act="relic">旋风<span class="cd-txt"></span></div>
         <div class="tbtn" id="tb-launcher" data-act="launcher">升月<span class="cd-txt"></span></div>
-        <div class="tbtn" id="tb-dodge" data-act="dodge">闪</div>
+        <div class="tbtn" id="tb-dodge" data-act="dodge" style="font-size:12px;">后跳</div>
         <div class="tbtn" id="tb-jump" data-act="jump">跳</div>
         <div class="tbtn" id="tb-atk" data-act="attack">斩</div>
       </div>
     </div>
   </div>
 
-  <div id="footer-hint">纯正 DNF 街机动作版 · 赤鬼刃客 / 雷鸣拳皇 / 绯影枪侠 / 星辉魔女 · 无体力畅爽连招 / 自动升级 / 复活币原地复活 / 凯丽 +12 强化</div>
+  <div id="help-modal" hidden>
+    <div class="hbox">
+      <h3><span>⚔ 暗影地下城 · 操作与玩法指南</span><button class="btn" id="help-close">关闭</button></h3>
+      <div class="hgrid">
+        <div><kbd>WASD</kbd> / <kbd>↑↓←→</kbd> 移动（双击冲刺）</div>
+        <div><kbd>J</kbd> / <kbd>X</kbd> 普通攻击（可长按连招）</div>
+        <div><kbd>Space</kbd> / <kbd>C</kbd> 跳跃 / 空中连击</div>
+        <div><kbd>L</kbd> / <kbd>V</kbd> / <kbd>↓+跳</kbd> 后跳（空中按 J 后跳反击）</div>
+        <div><kbd>K</kbd> / <kbd>Z</kbd> 职业技（连按触发二段变招）</div>
+        <div><kbd>U</kbd> / <kbd>Q</kbd> 武器战技（连按触发二段变招）</div>
+        <div><kbd>I</kbd> / <kbd>E</kbd> 遗物技能</div>
+        <div><kbd>O</kbd> / <kbd>R</kbd> 觉醒大招（全屏立绘切入）</div>
+        <div><kbd>1</kbd> / <kbd>2</kbd> 红蓝药水</div>
+        <div><kbd>B</kbd> 人物面板与背包 · <kbd>F</kbd> 与赛丽亚/凯丽交互</div>
+      </div>
+      <div class="htip">
+        ✦ <b>正统 DNF 循环</b>：在赛丽亚旅馆找<b>赛丽亚</b>买药、开「土罐随机装备罐」、接取<b>冒险任务</b>；找<b>凯丽</b>强化武器至 +12（+7/+10/+12 解锁炫彩光环）；自由选择<b>普通/冒险/王者/深渊</b>难度刷图，通关后进入 <b>4 选 1 翻牌</b>抽奖！
+      </div>
+    </div>
+  </div>
 
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/main.js?v=20261229hd"></script>
 </body>
 </html>

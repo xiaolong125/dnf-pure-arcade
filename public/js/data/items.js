@@ -44,7 +44,7 @@ export const RELICS = {
 };
 
 export const ARMORS = {
-  leather_vest: { name: "疾风轻甲", rarity: "common", mods: { dodgeCd: 0.25 }, desc: "闪避冷却 -25%" },
+  leather_vest: { name: "疾风轻甲", rarity: "common", mods: { dodgeCd: 0.25 }, desc: "后跳冷却 -25%" },
   knight_plate: { name: "重装骑士甲", rarity: "rare", mods: { hp: 0.25 }, desc: "生命上限 +25%" },
   mage_robe: { name: "星纹法袍", rarity: "common", mods: { mpCost: 0.15 }, desc: "技能蓝耗 -15%" },
   thorn_mail: { name: "荆棘重甲", rarity: "rare", mods: { thorns: 1.5 }, desc: "受到近战伤害时，反弹 150%" },

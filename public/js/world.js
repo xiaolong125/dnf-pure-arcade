@@ -3,15 +3,17 @@ import { sfx } from "./audio.js";
 import { awardExp, bonusMul, onDamageDealt, onEnemyKilled } from "./combat.js";
 import { FLOOR_BOT, FLOOR_TOP, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
+import { currentDifficulty } from "./data/difficulty.js";
+import { EQUIP_SLOTS, RARITY } from "./data/items.js";
 import { ROOMS } from "./data/rooms.js";
 import { updateEnemies } from "./enemies.js";
 import { applyLoadout } from "./equipment.js";
-import { addPopup, addShake, burstParticles, registerCombo, spawnImpact, spawnShock, updateFx } from "./fx.js";
+import { addCallout, addPopup, addShake, burstParticles, registerCombo, spawnImpact, spawnShock, updateFx } from "./fx.js";
 import { updateHero } from "./hero.js";
 import { updateHints } from "./hints.js";
 import { tickBuffers } from "./input.js";
-import { classEpicWeapon, collectLoot } from "./loot.js";
-import { MAX_POTS, START_POTS, START_TOKENS } from "./progress.js";
+import { classEpicWeapon, collectLoot, rollLoot } from "./loot.js";
+import { MAX_FORGE, MAX_POTS, MAX_TOKENS, START_POTS, START_TOKENS } from "./progress.js";
 import { updateProjectiles } from "./projectiles.js";
 import { currentClassId, switchClass, writeSave } from "./save.js";
 import { game } from "./state.js";
@@ -61,6 +63,14 @@ export function refill(h) {
 let nextEntityId = 1;
 
 export function spawnEnemy(spec) {
+  const e = _spawnEnemyBase(spec);
+  const diff = currentDifficulty(game.progress);
+  if (diff.hpMul !== 1) { e.hp = Math.round(e.hp * diff.hpMul); e.maxHp = e.hp; }
+  if (diff.atkMul !== 1) e.atk = Math.round(e.atk * diff.atkMul);
+  return e;
+}
+
+function _spawnEnemyBase(spec) {
   const id = nextEntityId++;
   if (spec.type === "goblin") {
     return {
@@ -178,6 +188,9 @@ export function loadRoom(idx) {
   game.impacts = [];
   game.ghosts = [];
   game.pillars = [];
+  game.cutIn = null;
+  game.victoryCards = null;
+  game.callouts = [];
   game.hero.x = 76;
   game.hero.z = 212;
   game.hero.h = 0;
@@ -233,6 +246,9 @@ export function openCharacterSelect() {
   game.impacts = [];
   game.ghosts = [];
   game.pillars = [];
+  game.cutIn = null;
+  game.victoryCards = null;
+  game.callouts = [];
 }
 
 export function startRun(roomKey = "camp") {
@@ -242,6 +258,9 @@ export function startRun(roomKey = "camp") {
     combo: 0, comboTimer: 0, lastTarget: null, lastTargetTimer: 0, epicBuffTimer: 0,
     runTime: 0, score: 0, hitsTaken: 0, kills: 0, maxCombo: 0, deaths: 0, epicCollected: false,
     tokens: START_TOKENS,
+    blessing: false,
+    victoryCards: null,
+    callouts: [],
     particles: [], popups: [],
   });
   game.hero = createHero();
@@ -298,6 +317,98 @@ export function continueFromOverlay() {
 export function nearAnvil() {
   const anvil = ROOMS[game.roomIdx].anvil, h = game.hero;
   return !!anvil && h.h <= 0 && Math.abs(h.x - anvil.x) <= 46 && Math.abs(h.z - anvil.z) <= 34;
+}
+
+export function nearSeria() {
+  const npc = ROOMS[game.roomIdx].npc, h = game.hero;
+  return !!npc && h.h <= 0 && Math.abs(h.x - npc.x) <= 44 && Math.abs(h.z - npc.z) <= 34;
+}
+
+function buildVictoryCards(area) {
+  const diff = currentDifficulty(game.progress);
+  const goldAmt = Math.round((area === 2 ? 950 : 650) * diff.rewardMul);
+  const drop = rollLoot("chest", game.hero.classId, game.progress);
+  const cards = [
+    { kind: "gold", title: "巨额金币袋", sub: `+${goldAmt} 金币`, color: "#ffd347", value: goldAmt, flipped: false, flipT: 0 },
+    {
+      kind: "loot",
+      title: drop ? `[${RARITY[drop.item.rarity].name}] ${drop.item.name}` : "史诗碎片礼袋",
+      sub: drop ? "随机稀有/史诗装备" : "+500 金币",
+      color: drop ? RARITY[drop.item.rarity].color : "#ffd347",
+      itemId: drop?.id || null,
+      value: 500,
+      flipped: false, flipT: 0,
+    },
+    { kind: "forge", title: "凯丽强化券", sub: "当前武器免费 +1", color: "#d66bff", flipped: false, flipT: 0 },
+    { kind: "supply", title: "冒险补给箱", sub: "复活币+1 & 满药水", color: "#58d5ff", flipped: false, flipT: 0 },
+  ];
+  // Rotate card order cleanly based on run score so positions vary every clear
+  const shift = Math.abs(Math.floor(game.score)) % cards.length;
+  const ordered = cards.slice(shift).concat(cards.slice(0, shift));
+  return { cards: ordered, freeLeft: 1, paidUsed: false, notice: "点击或按 1-4 免费翻开 1 张通关奖励牌！" };
+}
+
+export function flipVictoryCard(idx) {
+  const vc = game.victoryCards;
+  if (game.mode !== "victory" || !vc || idx < 0 || idx >= vc.cards.length) return false;
+  const c = vc.cards[idx];
+  if (c.flipped) return false;
+  if (vc.freeLeft > 0) {
+    vc.freeLeft -= 1;
+  } else if (!vc.paidUsed) {
+    if (game.progress.gold < 300) {
+      vc.notice = "金币不足 300，无法加翻黄金牌";
+      return false;
+    }
+    game.progress.gold -= 300;
+    vc.paidUsed = true;
+  } else {
+    vc.notice = "本次通关翻牌次数已用完，按 ENTER 返回城镇";
+    return false;
+  }
+
+  c.flipped = true;
+  c.flipT = 0.01;
+  const h = game.hero;
+  if (c.kind === "gold") {
+    game.progress.gold += c.value;
+    vc.notice = `翻牌获得 ${c.value} 金币！`;
+    sfx.coin();
+  } else if (c.kind === "loot") {
+    if (c.itemId) {
+      const res = collectLoot(game.progress, c.itemId);
+      vc.notice = res?.isNew ? `★ 解锁装备 ${res.item.name}！` : `重复装备折算 +${res?.bonusGold || 260} 金币！`;
+    } else {
+      game.progress.gold += c.value;
+      vc.notice = `获得 ${c.value} 金币！`;
+    }
+    sfx.epicBeam();
+  } else if (c.kind === "forge") {
+    const wid = h.loadout.weapon;
+    const cur = game.progress.forged[wid] || 0;
+    if (cur < MAX_FORGE) {
+      game.progress.forged[wid] = cur + 1;
+      applyLoadout(h);
+      const wName = EQUIP_SLOTS.weapon.items[wid]?.name || "武器";
+      vc.notice = `★ ${wName} 免费强化至 +${cur + 1}！`;
+      sfx.forgeSuccess();
+    } else {
+      game.progress.gold += 600;
+      vc.notice = "当前武器已满级，折算 +600 金币！";
+      sfx.coin();
+    }
+  } else if (c.kind === "supply") {
+    game.tokens = Math.min(MAX_TOKENS, game.tokens + 1);
+    h.hpPots = MAX_POTS;
+    h.mpPots = MAX_POTS;
+    vc.notice = "获得复活币 +1 且红蓝药水补满！";
+    sfx.cardFlip();
+  }
+  if (vc.freeLeft === 0 && !vc.paidUsed) {
+    vc.notice += "（可再花 300 金币加翻 1 张黄金牌）";
+  }
+  writeSave();
+  return true;
 }
 
 export function restAtTown() {
@@ -461,6 +572,10 @@ function updateWorldEffects(dt) {
         game.mode = "victory";
         game.overlayAt = game.time;
         game.progress.clears += 1;
+        if (game.progress.stats && (game.progress.difficulty === "master" || game.progress.difficulty === "abyss")) {
+          game.progress.stats.masterClears = (game.progress.stats.masterClears || 0) + 1;
+        }
+        game.victoryCards = buildVictoryCards(r.area || 1);
         writeSave();
       }
       game.pickups.splice(i, 1);
@@ -504,6 +619,11 @@ export function tick(dt) {
     if (m.y < 10) m.y = 220;
   }
 
+  if (game.mode === "victory" && game.victoryCards) {
+    for (const c of game.victoryCards.cards) {
+      if (c.flipped && c.flipT < 1) c.flipT = Math.min(1, c.flipT + dt * 4.5);
+    }
+  }
   if (game.mode !== "play") return;
 
   if (game.slowMoTimer > 0) {
@@ -514,6 +634,10 @@ export function tick(dt) {
   game.runTime += dt;
   game.screenFlash = Math.max(0, game.screenFlash - 2.2 * dt);
   game.hurtVig = Math.max(0, game.hurtVig - 2.4 * dt);
+  if (game.cutIn) {
+    game.cutIn.age += dt;
+    if (game.cutIn.age >= game.cutIn.dur) game.cutIn = null;
+  }
 
   if (game.hitStop > 0) {
     game.hitStop -= dt;

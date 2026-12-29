@@ -1,10 +1,11 @@
 import { sfx } from "./audio.js";
 import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
 import { CLASSES } from "./data/classes.js";
+import { currentDifficulty } from "./data/difficulty.js";
 import { RARITY } from "./data/items.js";
 import { ROOMS } from "./data/rooms.js";
 import { applyLoadout } from "./equipment.js";
-import { addPopup, addShake, burstParticles, registerCombo, spawnImpact, spawnPickup, spawnShock } from "./fx.js";
+import { addCallout, addPopup, addShake, burstParticles, registerCombo, spawnImpact, spawnPickup, spawnShock } from "./fx.js";
 import { rollLoot } from "./loot.js";
 import { gainExp } from "./progress.js";
 import { writeSave } from "./save.js";
@@ -19,6 +20,7 @@ export function bonusMul(e, backAttack, opts) {
   if (e.h > 2) mul += m.air;
   if (h.hp <= h.maxHp * 0.35) mul += m.lowHp;
   if (opts.skill) mul += m.skillDmg;
+  if (game.blessing) mul *= 1.15;
   if (e.staggeredT > 0) mul *= 1.3;
   return mul;
 }
@@ -70,6 +72,7 @@ export function strikeEnemy(e, opts, dir) {
       game.hitStop = Math.max(game.hitStop, 0.09);
       if (game.slowMoTimer <= 0) { game.slowMoTimer = 0.26; game.timeScale = 0.42; }
       addPopup(e.x, e.z - e.h - 82, "失衡破防!! 伤害+30%", "#ffd347", 1.32);
+      addCallout("BREAK!!", "失衡破防 +30%", "#ffd347");
       burstParticles(e.x, e.z, 34, 24, "#ffd347", 145, 200);
     }
   }
@@ -96,8 +99,13 @@ export function strikeEnemy(e, opts, dir) {
 
   const tag = crit ? `CRIT ${dmg}!` : `${dmg}`;
   addPopup(e.x, e.z - e.h - 46, tag, crit ? "#ffd347" : "#ffffff", crit ? 1.25 : 1.0);
-  if (counter) addPopup(e.x, e.z - e.h - 60, "COUNTER!", "#ff6b6b", 0.85);
-  else if (backAttack) addPopup(e.x, e.z - e.h - 60, "BACK!", "#66d9ff", 0.85);
+  if (counter) {
+    addPopup(e.x, e.z - e.h - 60, "COUNTER!", "#ff6b6b", 0.85);
+    addCallout("COUNTER!", "破招 +20%", "#ff6b7a");
+  } else if (backAttack) {
+    addPopup(e.x, e.z - e.h - 60, "BACK!", "#66d9ff", 0.85);
+    addCallout("BACK ATTACK", "背击 +15%", "#66d9ff");
+  }
 
   const fxColor = crit ? "#ffd347" : CLASSES[hero.classId].look?.spark || "#ff5263";
   burstParticles(e.x - dir * 6, e.z, e.h + 26, opts.heavy ? 12 : 6, fxColor, opts.heavy ? 135 : 95);
@@ -119,7 +127,7 @@ export function impactFeedback(results, opts, dir) {
   sfx.hit(!!opts.heavy, crit);
 }
 
-const goldMul = () => 1 + (game.hero?.mods?.gold || 0);
+const goldMul = () => (1 + (game.hero?.mods?.gold || 0)) * currentDifficulty(game.progress).rewardMul;
 
 function hitProps(hitIds, inRange, opts = null) {
   for (const p of game.props) {
@@ -251,6 +259,11 @@ export function awardExp(amount) {
 
 export function onEnemyKilled(e) {
   game.kills += 1;
+  if (game.progress?.stats) {
+    game.progress.stats.kills = (game.progress.stats.kills || 0) + 1;
+    if (e.type === "boss") game.progress.stats.boss1Kills = (game.progress.stats.boss1Kills || 0) + 1;
+    if (e.type === "frost_boss") game.progress.stats.boss2Kills = (game.progress.stats.boss2Kills || 0) + 1;
+  }
   const h = game.hero;
   const boss = isBossEnemy(e);
   const expGain = e.elite ? EXP_TABLE.elite : (EXP_TABLE[e.type] || 35);
@@ -300,7 +313,8 @@ function perfectDodge(hero) {
   hero.critNext = 2.5;
   if (game.slowMoTimer <= 0) { game.slowMoTimer = 0.35; game.timeScale = 0.35; }
   sfx.launch();
-  addPopup(hero.x, hero.z - 62, "完美闪避! 冷却重置", "#8fe4ff", 1.15);
+  addPopup(hero.x, hero.z - 62, "完美后跳! 冷却重置", "#8fe4ff", 1.15);
+  addCallout("PERFECT!", "完美后跳 · 必暴击", "#8fe4ff");
   burstParticles(hero.x, hero.z, 26, 18, "#8fe4ff", 120, 0);
 }
 

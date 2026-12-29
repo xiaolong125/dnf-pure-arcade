@@ -4,12 +4,12 @@ import { H, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
 import { SKILLS } from "./data/skills.js";
 import { LINK_WINDOW, activeSlot, skillCost } from "./equipment.js";
-import { CLASS_ORDER, TITLE_LAYOUT } from "./hud.js";
+import { CLASS_ORDER, TITLE_LAYOUT, VICTORY_LAYOUT } from "./hud.js";
 import { handleMenuKey, openMenu } from "./menu.js";
 import { currentClassId } from "./save.js";
 import { canvas } from "./screen.js";
 import { game } from "./state.js";
-import { continueFromOverlay, selectClass, startRun } from "./world.js";
+import { continueFromOverlay, flipVictoryCard, selectClass, startRun } from "./world.js";
 
 const isOverlay = () => ["title", "revive", "victory", "gameover"].includes(game.mode);
 export const isRotatedLandscape = () => document.body.classList.contains("rotated-landscape");
@@ -47,6 +47,21 @@ function handleCanvasTap(clientX, clientY) {
       }
     }
     continueFromOverlay();
+    return;
+  }
+  if (game.mode === "victory" && typeof clientX === "number" && typeof clientY === "number") {
+    const pt = canvasPointFromClient(clientX, clientY);
+    for (let i = 0; i < VICTORY_LAYOUT.cards.length; i++) {
+      const c = VICTORY_LAYOUT.cards[i];
+      if (pt.x >= c.x && pt.x <= c.x + c.w && pt.y >= c.y && pt.y <= c.y + c.h) {
+        flipVictoryCard(i);
+        return;
+      }
+    }
+    const b = VICTORY_LAYOUT.backBtn;
+    if (pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h) {
+      continueFromOverlay();
+    }
     return;
   }
   if (isOverlay()) continueFromOverlay();
@@ -142,6 +157,12 @@ window.addEventListener("keydown", (e) => {
     }
     if (e.code === "Enter" || e.code === "Space" || e.code === "KeyJ") {
       continueFromOverlay();
+      return;
+    }
+  }
+  if (game.mode === "victory" && !e.repeat) {
+    if (e.code === "Digit1" || e.code === "Digit2" || e.code === "Digit3" || e.code === "Digit4") {
+      flipVictoryCard(Number(e.code.slice(-1)) - 1);
       return;
     }
   }

@@ -1,13 +1,16 @@
 import { sfx } from "./audio.js";
 import { BGM_META, BGM_TRACKS, bgm } from "./bgm.js";
+import { awardExp } from "./combat.js";
 import { CLASSES } from "./data/classes.js";
+import { DIFFICULTIES, DIFFICULTY_ORDER, currentDifficulty } from "./data/difficulty.js";
 import { EQUIP_SLOTS, RARITY } from "./data/items.js";
 import { ROOMS } from "./data/rooms.js";
 import { SKILLS } from "./data/skills.js";
 import { applyLoadout, computeStats, equip, itemSkill, skillCooldown, skillCost } from "./equipment.js";
 import { releaseInput } from "./input.js";
-import { collectionStats, isUnlocked } from "./loot.js";
-import { FORGE_ATK, MAX_FORGE, buyForge, canEquip, expNeeded, forgeCost, level } from "./progress.js";
+import { allClassItems, collectLoot, collectionStats, isUnlocked } from "./loot.js";
+import { FORGE_ATK, MAX_FORGE, MAX_POTS, MAX_TOKENS, buyForge, canEquip, expNeeded, forgeCost, level } from "./progress.js";
+import { QUESTS, activeQuest, claimQuest, questState } from "./quests.js";
 import { exportSave, importSave, resetCurrent, writeSave } from "./save.js";
 import { game } from "./state.js";
 import { startRun, travelTo } from "./world.js";
@@ -17,15 +20,19 @@ const SLOT_IDS = Object.keys(EQUIP_SLOTS);
 const view = { atTown: false, page: "equip", slot: "weapon", index: 0, note: "" };
 
 const PAGES = {
-  equip: { name: "装备", rows: equipRows, footer: equipFooter },
+  equip: { name: "人物与背包", rows: equipRows, footer: equipFooter },
+  quests: { name: "冒险任务", rows: questRows, footer: questFooter },
+  shop: { name: "赛丽亚商店", rows: shopRows, footer: shopFooter },
+  difficulty: { name: "副本难度", rows: difficultyRows, footer: () => "提升难度会提高怪物血量与攻击，并大幅提升金币、经验与装备掉率。" },
   forge: { name: "凯丽强化", rows: forgeRows, footer: forgeFooter },
   travel: { name: "城镇传送", rows: travelRows, footer: () => "随时直达任意城镇或雪域前哨，状态自动补满。" },
   music: { name: "音乐包", rows: musicRows, footer: musicFooter },
   save: { name: "存档与模式", rows: saveRows, footer: () => "进度自动保存在当前浏览器中，建议定期导出备份。" },
 };
-const pageIds = () => (view.atTown ? Object.keys(PAGES) : ["equip"]);
+const pageIds = () => (view.atTown ? Object.keys(PAGES) : ["equip", "quests"]);
 
 const plusOf = (id) => (game.progress.forged[id] ? ` +${game.progress.forged[id]}` : "");
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
 
 function options(slot) {
   const { classId } = game.hero;
@@ -33,6 +40,40 @@ function options(slot) {
   return canEquip(classId, slot, null) ? [null, ...ids] : ids;
 }
 const canChangeGear = () => !!ROOMS[game.roomIdx].safe;
+
+// Crisp themed SVG icons for DNF equipment slots & inventory grid
+function itemSvg(slot, id, color = "#d8d0ea") {
+  if (!id) {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="#6f6687" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="7" stroke-dasharray="3 3"/><path d="M9 12h6"/></svg>`;
+  }
+  if (slot === "weapon") {
+    if (id.includes("revolver") || id.includes("pistol") || id.includes("shotgun") || id.includes("cannon")) {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h15l2 2-2 2h-7l-2 6H6l1.5-6H4z"/><circle cx="11.5" cy="12" r="1.4" fill="${color}"/></svg>`;
+    }
+    if (id.includes("gauntlet") || id.includes("greaves") || id.includes("gloves") || id.includes("claw")) {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 11V6a2 2 0 0 1 4 0v2m0-1a2 2 0 0 1 4 0v1m0 0a2 2 0 0 1 4 0v5a6 6 0 0 1-6 6h-2a5 5 0 0 1-5-5v-3z"/><path d="M7 14h10"/></svg>`;
+    }
+    if (id.includes("staff") || id.includes("wand") || id.includes("grimoire") || id.includes("orb")) {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20L15 10"/><path d="M14 4a5.5 5.5 0 1 0 6 6 4 4 0 1 1-6-6z" fill="${color}" fill-opacity="0.22"/></svg>`;
+    }
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 4l-4 1-8.5 8.5 4 4L19 9l1-5z" fill="${color}" fill-opacity="0.18"/><path d="M6.5 13.5L4 16l4 4 2.5-2.5M4 20l2.5-2.5"/></svg>`;
+  }
+  if (slot === "relic") {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12,3 20,12 12,21 4,12" fill="${color}" fill-opacity="0.2"/><circle cx="12" cy="12" r="2.6" fill="${color}"/></svg>`;
+  }
+  if (slot === "armor") {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 5-3.2 8.4-7 10-3.8-1.6-7-5-7-10V6l7-3z" fill="${color}" fill-opacity="0.2"/><path d="M12 7v9M8.5 10.5h7"/></svg>`;
+  }
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13.5" r="6.2"/><polygon points="12,3 15.5,7 12,9.5 8.5,7" fill="${color}" fill-opacity="0.35"/></svg>`;
+}
+
+// DNF-style Fame / Combat Power score for the Character Sheet header
+export function combatPower(stats, p) {
+  const m = stats.mods;
+  const bonus = 1 + m.skillDmg + m.back * 0.5 + m.air * 0.5 + m.weaponCd * 0.7 + m.mpCost * 0.4 + m.dodgeCd * 0.4 + m.lowHp * 0.4 + m.thorns * 0.15;
+  const forgePts = Object.values(p?.forged || {}).reduce((s, v) => s + v * 35, 0);
+  return Math.round((stats.atk * 28 + stats.maxHp * 1.4 + stats.maxMp * 1.8) * bonus + forgePts);
+}
 
 function forgeRows() {
   const p = game.progress, h = game.hero;
@@ -48,6 +89,7 @@ function forgeRows() {
         if (full) return "这把武器已强化至满级";
         if (!buyForge(h.classId, p, id)) return `金币不足，还差 ${cost - p.gold}`;
         applyLoadout(h);
+        sfx.forgeSuccess();
         return `强化成功！${item.name} 强化至 +${p.forged[id]}`;
       },
     };
@@ -63,34 +105,151 @@ function equipRows() {
   const h = game.hero, slot = view.slot;
   return options(slot).map((id) => {
     const item = EQUIP_SLOTS[slot].items[id];
+    const unlocked = !item || isUnlocked(game.progress, id);
     const act = () => {
+      if (!unlocked) return "刷宝模式下需打怪、开宝箱或击败 Boss 掉落解锁";
       if (!canChangeGear()) return "战斗中不能换装，请回到城镇或补给室";
       equip(h, slot, id);
       return "";
     };
-    const cls = h.loadout[slot] === id ? "worn" : "";
-    if (!item) return { cls, act, html: "<b>不装备</b>" };
-    if (!isUnlocked(game.progress, id)) {
-      const r = RARITY[item.rarity];
-      return { cls: "off", act: () => "刷宝模式下需打怪、开宝箱或击败 Boss 掉落解锁", html: `<b>🔒 ${item.name}</b><i style="color:${r.color}">${r.name} · 未获得</i><span>打怪、精英、宝箱或 Boss 掉落解锁（可在城镇→存档切换自由试玩）</span>` };
-    }
-    const r = RARITY[item.rarity], { key } = EQUIP_SLOTS[slot];
-    const skillLine = (k, sk) => (sk ? `<span class="skill"><kbd>${k}</kbd> ${sk.name}：${sk.desc}</span>` : "");
-    const atk = item.atk ? ` · 攻击 ${item.atk > 0 ? "+" : ""}${item.atk}` : "";
-    return { cls, act, html: `<b style="color:${r.color}">${item.name}${plusOf(id)}</b><i>${r.name}${atk}</i>
-      ${skillLine(key, SKILLS[itemSkill(item, h.classId)])}${skillLine("再按", SKILLS[item.skill2])}
-      ${item.desc ? `<span>${item.desc}</span>` : ""}` };
+    const cls = h.loadout[slot] === id ? "worn" : !unlocked ? "off" : "";
+    return { id, item, unlocked, cls, act };
   });
 }
 
 function equipFooter() {
-  const h = game.hero;
-  const next = computeStats(h.classId, { ...h.loadout, [view.slot]: options(view.slot)[view.index] }, game.progress);
-  const diff = (a, b) => (a === b ? `${a}` : `${a} → <em>${b}</em>`);
-  const skill = (slot) => `${SKILLS[h.slots[slot]].name}（${skillCost(h, h.slots[slot])} 蓝 / ${skillCooldown(h, slot).toFixed(1)} 秒）`;
-  const col = collectionStats(h.classId, game.progress);
+  const col = collectionStats(game.hero.classId, game.progress);
   const modeTag = game.progress.lootMode ? "刷宝解锁" : "全装试玩";
-  return `生命 ${diff(h.maxHp, next.maxHp)}　攻击 ${diff(h.atk, next.atk)}　图鉴 <em>${col.count}/${col.total}</em>（${modeTag}）<br>U ${skill("weapon")} → ${skill("weapon2")}　I ${skill("relic")}<br>职业技：K ${skill("launcher")} → ${skill("talent")}　O ${skill("awaken")}`;
+  return `图鉴收集 <em>${col.count}/${col.total}</em>（${modeTag}）　${canChangeGear() ? "安全区：点击或按 Enter 即可换装" : "战斗区：当前仅可查看属性与使用药水，回城镇可换装"}`;
+}
+
+function questRows() {
+  const p = game.progress;
+  return QUESTS.map((q) => {
+    const st = questState(q, p);
+    const badge = st.claimed ? `<i style="color:#7ef0a6">✓ 已完成</i>`
+      : st.ready ? `<i style="color:#ffd347">★ 可领取奖励！</i>`
+      : `<i>进度 ${st.cur}/${st.target}</i>`;
+    return {
+      cls: st.ready ? "worn" : st.claimed ? "off" : "",
+      html: `<b style="color:${st.ready ? "#ffd347" : st.claimed ? "#8f88a3" : "#f2ebff"}">${esc(q.title)}</b>${badge}<span>${esc(q.desc)} · 奖励：${q.gold} 金币 + ${q.exp} EXP</span>`,
+      act: () => {
+        if (st.claimed) return "该任务奖励已领取";
+        if (!st.ready) return `任务尚未达成（当前 ${st.cur}/${st.target}）`;
+        const res = claimQuest(q.id, p);
+        if (!res) return "";
+        awardExp(res.exp);
+        sfx.questClear();
+        return `任务「${q.title}」完成！获得 ${res.gold} 金币与 ${res.exp} 经验！`;
+      },
+    };
+  });
+}
+
+function questFooter() {
+  const p = game.progress;
+  const done = (p.claimedQuests || []).length;
+  return `已完成任务 <em>${done}/${QUESTS.length}</em>　持有金币 <em>${p.gold} G</em>　LV.${level(p)}`;
+}
+
+function shopRows() {
+  const p = game.progress, h = game.hero;
+  const wid = h.loadout.weapon, wItem = EQUIP_SLOTS.weapon.items[wid], wLv = p.forged[wid] || 0;
+  return [
+    {
+      cls: h.hpPots >= MAX_POTS || p.gold < 120 ? "off" : "",
+      html: `<b style="color:#ff8a96">生命药剂（红瓶）</b><i>120 金币 · 持有 ${h.hpPots}/${MAX_POTS}</i><span>战斗中按 1 立刻回复 45% 最大生命</span>`,
+      act: () => {
+        if (h.hpPots >= MAX_POTS) return "红瓶已携带满额";
+        if (p.gold < 120) return `金币不足，还差 ${120 - p.gold}`;
+        p.gold -= 120; h.hpPots += 1; sfx.shopBuy();
+        return "购买成功！红瓶 +1";
+      },
+    },
+    {
+      cls: h.mpPots >= MAX_POTS || p.gold < 100 ? "off" : "",
+      html: `<b style="color:#82cbff">魔法药剂（蓝瓶）</b><i>100 金币 · 持有 ${h.mpPots}/${MAX_POTS}</i><span>战斗中按 2 立刻回复 55% 最大魔力</span>`,
+      act: () => {
+        if (h.mpPots >= MAX_POTS) return "蓝瓶已携带满额";
+        if (p.gold < 100) return `金币不足，还差 ${100 - p.gold}`;
+        p.gold -= 100; h.mpPots += 1; sfx.shopBuy();
+        return "购买成功！蓝瓶 +1";
+      },
+    },
+    {
+      cls: game.tokens >= MAX_TOKENS || p.gold < 350 ? "off" : "",
+      html: `<b style="color:#9fe8ff">复活币</b><i>350 金币 · 持有 ${game.tokens}/${MAX_TOKENS}</i><span>阵亡时原地满血满蓝复活并震飞周围敌人</span>`,
+      act: () => {
+        if (game.tokens >= MAX_TOKENS) return "复活币已达到上限";
+        if (p.gold < 350) return `金币不足，还差 ${350 - p.gold}`;
+        p.gold -= 350; game.tokens += 1; sfx.shopBuy();
+        return "购买成功！复活币 +1";
+      },
+    },
+    {
+      cls: game.blessing ? "worn" : p.gold < 400 ? "off" : "",
+      html: `<b style="color:#ffe275">神圣祝福药剂</b><i>${game.blessing ? "已生效" : "400 金币"}</i><span>本局刷图全伤害 +15%，持续至通关或返回城镇</span>`,
+      act: () => {
+        if (game.blessing) return "神圣祝福已经生效中";
+        if (p.gold < 400) return `金币不足，还差 ${400 - p.gold}`;
+        p.gold -= 400; game.blessing = true; sfx.potion();
+        return "饮用成功！本局伤害 +15%！";
+      },
+    },
+    {
+      cls: p.gold < 450 ? "off" : "",
+      html: `<b style="color:#ffcf40">🏺 土罐 · 随机装备袖珍罐</b><i>450 金币</i><span>DNF 招牌开罐！随机开出本职业稀有或史诗装备（重复自动折算金币）</span>`,
+      act: () => {
+        if (p.gold < 450) return `金币不足，还差 ${450 - p.gold}`;
+        p.gold -= 450;
+        const pool = allClassItems(h.classId).filter((x) => x.item.rarity !== "common");
+        const owned = new Set(p.unlocked || []);
+        const fresh = pool.filter((x) => !owned.has(x.id));
+        const src = fresh.length ? fresh : pool;
+        const pick = src[Math.floor(Math.random() * src.length)];
+        const res = collectLoot(p, pick.id);
+        sfx.epicBeam();
+        return res?.isNew
+          ? `★ 欧皇开罐！获得 [${res.rarity.name}] ${res.item.name}（已收入背包）！`
+          : `开出 [${res.rarity.name}] ${res.item.name}（已拥有，折算返还 ${res.bonusGold} 金币）`;
+      },
+    },
+    {
+      cls: wLv >= MAX_FORGE || p.gold < 600 ? "off" : "",
+      html: `<b style="color:#d66bff">凯丽直通强化券 (+1)</b><i>${wLv >= MAX_FORGE ? "当前武器已满级" : "600 金币"}</i><span>无视阶段费用，立刻令「${esc(wItem?.name || "当前武器")}」强化 +1（当前 +${wLv}）</span>`,
+      act: () => {
+        if (wLv >= MAX_FORGE) return "当前武器已达最高 +12";
+        if (p.gold < 600) return `金币不足，还差 ${600 - p.gold}`;
+        p.gold -= 600;
+        p.forged[wid] = wLv + 1;
+        applyLoadout(h);
+        sfx.forgeSuccess();
+        return `强化券生效！${wItem?.name} 强化至 +${wLv + 1}！`;
+      },
+    },
+  ];
+}
+
+function shopFooter() {
+  const p = game.progress;
+  return `欢迎光临赛丽亚旅馆！当前持有 <em>${p.gold} 金币</em>　复活币 <em>x${game.tokens}</em>`;
+}
+
+function difficultyRows() {
+  const cur = currentDifficulty(game.progress).id;
+  const lv = level(game.progress);
+  return DIFFICULTY_ORDER.map((id) => {
+    const d = DIFFICULTIES[id];
+    return {
+      cls: cur === id ? "worn" : "",
+      html: `<b style="color:${d.color}">${d.name} · ${d.tag}</b><i>推荐 LV.${d.recLv}${lv < d.recLv ? " (越级挑战)" : ""} · 收益 ×${d.rewardMul.toFixed(1)}</i><span>${d.desc}</span>`,
+      act: () => {
+        game.progress.difficulty = id;
+        sfx.coin();
+        return `副本难度已切换为「${d.name}」（进入地牢房间生效）`;
+      },
+    };
+  });
 }
 
 function travelRows() {
@@ -107,8 +266,6 @@ function travelRows() {
     },
   }));
 }
-
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
 
 function musicRows() {
   const rows = BGM_TRACKS.map((id) => {
@@ -218,6 +375,29 @@ function saveRows() {
   ];
 }
 
+function useMenuPotion(kind) {
+  const h = game.hero;
+  if (!h) return;
+  if (kind === "hp") {
+    if (h.hpPots <= 0) { view.note = "红瓶已用完"; return; }
+    if (h.hp >= h.maxHp) { view.note = "当前生命已满"; return; }
+    h.hpPots -= 1;
+    const heal = Math.round(h.maxHp * 0.45);
+    h.hp = Math.min(h.maxHp, h.hp + heal);
+    h.lagHp = h.hp;
+    sfx.potion();
+    view.note = `使用了生命药剂，恢复 ${heal} 点 HP`;
+  } else if (kind === "mp") {
+    if (h.mpPots <= 0) { view.note = "蓝瓶已用完"; return; }
+    if (h.mp >= h.maxMp) { view.note = "当前魔力已满"; return; }
+    h.mpPots -= 1;
+    const rec = Math.round(h.maxMp * 0.55);
+    h.mp = Math.min(h.maxMp, h.mp + rec);
+    sfx.potion();
+    view.note = `使用了魔法药剂，恢复 ${rec} 点 MP`;
+  }
+}
+
 function openPage(page) {
   if (view.page === "music" && page !== "music") bgm.setPreview(null);
   view.page = page;
@@ -229,12 +409,12 @@ function openSlot(slot) {
   openPage("equip");
 }
 
-export function openMenu(atTown) {
+export function openMenu(atTown, startPage = null) {
   if (game.mode !== "play") return;
   game.mode = "menu";
-  view.atTown = atTown;
+  view.atTown = atTown || canChangeGear();
   releaseInput();
-  openPage(atTown ? "forge" : "equip");
+  openPage(startPage || (atTown ? "forge" : "equip"));
   panel.hidden = false;
   draw();
 }
@@ -247,12 +427,15 @@ export function closeMenu() {
 }
 
 export function toggleMenu() {
-  if (game.mode === "menu") closeMenu(); else openMenu(canChangeGear());
+  if (game.mode === "menu") closeMenu();
+  else openMenu(canChangeGear(), "equip");
 }
 
 function choose(index) {
+  const rows = PAGES[view.page].rows();
+  if (index < 0 || index >= rows.length) return;
   view.index = index;
-  view.note = PAGES[view.page].rows()[index].act();
+  view.note = rows[index].act();
   if (game.mode !== "menu") return;
   writeSave();
   draw();
@@ -274,29 +457,207 @@ export function handleMenuKey(code) {
   draw();
 }
 
-function draw() {
-  const h = game.hero, page = PAGES[view.page], rows = page.rows();
-  const tabs = pageIds().map((id) => `<button data-page="${id}" class="${id === view.page ? "on" : ""}">${PAGES[id].name}</button>`).join("");
-  const slots = view.page !== "equip" ? "" : `<nav>${SLOT_IDS.map((s) => {
+function renderCharacterAndBag(rows) {
+  const h = game.hero, p = game.progress, cls = CLASSES[h.classId];
+  const lv = level(p), need = expNeeded(lv);
+  const expPct = Math.min(100, Math.round(((p.exp || 0) / Math.max(1, need)) * 100));
+  const curStats = computeStats(h.classId, h.loadout, p);
+  const selRow = rows[view.index] || rows[0];
+  const previewLoadout = selRow && selRow.unlocked ? { ...h.loadout, [view.slot]: selRow.id } : h.loadout;
+  const nextStats = computeStats(h.classId, previewLoadout, p);
+  const fame = combatPower(curStats, p);
+
+  const fmtDiff = (a, b, suffix = "") => {
+    if (a === b) return `<b>${a}${suffix}</b>`;
+    const clsName = b > a ? "hi" : "dn";
+    return `<b class="${clsName}">${a} → ${b}${suffix}</b>`;
+  };
+  const pct = (v) => `${Math.round(v * 100)}%`;
+
+  // Left-side paperdoll equipped slot button
+  const pdSlot = (slot) => {
+    const id = h.loadout[slot];
+    const item = id ? EQUIP_SLOTS[slot].items[id] : null;
+    const rar = item ? item.rarity : "common";
+    const col = item ? RARITY[rar].color : "#7e7496";
+    const plus = id && p.forged[id] ? `<span class="plus-tag">+${p.forged[id]}</span>` : "";
+    return `<button class="pd-slot rar-${rar}${slot === view.slot ? " on" : ""}" data-slot="${slot}">
+      ${plus}
+      <small>${EQUIP_SLOTS[slot].name}</small>
+      <div class="item-ico">${itemSvg(slot, id, col)}</div>
+      <span class="pd-name" style="color:${col}">${item ? esc(item.name) : "未装备"}</span>
+    </button>`;
+  };
+
+  const m = curStats.mods;
+  const modRow = (label, valStr, active) => `<div class="stat-row"><span>${label}</span><b class="${active ? "mod-on" : ""}">${valStr}</b></div>`;
+  const skillTag = (slotKey) => {
+    const sk = SKILLS[h.slots[slotKey]];
+    return `${sk.name}(${skillCost(h, h.slots[slotKey])}蓝/${skillCooldown(h, slotKey).toFixed(1)}s)`;
+  };
+
+  const charSheetHtml = `<section class="char-sheet">
+    <div class="char-head">
+      <div class="char-title"><b>${esc(cls.name)}</b><span class="lv-pill">LV.${lv}</span></div>
+      <span class="fame-pill">战力 ${fame}</span>
+    </div>
+    <div class="exp-wrap">
+      <div class="exp-bar"><i style="width:${expPct}%"></i></div>
+      <div class="exp-meta"><span>EXP ${p.exp} / ${need}</span><span>通关 ${p.clears} 次</span></div>
+    </div>
+    <div class="paperdoll">
+      <div class="pd-col">${pdSlot("weapon")}${pdSlot("armor")}</div>
+      <div class="pd-center">
+        <img class="pd-port" src="assets/portraits/${esc(h.classId)}.png" alt="${esc(cls.name)}" />
+        <div class="pd-grad"></div>
+        <div class="pd-role">${esc(cls.role)}</div>
+      </div>
+      <div class="pd-col">${pdSlot("relic")}${pdSlot("ring")}</div>
+    </div>
+    <div class="stat-section-title"><span>人物属性面板</span><small style="color:#9c90b8">HP ${Math.ceil(h.hp)}/${h.maxHp} · MP ${Math.floor(h.mp)}/${h.maxMp}</small></div>
+    <div class="stat-grid">
+      <div class="stat-row"><span>攻击力</span>${fmtDiff(curStats.atk, nextStats.atk)}</div>
+      <div class="stat-row"><span>生命上限</span>${fmtDiff(curStats.maxHp, nextStats.maxHp)}</div>
+      <div class="stat-row"><span>魔法上限</span><b>${curStats.maxMp}</b></div>
+      <div class="stat-row"><span>移速/冲刺</span><b>${cls.walk[0]}/${cls.run[0]}</b></div>
+      <div class="stat-row"><span>基础暴击</span><b>24%</b></div>
+      ${modRow("技能增伤", `+${(m.skillDmg * 100).toFixed(1)}%`, m.skillDmg > 0)}
+      ${modRow("背击增伤", `+${pct(m.back)}`, m.back > 0)}
+      ${modRow("浮空增伤", `+${pct(m.air)}`, m.air > 0)}
+      ${modRow("战技减CD", `-${pct(m.weaponCd)}`, m.weaponCd > 0)}
+      ${modRow("技能减蓝", `-${pct(m.mpCost)}`, m.mpCost > 0)}
+      ${modRow("后跳减CD", `-${pct(m.dodgeCd)}`, m.dodgeCd > 0)}
+      ${modRow("金币/经验", `+${pct(m.gold)}`, m.gold > 0)}
+      ${modRow("击杀回蓝", `+${m.killMp} MP`, m.killMp > 0)}
+      ${modRow("近战反伤", pct(m.thorns), m.thorns > 0)}
+    </div>
+    <div class="skill-strip">
+      <div><kbd>K</kbd> ${skillTag("launcher")} → ${SKILLS[h.slots.talent].name}</div>
+      <div><kbd>U</kbd> ${skillTag("weapon")} → ${SKILLS[h.slots.weapon2].name}</div>
+      <div><kbd>I</kbd> ${skillTag("relic")}　<kbd>O</kbd> ${skillTag("awaken")}</div>
+    </div>
+  </section>`;
+
+  // Right-side Backpack Category Tabs
+  const navHtml = `<nav>${SLOT_IDS.map((s) => {
+    const opts = options(s).filter(Boolean);
+    const ownedCnt = opts.filter((id) => isUnlocked(p, id)).length;
     const worn = EQUIP_SLOTS[s].items[h.loadout[s]];
-    return `<button data-slot="${s}" class="${s === view.slot ? "on" : ""}"><small>${EQUIP_SLOTS[s].name}</small>${worn ? worn.name : "空"}</button>`;
+    return `<button data-slot="${s}" class="${s === view.slot ? "on" : ""}"><small>${EQUIP_SLOTS[s].name} (${ownedCnt}/${opts.length})</small>${worn ? esc(worn.name) : "空"}</button>`;
   }).join("")}</nav>`;
+
+  // Right-side Visual Backpack Grid
+  const gridHtml = `<div class="bag-grid">${rows.map((r, i) => {
+    const item = r.item;
+    const rar = item ? item.rarity : "common";
+    const col = item ? RARITY[rar].color : "#9a91ad";
+    const plus = r.id && p.forged[r.id] ? `<span class="tag-plus">+${p.forged[r.id]}</span>` : "";
+    const wornTag = h.loadout[view.slot] === r.id ? `<span class="tag-worn">已装备</span>` : "";
+    const subTxt = !item ? "清空此装备栏" : !r.unlocked ? "🔒 未获得" : item.atk ? `攻击 ${item.atk > 0 ? "+" : ""}${item.atk}` : RARITY[rar].name;
+    return `<button class="bag-cell rar-${rar} ${r.cls || ""}${i === view.index ? " cursor" : ""}" data-i="${i}">
+      <div class="cell-top">
+        <div class="item-ico">${itemSvg(view.slot, r.id, r.unlocked ? col : "#6f6687")}</div>
+        <div class="cell-meta">
+          <b style="color:${r.unlocked ? col : "#8e85a6"}">${!r.unlocked ? "🔒 " : ""}${item ? esc(item.name) : "不装备"}</b>
+          <small>${subTxt}</small>
+        </div>
+      </div>
+      <div class="cell-badges">${wornTag}${plus}${item ? `<span class="tag-rar" style="color:${col}">${RARITY[rar].name}</span>` : ""}</div>
+    </button>`;
+  }).join("")}</div>`;
+
+  // Selected Item Inspector Card
+  let inspHtml = "";
+  if (selRow) {
+    const item = selRow.item;
+    const isWorn = h.loadout[view.slot] === selRow.id;
+    if (!item) {
+      inspHtml = `<div class="inspector">
+        <div class="insp-head"><b>卸下当前${EQUIP_SLOTS[view.slot].name}</b>${isWorn ? `<span class="tag-worn">当前</span>` : ""}</div>
+        <div class="insp-desc">卸下后将移除该部位附带的词条加成。</div>
+        <div class="insp-actions">${canChangeGear() && !isWorn ? `<button class="btn primary" data-i="${view.index}">卸下装备 (Enter)</button>` : ""}</div>
+      </div>`;
+    } else {
+      const rar = RARITY[item.rarity];
+      const slotKey = EQUIP_SLOTS[view.slot].key;
+      const sk1 = SKILLS[itemSkill(item, h.classId)];
+      const sk2 = SKILLS[item.skill2];
+      const atkDelta = nextStats.atk - curStats.atk;
+      const hpDelta = nextStats.maxHp - curStats.maxHp;
+      const diffParts = [];
+      if (atkDelta !== 0) diffParts.push(`攻击 ${atkDelta > 0 ? `+${atkDelta}` : atkDelta}`);
+      if (hpDelta !== 0) diffParts.push(`生命 ${hpDelta > 0 ? `+${hpDelta}` : hpDelta}`);
+      inspHtml = `<div class="inspector">
+        <div class="insp-head">
+          <b style="color:${rar.color}">[${rar.name}] ${esc(item.name)}${plusOf(selRow.id)}</b>
+          <span style="font-size:11px;color:${atkDelta >= 0 && hpDelta >= 0 ? "#7ef0a6" : "#ff9aa3"}">${diffParts.length ? `替换预览：${diffParts.join(" · ")}` : isWorn ? "当前穿戴中" : "属性持平"}</span>
+        </div>
+        ${sk1 ? `<div class="insp-skill"><kbd>${slotKey}</kbd> <b>${sk1.name}</b>：${sk1.desc}</div>` : ""}
+        ${sk2 ? `<div class="insp-skill"><kbd>再按</kbd> <b>${sk2.name}</b>：${sk2.desc}</div>` : ""}
+        <div class="insp-desc">${!selRow.unlocked ? "🔒 刷宝解锁模式：通过击杀怪物、开启宝箱或击败领主掉落解锁。" : esc(item.desc || "佩戴后立刻生效对应技能与属性。")}</div>
+        <div class="insp-actions">
+          ${canChangeGear() && selRow.unlocked && !isWorn ? `<button class="btn primary" data-i="${view.index}">装备此物品 (Enter)</button>` : ""}
+          ${view.atTown && view.slot === "weapon" && selRow.unlocked ? `<button class="btn" data-page="forge">前往凯丽强化 →</button>` : ""}
+        </div>
+      </div>`;
+    }
+  }
+
+  // Consumables & Currency Pocket Bar
+  const pocketHtml = `<div class="pocket-bar">
+    <div class="pocket-items">
+      <button class="pocket-btn" data-pot="hp" ${h.hpPots <= 0 || h.hp >= h.maxHp ? "disabled" : ""} title="立刻回复 45% HP">
+        <img src="assets/props/hp.png" alt="HP"/>红瓶 x${h.hpPots}/${MAX_POTS}
+      </button>
+      <button class="pocket-btn" data-pot="mp" ${h.mpPots <= 0 || h.mp >= h.maxMp ? "disabled" : ""} title="立刻回复 55% MP">
+        <img src="assets/props/mp.png" alt="MP"/>蓝瓶 x${h.mpPots}/${MAX_POTS}
+      </button>
+    </div>
+    <div class="pocket-stat">
+      <span>复活币 <em>x${game.tokens}</em></span>
+      <span>金币 <em>${p.gold} G</em></span>
+    </div>
+  </div>`;
+
+  return `<div class="char-layout">
+    ${charSheetHtml}
+    <section class="bag-pane">
+      ${navHtml}
+      ${gridHtml}
+      ${inspHtml}
+      ${pocketHtml}
+    </section>
+  </div>`;
+}
+
+function draw() {
+  const page = PAGES[view.page], rows = page.rows();
+  if (view.index >= rows.length) view.index = Math.max(0, rows.length - 1);
+  const readyQuest = activeQuest(game.progress)?.ready;
+  const tabs = pageIds().map((id) => {
+    const dot = id === "quests" && readyQuest ? `<span style="color:#ffd347;margin-left:3px;">●</span>` : "";
+    return `<button data-page="${id}" class="${id === view.page ? "on" : ""}">${PAGES[id].name}${dot}</button>`;
+  }).join("");
+  const body = view.page === "equip"
+    ? renderCharacterAndBag(rows)
+    : `<div class="list">${rows.map((r, i) => `<button class="item ${r.cls || ""}${i === view.index ? " cursor" : ""}" data-i="${i}">${r.html}</button>`).join("")}</div>`;
+
   panel.innerHTML = `<div class="box">
     <header><div class="tabs">${tabs}</div><button class="btn" data-close>关闭 (B)</button></header>
-    ${slots}
-    <div class="list">${rows.map((r, i) => `<button class="item ${r.cls || ""}${i === view.index ? " cursor" : ""}" data-i="${i}">${r.html}</button>`).join("")}</div>
-    <footer>${view.note || game.saveNotice ? `<strong></strong>` : ""}${page.footer()}<small>${pageIds().length > 1 ? "Tab 换页　" : ""}方向键选择　Enter 确认　B 关闭</small></footer>
+    ${body}
+    <footer>${view.note || game.saveNotice ? `<strong></strong>` : ""}${page.footer()}<small>${pageIds().length > 1 ? "Tab 换页　" : ""}方向键选择　Enter 装备/确认　B 关闭</small></footer>
   </div>`;
   const note = panel.querySelector("footer strong");
   if (note) note.textContent = view.note || game.saveNotice;
-  panel.querySelector(".cursor")?.scrollIntoView({ block: "nearest" });
+  panel.querySelector(".cursor")?.scrollIntoView?.({ block: "nearest" });
 }
 
 panel.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) { if (e.target === panel) closeMenu(); return; }
   if (b.dataset.close !== undefined) closeMenu();
+  else if (b.dataset.pot) { useMenuPotion(b.dataset.pot); draw(); }
   else if (b.dataset.page) { openPage(b.dataset.page); draw(); }
   else if (b.dataset.slot) { openSlot(b.dataset.slot); draw(); }
-  else choose(+b.dataset.i);
+  else if (b.dataset.i !== undefined) choose(+b.dataset.i);
 });

@@ -141,6 +141,25 @@ class SoundEngine {
     this._tone("sine", 330, 660, 0.22, 0.12);
     this._tone("triangle", 495, 990, 0.26, 0.10, 0.07);
   }
+  cardFlip() {
+    this._noise(0.06, 0.10, 1800, 5600);
+    this._tone("triangle", 660, 1320, 0.12, 0.11);
+    this._tone("sine", 990, 1480, 0.16, 0.09, 0.06);
+  }
+  forgeSuccess() {
+    this._tone("triangle", 523.25, 1046.5, 0.14, 0.13);
+    this._tone("sine", 783.99, 1567.98, 0.24, 0.12, 0.08);
+    this._tone("sine", 1046.5, 2093, 0.34, 0.09, 0.16);
+  }
+  questClear() {
+    [587.33, 739.99, 880, 1174.66].forEach((f, i) => {
+      this._tone("triangle", f, f, 0.26, 0.10, i * 0.07);
+    });
+  }
+  shopBuy() {
+    this._tone("sine", 880, 1174.66, 0.09, 0.10);
+    this._tone("sine", 1174.66, 1567.98, 0.12, 0.09, 0.06);
+  }
 }
 
 export const sfx = new SoundEngine();

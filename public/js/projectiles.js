@@ -155,9 +155,9 @@ export function renderProjectile(p, front = false) {
   ctx.translate(Math.round(p.x - p.dir * 26 - game.camX), Math.round(p.z - k.up));
   if (p.dir < 0) ctx.scale(-1, 1);
   ctx.globalAlpha = Math.min(1, p.left / 60);
-  ctx.drawImage(frame, -SLASH_SIZE / 2, -SLASH_SIZE / 2);
+  ctx.drawImage(frame, -SLASH_SIZE / 2, -SLASH_SIZE / 2, SLASH_SIZE, SLASH_SIZE);
   ctx.globalCompositeOperation = "lighter";
-  ctx.globalAlpha *= 0.5;
-  ctx.drawImage(frame, -SLASH_SIZE / 2, -SLASH_SIZE / 2);
+  ctx.globalAlpha *= 0.55;
+  ctx.drawImage(frame, -SLASH_SIZE / 2, -SLASH_SIZE / 2, SLASH_SIZE, SLASH_SIZE);
   ctx.restore();
 }
