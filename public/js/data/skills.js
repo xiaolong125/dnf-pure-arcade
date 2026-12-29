@@ -148,7 +148,7 @@ export const SKILLS = {
     start: [["push", 160], ["leap", 190], ["sfx", "jump"], ["popup", 62, "崩山击!", "#ff425e", 1.18]],
     land: {
       fx: [
-        ["stop"], ["sfx", "bloodBoom"], ["shake", 9.5], ["touchdown"], ["slash", "bloodMountain", 0.64], ["shock", 36, 98],
+        ["stop"], ["sfx", "bloodBoom"], ["shake", 9.5], ["touchdown"], ["slash", "bloodMountain", 0.64],
         ["burst", 36, 10, 34, "#ff1838", 180, 320], ["burst", 36, 6, 18, "#ff8260", 145, 260],
       ],
       hit: { reach: 102, back: 32, zTol: 44, mult: 3.1, kbX: 130, launch: 235, heavy: true, breakArmor: true, hitStop: 0.13, shake: 9.5, status: { burn: 2.5 } },
@@ -173,7 +173,7 @@ export const SKILLS = {
   awaken: {
     name: "魔狱血刹", short: "血刹", icon: "煞", desc: "狱血魔神觉醒！魔狱血魔巨剑贯落血海，冲天血柱连环喷发", cd: 12.0, mp: 35, color: "#ff1c3c",
     sprite: { first: "windup", until: 0.24, then: "slam" }, armor: true, invuln: 0.92, drag: 0,
-    start: [["stop"], ["dim", 0.70], ["sfx", "awaken"], ["shake", 7], ["slash", "bloodAwaken", 0.96], ["popup", 68, "魔狱血刹!!", "#ff3858", 1.4]],
+    start: [["stop"], ["dim", 0.70], ["sfx", "awaken"], ["shake", 7], ["slash", "bloodAwaken", 1.35], ["popup", 68, "魔狱血刹!!", "#ff3858", 1.4]],
     chargeUntil: 0.22,
     events: [{ at: 0.24, fx: [["sfx", "bloodBoom"], ["shake", 11.5], ["flash", 0.24], ["shock", 96, 118], ["burst", 96, 16, 36, "#ff1838", 195, 260], ["pillars"]] }],
     end: 0.76,
@@ -716,13 +716,17 @@ export const SKILLS = {
     linkAt: 0.46, end: 0.52,
   },
   swd_blaze: {
-    name: "鲜血暴掠", short: "血爆", icon: "爆", cd: 7, mp: 20, color: "#ff5c38", desc: "插剑入地，炽炎血气从身边向两侧炸开并灼烧",
+    name: "鲜血暴掠", short: "血爆", icon: "爆", cd: 7, mp: 20, color: "#ff2a4d", desc: "插剑入地引爆两侧沸腾血气熔岩火山，灼烧敌人",
     sprite: { first: "windup", until: 0.12, then: "slam" }, armor: true, drag: 0,
-    start: [["popup", 62, "鲜血暴掠!", "#ff785a", 1.1]],
-    events: [38, 84].map((dx, i) => ({ at: 0.12 + i * 0.12, fx: [["sfx", "slam"], ["shake", 5], ...[dx, -dx].flatMap((side) => [
-      ["burst", side, 8, 14, "#ff5238", 130, 200],
-      ["eruption", side, { mult: 2.5, kbX: 40, launch: 150, heavy: true, hitStop: 0.04, pal: FIRE, status: { burn: 3 } }],
-    ])] })),
+    start: [["popup", 62, "鲜血暴掠!", "#ff425e", 1.15]],
+    events: [38, 84].map((dx, i) => ({ at: 0.12 + i * 0.12, fx: [
+      ["sfx", "bloodBoom"], ["shake", 6.5],
+      ...(i === 0 ? [["slash", "outrageBreak", 0.56]] : []),
+      ...[dx, -dx].flatMap((side) => [
+        ["burst", side, 8, 14, "#ff1e3c", 130, 200],
+        ["eruption", side, { mult: 2.5, kbX: 40, launch: 150, heavy: true, hitStop: 0.04, pal: FIRE, status: { burn: 3 } }],
+      ]),
+    ] })),
     end: 0.46,
   },
   swd_frost: {

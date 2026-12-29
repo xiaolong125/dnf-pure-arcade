@@ -202,8 +202,8 @@ function renderAwakeningCutIn() {
   ctx.save();
   ctx.globalAlpha = alpha;
 
-  // Slanted full-width dark energy band across mid-upper screen
-  const bandTop = 58, bandH = 104, skew = 26;
+  // Slanted full-width dark energy band across upper screen (leaves battlefield & Awakening VFX unobstructed!)
+  const bandTop = 32, bandH = 88, skew = 24;
   const slideX = (1 - easeOut) * -120 + (1 - exit) * 90;
 
   ctx.save();
@@ -276,24 +276,24 @@ function renderAwakeningCutIn() {
   const tx = 224 - slideX * 0.45;
   ctx.textAlign = "left";
   // Badge
-  roundRectPath(tx, bandTop + 18, 94, 13.5, 2.5);
+  roundRectPath(tx, bandTop + 12, 94, 13.5, 2.5);
   ctx.fillStyle = c.accent; ctx.fill();
   ctx.lineWidth = 0.7; ctx.strokeStyle = "#ffd347"; ctx.stroke();
   ctx.fillStyle = "#ffffff"; ctx.font = monoFont(7.2, true);
-  ctx.fillText("AWAKENING · 觉醒", tx + 7, bandTop + 27.2);
+  ctx.fillText("AWAKENING · 觉醒", tx + 7, bandTop + 21.2);
 
   // Huge bold italic skill title
-  ctx.font = `italic ${uiFont(24, true)}`;
+  ctx.font = `italic ${uiFont(23, true)}`;
   ctx.lineWidth = 3.2; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(10, 4, 16, 0.96)";
-  ctx.strokeText(`${c.title}!!`, tx, bandTop + 62);
-  ctx.fillStyle = linearGrad(tx, bandTop + 36, tx, bandTop + 66, [
+  ctx.strokeText(`${c.title}!!`, tx, bandTop + 53);
+  ctx.fillStyle = linearGrad(tx, bandTop + 28, tx, bandTop + 58, [
     [0, "#ffffff"], [0.45, "#ffe985"], [0.85, c.accent], [1, "#ff2e4c"],
   ], "#ffd347");
-  ctx.fillText(`${c.title}!!`, tx, bandTop + 62);
+  ctx.fillText(`${c.title}!!`, tx, bandTop + 53);
 
   // Subtitle
-  ctx.fillStyle = "#e6ddf5"; ctx.font = monoFont(7.8, true);
-  ctx.fillText(c.sub, tx + 2, bandTop + 77);
+  ctx.fillStyle = "#e6ddf5"; ctx.font = monoFont(7.6, true);
+  ctx.fillText(c.sub, tx + 2, bandTop + 68);
   ctx.restore();
 
   // Initial impact white flash on cut-in entry

@@ -99,7 +99,7 @@ function startAction(id) {
       sub: AWAKEN_SUBS[h.classId] || "AWAKENING",
       accent: CLASSES[h.classId]?.accent || "#ffd347",
       age: 0,
-      dur: 1.05,
+      dur: 0.56,
     };
   }
   if (SKILLS[id]) {

@@ -111,14 +111,14 @@ function registerSprite(grp, name, meta, source) {
     return;
   }
   if (meta.hd) {
-    if (grp === "props") {
+    if (grp === "props" || grp === "vfx") {
       IMG[grp][name] = {
         img: source,
         w: meta.w, h: meta.h,
         ax: meta.ax ?? meta.w / 2,
         ay: meta.ay ?? meta.h - 1,
         scale: 1,
-        flash: makeTintedCanvas(source, "#ffffff"),
+        flash: grp === "props" ? makeTintedCanvas(source, "#ffffff") : null,
       };
       return;
     }
@@ -404,7 +404,7 @@ export function loadAllAssets(onProgress) {
       console.warn(`Sprite failed to load, using placeholder: assets/${grp}/${name}.png`);
       done(makePlaceholderCanvas(meta.w, meta.h), true);
     };
-    const ver = typeof location !== "undefined" && location?.protocol?.startsWith("http") ? "?v=20261229b18" : "";
+    const ver = typeof location !== "undefined" && location?.protocol?.startsWith("http") ? "?v=20261229b19" : "";
     im.src = `assets/${grp}/${name}.png${ver}`;
   }));
   return Promise.all(jobs);

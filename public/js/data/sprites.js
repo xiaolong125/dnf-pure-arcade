@@ -135,4 +135,11 @@ export const SPRITES = {
     portal_dungeon: { w: 68, h: 96, ax: 34.0, ay: 91.0, hd: true },
     portal_town: { w: 66, h: 96, ax: 33.0, ay: 91.0, hd: true },
   },
+  vfx: {
+    gore_cross:     { w: 112, h: 112, ax: 56,  ay: 56,  hd: true },
+    outrage_break:  { w: 186, h: 140, ax: 93,  ay: 120, hd: true },
+    blood_mountain: { w: 204, h: 72,  ax: 102, ay: 56,  hd: true },
+    blood_vortex:   { w: 122, h: 118, ax: 61,  ay: 59,  hd: true },
+    blood_sword:    { w: 176, h: 62,  ax: 38,  ay: 31,  hd: true },
+  },
 };
