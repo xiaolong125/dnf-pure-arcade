@@ -229,17 +229,28 @@ test("星辉魔女：骑杖飞行、站定回蓝、冰刺/火球/冰环/连锁�
   assert.equal(canEquip("mage", "weapon", "thunder_grimoire"), true);
 });
 
-test("BGM 合成器：五首曲目调度正常、无非法频率且 N 键可切换静音", () => {
+test("BGM 引擎：七首场景曲目调度正常、支持本地自定义音乐源切换且 N 键可静音", async () => {
   sfx.unlock();
   bgm.setMuted(false);
+  assert.equal(BGM_TRACKS.length, 7);
+  assert.ok(BGM_TRACKS.includes("frost_dungeon") && BGM_TRACKS.includes("frost_boss"));
   for (const track of BGM_TRACKS) {
-    bgm.setTrack(track, track === "boss" ? 1.1 : 1);
+    bgm.setTrack(track, track === "boss" || track === "frost_boss" ? 1.1 : 1);
     for (let i = 0; i < 8; i++) {
       bgm.nextTime -= 0.15;
       bgm.update();
     }
     assert.equal(bgm.trackId, track);
+    assert.equal(bgm.trackSource(track).kind, "synth");
   }
+  await bgm.setCustomTrack("camp", new Blob(["fake-audio"], { type: "audio/mpeg" }), "seria.mp3");
+  assert.deepEqual(bgm.trackSource("camp"), { kind: "custom", name: "seria.mp3" });
+  bgm.setPreview("camp");
+  assert.equal(bgm.previewId, "camp");
+  bgm.setPreview(null);
+  await bgm.clearCustomTrack("camp");
+  assert.equal(bgm.trackSource("camp").kind, "synth");
+
   const before = bgm.muted;
   down("KeyN");
   assert.equal(bgm.muted, !before);

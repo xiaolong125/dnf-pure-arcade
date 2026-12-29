@@ -29,6 +29,7 @@ class SoundEngine {
       if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
       bgm.attach(this.ctx, this.out);
     }
+    bgm.onUserGesture();
   }
   _noise(dur, vol = 0.14, hp = 600, lp = 4200) {
     if (this.muted || !this.ctx) return;

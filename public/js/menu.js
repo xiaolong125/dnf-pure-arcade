@@ -1,3 +1,5 @@
+import { sfx } from "./audio.js";
+import { BGM_META, BGM_TRACKS, bgm } from "./bgm.js";
 import { CLASSES } from "./data/classes.js";
 import { EQUIP_SLOTS, RARITY } from "./data/items.js";
 import { ROOMS } from "./data/rooms.js";
@@ -18,6 +20,7 @@ const PAGES = {
   equip: { name: "装备", rows: equipRows, footer: equipFooter },
   forge: { name: "凯丽强化", rows: forgeRows, footer: forgeFooter },
   travel: { name: "城镇传送", rows: travelRows, footer: () => "随时直达任意城镇或雪域前哨，状态自动补满。" },
+  music: { name: "音乐包", rows: musicRows, footer: musicFooter },
   save: { name: "存档与模式", rows: saveRows, footer: () => "进度自动保存在当前浏览器中，建议定期导出备份。" },
 };
 const pageIds = () => (view.atTown ? Object.keys(PAGES) : ["equip"]);
@@ -105,6 +108,64 @@ function travelRows() {
   }));
 }
 
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+
+function musicRows() {
+  const rows = BGM_TRACKS.map((id) => {
+    const meta = BGM_META[id] || { name: id, hint: "" };
+    const src = bgm.trackSource(id);
+    const badgeColor = src.kind === "custom" ? "#f4c96b" : src.kind === "folder" ? "#7cd6ff" : "#9ba3b4";
+    const badgeText = src.kind === "custom" ? `自定义 · ${src.name}` : src.kind === "folder" ? `本地目录 · ${src.name}` : "内置合成";
+    const playing = bgm.previewId === id;
+    return {
+      cls: playing || src.kind !== "synth" ? "worn" : "",
+      html: `<b>${playing ? "▶ " : ""}${meta.name}</b><i style="color:${badgeColor}">${esc(badgeText)}</i><span>${meta.hint}　·　点击选择本地 MP3 / OGG / WAV（自动记住）</span>`,
+      act: () => {
+        sfx.unlock();
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = "audio/*,.mp3,.ogg,.m4a,.wav,.flac";
+        input.onchange = async () => {
+          const file = input.files?.[0];
+          if (!file) return;
+          await bgm.setCustomTrack(id, file, file.name);
+          bgm.setMuted(false);
+          bgm.setPreview(id);
+          view.note = `已导入并试听「${meta.name}」：${file.name}`;
+          draw();
+        };
+        input.click();
+        return "";
+      },
+    };
+  });
+  if (bgm.previewId) {
+    rows.push({
+      html: `<b>⏹ 停止试听</b><span>切回当前城镇背景音乐</span>`,
+      act: () => { bgm.setPreview(null); return "已切回当前场景音乐"; },
+    });
+  }
+  rows.push({
+    html: `<b>清空全部自定义音乐</b><span>清除浏览器内已选的 MP3，恢复本地目录或内置合成音乐</span>`,
+    act: () => {
+      if (!bgm.customTracks.size) return "当前没有已导入的浏览器自定义音乐";
+      if (!confirm("确定清空所有在菜单中导入的自定义 MP3 吗？")) return "";
+      bgm.setPreview(null);
+      bgm.clearAllCustomTracks().then(() => {
+        view.note = "已清空自定义音乐，恢复默认音源";
+        draw();
+      });
+      return "正在清空…";
+    },
+  });
+  return rows;
+}
+
+function musicFooter() {
+  const customCnt = BGM_TRACKS.filter((id) => bgm.trackSource(id).kind !== "synth").length;
+  return `已替换 <em>${customCnt}/${BGM_TRACKS.length}</em> 首场景音乐　也可将 MP3 直接放入 <em>public/assets/bgm/</em>（title/camp/dungeon/frost_dungeon/boss/frost_boss/victory.mp3）`;
+}
+
 function saveRows() {
   const p = game.progress, h = game.hero;
   const col = collectionStats(h.classId, p);
@@ -158,6 +219,7 @@ function saveRows() {
 }
 
 function openPage(page) {
+  if (view.page === "music" && page !== "music") bgm.setPreview(null);
   view.page = page;
   view.note = "";
   view.index = Math.max(0, PAGES[page].rows().findIndex((r) => r.cls === "worn"));
@@ -179,6 +241,7 @@ export function openMenu(atTown) {
 
 export function closeMenu() {
   if (game.mode !== "menu") return;
+  bgm.setPreview(null);
   game.mode = "play";
   panel.hidden = true;
 }

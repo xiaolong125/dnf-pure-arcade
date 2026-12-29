@@ -27,10 +27,9 @@ function syncBgm() {
       bgm.setTrack("camp", 1);
     } else if (r.boss) {
       const boss = game.enemies.find((e) => (e.type === "boss" || e.type === "frost_boss") && e.hp > 0);
-      const baseTempo = r.area === 2 ? 1.05 : 1;
-      bgm.setTrack("boss", boss?.enraged ? baseTempo * 1.1 : baseTempo);
+      bgm.setTrack(r.area === 2 ? "frost_boss" : "boss", boss?.enraged ? 1.1 : 1);
     } else {
-      bgm.setTrack("dungeon", r.area === 2 ? 0.94 : 1);
+      bgm.setTrack(r.area === 2 ? "frost_dungeon" : "dungeon", 1);
     }
     bgm.setDuck(game.mode === "play" ? 1 : 0.42);
   }
@@ -191,6 +190,7 @@ if (URL_PARAMS.get("debug") === "1") {
       mode: game.mode,
       classId: currentClassId(),
       bgmTrack: bgm.trackId,
+      bgmSource: bgm.trackSource(bgm.trackId),
       bgmMuted: bgm.muted,
       fsMode,
       rotatedLandscape: document.body.classList.contains("rotated-landscape"),
@@ -220,6 +220,7 @@ if (URL_PARAMS.get("debug") === "1") {
   };
 }
 
+bgm.initLocalPack();
 loadAllAssets(() => { if (game.mode === "loading") render(); }).then(() => {
   loadSave();
   game.hero = createHero();
