@@ -1,6 +1,6 @@
 import { isArcane, isUnderfoot, renderArcane, renderBlinkMote, renderBroomTrail, renderFrozen, renderMeteor, renderStaffGlow, renderWard } from "./arcane.js";
 import { IMG, SLASH_FRAMES, SLASH_FRAME_COUNT, SLASH_KINDS, SLASH_SIZE } from "./assets.js";
-import { isBlade, renderBlade, renderBladeIdle, renderBladeTrail } from "./blade.js";
+import { isBlade, renderBlade, renderBladeIdle, renderBladeTrail, renderFrenzyAura } from "./blade.js";
 import { FLOOR_BOT, FLOOR_TOP, H, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
 import { WEAPONS } from "./data/items.js";
@@ -1451,6 +1451,7 @@ export function render() {
         const pose = heroPose(h), gait = gaitOf(h);
         const facing = pose.turned || (spin && Math.floor(h.stateTime / spin) % 2) ? -h.facing : h.facing;
         if (h.buffs.haste > 0) renderHaste(h);
+        if (h.classId === "swordsman" && h.buffs.lifesteal > 0) renderFrenzyAura(h);
         if (gait && ((h.state === "run" && (h.sprinting || gait.flies)) || (gait.flies && gliding(h)))) gait.trail(h);
         if (pose.hidden) return renderBlinkMote(h);
         const heroSp = getHeroSprite();

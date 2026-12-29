@@ -50,7 +50,7 @@ const SKILL_TIER = {
   mag_meteor: "awaken",
 };
 
-const ASSET_VER = typeof location !== "undefined" && location?.protocol?.startsWith("http") ? "?v=20261229b13" : "";
+const ASSET_VER = typeof location !== "undefined" && location?.protocol?.startsWith("http") ? "?v=20261229b14" : "";
 const IDB_NAME = "dnf-pure-custom-voice";
 const IDB_STORE = "clips";
 
