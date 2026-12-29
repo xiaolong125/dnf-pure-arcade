@@ -442,16 +442,18 @@ function renderSlash(sl) {
   setSmooth(true);
   ctx.translate(sx, sy);
   if (sl.facing < 0) ctx.scale(-1, 1);
-  // Subtle dynamic combat light pool cast by the slash energy
+  // Subtle dynamic combat light pool cast by the slash energy (linked to weapon & enchant tint)
   const cMid = k.pal[2];
+  const weaponTint = (o === game.hero) ? (o.enchant?.color || o.vfxColor) : null;
+  const glowCol = weaponTint || `rgb(${cMid[0]},${cMid[1]},${cMid[2]})`;
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
-  ctx.globalAlpha = 0.22 * (1 - t);
-  ctx.fillStyle = radialGrad(0, 0, 4, 0, 0, k.r * 1.15, [
-    [0, `rgb(${cMid[0]},${cMid[1]},${cMid[2]})`],
+  ctx.globalAlpha = (weaponTint ? 0.28 : 0.22) * (1 - t);
+  ctx.fillStyle = radialGrad(0, 0, 4, 0, 0, k.r * 1.18, [
+    [0, glowCol],
     [1, "rgba(0,0,0,0)"],
-  ], `rgb(${cMid[0]},${cMid[1]},${cMid[2]})`);
-  ctx.beginPath(); ctx.arc(0, 0, k.r * 1.15, 0, Math.PI * 2); ctx.fill();
+  ], glowCol);
+  ctx.beginPath(); ctx.arc(0, 0, k.r * 1.18, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 
   ctx.drawImage(frame, -SLASH_SIZE / 2, -SLASH_SIZE / 2, SLASH_SIZE, SLASH_SIZE);
@@ -1291,8 +1293,8 @@ export function render() {
       z: h.z,
       draw: () => {
         renderShadow(h.x, h.z, 20, 6.5, h.h);
-        // Subtle class-colored ground presence glow + DNF +7/+10/+12 weapon reinforcement aura!
-        const accent = CLASSES[h.classId]?.accent || "#ffd347";
+        // Subtle class-colored / weapon-linked ground presence glow + DNF +7/+10/+12 weapon reinforcement aura!
+        const accent = h.enchant?.color || h.vfxColor || CLASSES[h.classId]?.accent || "#ffd347";
         const forgeLv = game.progress?.forged?.[h.loadout?.weapon] || 0;
         const forgeCol = forgeLv >= 12 ? "#ffd347" : forgeLv >= 10 ? "#ff7ae6" : forgeLv >= 7 ? "#58d5ff" : null;
         ctx.save();

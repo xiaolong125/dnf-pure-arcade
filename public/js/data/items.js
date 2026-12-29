@@ -9,29 +9,29 @@ export const RARITY = {
 // `skill` is the first U press, `skill2` is the second U press within the chain window
 export const WEAPONS = {
   // 赤鬼刃客
-  rusty_greatsword: { name: "锈铁阔剑", rarity: "common", classId: "swordsman", atk: 0, skill: "slam", skill2: "swd_sweep", desc: "攻守均衡的阔剑，两招均可破霸体" },
-  gale_rapier: { name: "疾风细剑", rarity: "rare", classId: "swordsman", atk: -2, skill: "swd_stabs", skill2: "dash3", desc: "连刺起手接三段高速突进" },
-  crimson_sword: { name: "赤炎魔剑", rarity: "epic", classId: "swordsman", atk: 5, skill: "fire_wave", skill2: "swd_blaze", extraPillars: 2, desc: "觉醒额外召出 2 根剑柱" },
-  frost_greatsword: { name: "霜寒巨剑", rarity: "rare", classId: "swordsman", atk: -1, skill: "swd_icicle", skill2: "swd_frost", desc: "冰棱接霜月剑气，附带减速 4 秒" },
-  blood_katana: { name: "噬血妖刀", rarity: "epic", classId: "swordsman", atk: 5, skill: "swd_bloodmoon", skill2: "swd_phantom", mods: { killMp: 4 }, desc: "击杀回复 4 点蓝" },
+  rusty_greatsword: { name: "锈铁阔剑", rarity: "common", classId: "swordsman", atk: 0, vfxColor: "#ff5c6c", skill: "slam", skill2: "swd_sweep", desc: "攻守均衡的阔剑，两招均可破霸体" },
+  gale_rapier: { name: "疾风细剑", rarity: "rare", classId: "swordsman", atk: -2, vfxColor: "#7ef0a6", skill: "swd_stabs", skill2: "dash3", desc: "连刺起手接三段高速突进" },
+  crimson_sword: { name: "赤炎魔剑", rarity: "epic", classId: "swordsman", atk: 5, vfxColor: "#ff6b35", skill: "fire_wave", skill2: "swd_blaze", extraPillars: 2, desc: "觉醒额外召出 2 根剑柱" },
+  frost_greatsword: { name: "霜寒巨剑", rarity: "rare", classId: "swordsman", atk: -1, vfxColor: "#58d5ff", skill: "swd_icicle", skill2: "swd_frost", desc: "冰棱接霜月剑气，附带减速 4 秒" },
+  blood_katana: { name: "噬血妖刀", rarity: "epic", classId: "swordsman", atk: 5, vfxColor: "#ff2e63", skill: "swd_bloodmoon", skill2: "swd_phantom", mods: { killMp: 4 }, desc: "击杀回复 4 点蓝" },
   // 雷鸣拳皇
-  brass_gauntlets: { name: "黄铜重拳套", rarity: "common", classId: "striker", atk: 0, skill: "str_inch", skill2: "str_ram", desc: "刚猛破防的霸体寸拳与撼山撞" },
-  cyclone_greaves: { name: "疾风战胫", rarity: "rare", classId: "striker", atk: -1, skill: "str_kick", skill2: "str_moon", desc: "高速腾空连环飞踢穿怪" },
-  thunder_gloves: { name: "雷帝破极拳套", rarity: "epic", classId: "striker", atk: 5, skill: "str_bolt", skill2: "str_orb", extraPillars: 2, desc: "觉醒额外召出 2 道雷柱" },
-  gale_claws: { name: "裂风铁爪", rarity: "rare", classId: "striker", atk: -1, skill: "str_rend", skill2: "str_claws", mods: { back: 0.1 }, desc: "背击伤害 +10%" },
-  dragon_gauntlets: { name: "龙骨拳套", rarity: "epic", classId: "striker", atk: 5, skill: "str_burst", skill2: "str_vein", mods: { air: 0.1 }, desc: "对浮空敌人伤害 +10%" },
+  brass_gauntlets: { name: "黄铜重拳套", rarity: "common", classId: "striker", atk: 0, vfxColor: "#ffb84d", skill: "str_inch", skill2: "str_ram", desc: "刚猛破防的霸体寸拳与撼山撞" },
+  cyclone_greaves: { name: "疾风战胫", rarity: "rare", classId: "striker", atk: -1, vfxColor: "#5eead4", skill: "str_kick", skill2: "str_moon", desc: "高速腾空连环飞踢穿怪" },
+  thunder_gloves: { name: "雷帝破极拳套", rarity: "epic", classId: "striker", atk: 5, vfxColor: "#ffe047", skill: "str_bolt", skill2: "str_orb", extraPillars: 2, desc: "觉醒额外召出 2 道雷柱" },
+  gale_claws: { name: "裂风铁爪", rarity: "rare", classId: "striker", atk: -1, vfxColor: "#a7f3d0", skill: "str_rend", skill2: "str_claws", mods: { back: 0.1 }, desc: "背击伤害 +10%" },
+  dragon_gauntlets: { name: "龙骨拳套", rarity: "epic", classId: "striker", atk: 5, vfxColor: "#ff7836", skill: "str_burst", skill2: "str_vein", mods: { air: 0.1 }, desc: "对浮空敌人伤害 +10%" },
   // 绯影枪侠
-  twin_revolvers: { name: "银管双轮", rarity: "common", classId: "ranger", atk: 0, skill: "rng_pierce", skill2: "rng_backstep", desc: "穿甲狙击接后撤连射" },
-  wild_pistols: { name: "绯影连发枪", rarity: "rare", classId: "ranger", atk: -1, skill: "rng_wild", skill2: "rng_ring", desc: "霸体移动同时前后倾泻弹幕" },
-  crimson_revolver: { name: "死亡左轮", rarity: "epic", classId: "ranger", atk: 5, skill: "rng_fan", skill2: "rng_molotov", haste: { move: 0.25, fire: 0.35 }, desc: "炽炎灼烧弹幕，觉醒后的加速更强" },
-  sawn_shotgun: { name: "短管霰弹枪", rarity: "rare", classId: "ranger", atk: -1, skill: "rng_shotgun", skill2: "rng_slug", desc: "离得越近越疼，专门轰退逼近的敌人" },
-  thunder_cannon: { name: "雷鸣重炮", rarity: "epic", classId: "ranger", atk: 5, skill: "rng_mortar", skill2: "rng_cannon", desc: "两个技能都是范围爆炸" },
+  twin_revolvers: { name: "银管双轮", rarity: "common", classId: "ranger", atk: 0, vfxColor: "#ffd347", skill: "rng_pierce", skill2: "rng_backstep", desc: "穿甲狙击接后撤连射" },
+  wild_pistols: { name: "绯影连发枪", rarity: "rare", classId: "ranger", atk: -1, vfxColor: "#ff6b9e", skill: "rng_wild", skill2: "rng_ring", desc: "霸体移动同时前后倾泻弹幕" },
+  crimson_revolver: { name: "死亡左轮", rarity: "epic", classId: "ranger", atk: 5, vfxColor: "#ff4757", skill: "rng_fan", skill2: "rng_molotov", haste: { move: 0.25, fire: 0.35 }, desc: "炽炎灼烧弹幕，觉醒后的加速更强" },
+  sawn_shotgun: { name: "短管霰弹枪", rarity: "rare", classId: "ranger", atk: -1, vfxColor: "#ff9b42", skill: "rng_shotgun", skill2: "rng_slug", desc: "离得越近越疼，专门轰退逼近的敌人" },
+  thunder_cannon: { name: "雷鸣重炮", rarity: "epic", classId: "ranger", atk: 5, vfxColor: "#64d8ff", skill: "rng_mortar", skill2: "rng_cannon", desc: "两个技能都是范围爆炸" },
   // 星辉魔女
-  apprentice_staff: { name: "学徒法杖", rarity: "common", classId: "mage", atk: 0, skill: "mag_fireball", skill2: "mag_ray", desc: "一招打一群，一招打一线，攻守均衡" },
-  frost_staff: { name: "霜晶法杖", rarity: "rare", classId: "mage", atk: -1, skill: "mag_frost_ring", skill2: "mag_blizzard", desc: "冻结贴身的敌人，用暴风雪封住去路" },
-  ember_wand: { name: "焰心魔杖", rarity: "rare", classId: "mage", atk: -1, skill: "mag_tornado", skill2: "mag_flame_pillars", desc: "两个技能都附带灼烧" },
-  thunder_grimoire: { name: "雷枢魔典", rarity: "epic", classId: "mage", atk: 5, skill: "mag_chain_lightning", skill2: "mag_lance", extraPillars: 2, desc: "觉醒多召 2 颗陨星" },
-  void_orb: { name: "虚空星核", rarity: "epic", classId: "mage", atk: 5, skill: "mag_singularity", skill2: "mag_twin_stars", mods: { mpCost: 0.1 }, desc: "技能蓝耗 -10%" },
+  apprentice_staff: { name: "学徒法杖", rarity: "common", classId: "mage", atk: 0, vfxColor: "#b48cff", skill: "mag_fireball", skill2: "mag_ray", desc: "一招打一群，一招打一线，攻守均衡" },
+  frost_staff: { name: "霜晶法杖", rarity: "rare", classId: "mage", atk: -1, vfxColor: "#7ee8ff", skill: "mag_frost_ring", skill2: "mag_blizzard", desc: "冻结贴身的敌人，用暴风雪封住去路" },
+  ember_wand: { name: "焰心魔杖", rarity: "rare", classId: "mage", atk: -1, vfxColor: "#ff7836", skill: "mag_tornado", skill2: "mag_flame_pillars", desc: "两个技能都附带灼烧" },
+  thunder_grimoire: { name: "雷枢魔典", rarity: "epic", classId: "mage", atk: 5, vfxColor: "#ffe275", skill: "mag_chain_lightning", skill2: "mag_lance", extraPillars: 2, desc: "觉醒多召 2 颗陨星" },
+  void_orb: { name: "虚空星核", rarity: "epic", classId: "mage", atk: 5, vfxColor: "#d66bff", skill: "mag_singularity", skill2: "mag_twin_stars", mods: { mpCost: 0.1 }, desc: "技能蓝耗 -10%" },
 };
 
 export const RELICS = {

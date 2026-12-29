@@ -51,6 +51,7 @@ export function computeStats(classId, loadout, p) {
   return {
     mods,
     enchant,
+    vfxColor: weapon.vfxColor || null,
     maxHp: Math.round((cls.hp + lv * 14 + titleHpFlat) * (1 + mods.hp)),
     maxMp: cls.mp + lv * 6 + (sp.mana_flow || 0) * 12,
     atk: cls.atk + weapon.atk + FORGE_ATK * (forged[loadout.weapon] || 0) + lv + titleAtk,

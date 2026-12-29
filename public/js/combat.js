@@ -114,7 +114,7 @@ export function strikeEnemy(e, opts, dir) {
     addCallout("BACK ATTACK", "背击 +15%", "#66d9ff");
   }
 
-  const fxColor = crit ? "#ffd347" : (!opts.ally && hero.enchant ? hero.enchant.color : CLASSES[hero.classId].look?.spark || "#ff5263");
+  const fxColor = crit ? "#ffd347" : (!opts.ally && (hero.enchant?.color || hero.vfxColor)) || CLASSES[hero.classId].look?.spark || "#ff5263";
   burstParticles(e.x - dir * 6, e.z, e.h + 26, opts.heavy ? 12 : 6, fxColor, opts.heavy ? 135 : 95);
   spawnImpact(e.x - dir * 6, e.z, e.h + 28, dir, fxColor, !!opts.heavy || crit);
 
