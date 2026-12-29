@@ -395,10 +395,14 @@ export function syncTouchUI() {
     document.getElementById("tb-dodge")?.classList.toggle("disabled", dOff);
   }
   for (const slot in h.slots) {
-    const cast = activeSlot(h, slot), id = h.slots[cast];
-    const shadow = cast !== slot ? `0 0 0 ${(2 + 6 * h.links[slot] / LINK_WINDOW).toFixed(1)}px #ffd347` : "";
+    const id = h.slots[slot];
+    if (!id || !SKILLS[id]) continue;
+    // Highlight follow-up combo skill (talent / weapon2) with a golden ring when linked!
+    const linked = (slot === "talent" && h.links.launcher > 0) || (slot === "weapon2" && h.links.weapon > 0);
+    const linkLeft = slot === "talent" ? h.links.launcher : h.links.weapon;
+    const shadow = linked ? `0 0 0 ${(2 + 5 * linkLeft / LINK_WINDOW).toFixed(1)}px #ffd347` : "";
     const cd = h.cds[id];
-    const maxCd = Math.max(0.01, skillCooldown(h, cast));
+    const maxCd = Math.max(0.01, skillCooldown(h, slot));
     const onCd = cd > 0;
     const cdDeg = onCd ? Math.round((cd / maxCd) * 360) : 0;
     const disabled = !onCd && h.mp < skillCost(h, id);

@@ -190,9 +190,9 @@
 
   #pad-right {
     position: absolute;
-    right: max(14px, env(safe-area-inset-right, 12px));
-    bottom: max(14px, env(safe-area-inset-bottom, 12px));
-    width: 228px; height: 186px;
+    right: max(10px, env(safe-area-inset-right, 8px));
+    bottom: max(12px, env(safe-area-inset-bottom, 10px));
+    width: 266px; height: 220px;
     pointer-events: none;
   }
   .tbtn {
@@ -225,42 +225,50 @@
   .tbtn.on-cd .cd-txt { display: flex; }
 
   #tb-atk {
-    right: 6px; bottom: 8px; width: 74px; height: 74px; font-size: 20px;
-    background: radial-gradient(circle at 35% 30%, rgba(235, 64, 78, 0.82), rgba(145, 22, 36, 0.85));
+    right: 6px; bottom: 8px; width: 72px; height: 72px; font-size: 20px;
+    background: radial-gradient(circle at 35% 30%, rgba(235, 64, 78, 0.84), rgba(145, 22, 36, 0.88));
     border-color: #ff8a93;
   }
   #tb-jump {
-    right: 92px; bottom: 6px; width: 52px; height: 52px; font-size: 14px;
-    background: rgba(44, 68, 108, 0.76); border-color: #82bfff;
+    right: 88px; bottom: 6px; width: 46px; height: 46px; font-size: 13px;
+    background: rgba(44, 68, 108, 0.78); border-color: #82bfff;
   }
+  #tb-dodge {
+    right: 142px; bottom: 6px; width: 46px; height: 46px; font-size: 13px;
+    background: rgba(26, 72, 44, 0.80); border-color: #7fd68c; color: #d2f6d6;
+  }
+  /* DNF Mobile 6-skill ergonomic fan arc (all 6 skills directly castable!) */
   #tb-launcher {
-    right: 124px; bottom: 64px; width: 52px; height: 52px; font-size: 13px;
+    right: 196px; bottom: 16px; width: 48px; height: 48px; font-size: 12px;
     border-color: #ff9b42; color: #ffd29e;
   }
+  #tb-talent {
+    right: 142px; bottom: 64px; width: 48px; height: 48px; font-size: 12px;
+    border-color: #ff3c5c; color: #ffa6b6;
+  }
   #tb-weapon {
-    right: 84px; bottom: 114px; width: 52px; height: 52px; font-size: 13px;
+    right: 84px; bottom: 72px; width: 48px; height: 48px; font-size: 12px;
     border-color: #ff4757; color: #ff9ba3;
   }
+  #tb-weapon2 {
+    right: 18px; bottom: 92px; width: 48px; height: 48px; font-size: 12px;
+    border-color: #ff6b38; color: #ffc299;
+  }
   #tb-relic {
-    right: 26px; bottom: 124px; width: 52px; height: 52px; font-size: 13px;
+    right: 96px; bottom: 132px; width: 50px; height: 50px; font-size: 12px;
     border-color: #58b8ff; color: #a8dcff;
   }
   #tb-awaken {
-    right: 148px; bottom: 124px; width: 54px; height: 54px; font-size: 13px;
-    background: radial-gradient(circle at 35% 30%, rgba(186, 56, 228, 0.78), rgba(88, 22, 128, 0.84));
+    right: 24px; bottom: 152px; width: 52px; height: 52px; font-size: 12px;
+    background: radial-gradient(circle at 35% 30%, rgba(186, 56, 228, 0.82), rgba(88, 22, 128, 0.88));
     border-color: #f09cff; color: #fff0ff;
-  }
-
-  #tb-dodge {
-    right: 79px; bottom: 64px; width: 44px; height: 44px; font-size: 14px;
-    background: rgba(26, 72, 44, 0.78); border-color: #7fd68c; color: #d2f6d6;
   }
 
   #pad-pots {
     position: absolute;
-    right: max(16px, env(safe-area-inset-right, 14px));
-    bottom: max(206px, calc(env(safe-area-inset-bottom, 12px) + 194px));
-    display: flex; gap: 8px;
+    right: max(168px, calc(env(safe-area-inset-right, 10px) + 158px));
+    bottom: max(150px, calc(env(safe-area-inset-bottom, 10px) + 140px));
+    display: flex; gap: 6px;
     pointer-events: none;
   }
   .tpot {
@@ -635,8 +643,9 @@
     body:not(.fs-mode) #mobile-land-btn { display: inline-flex; align-items: center; gap: 6px; }
     body:not(.fs-mode) #joy-zone { height: 48vh; width: 48vw; }
     body:not(.fs-mode) #joy-base { bottom: max(32px, env(safe-area-inset-bottom, 24px)); }
-    body:not(.fs-mode) #pad-right { bottom: max(26px, env(safe-area-inset-bottom, 20px)); }
-    body:not(.fs-mode) #pad-pots { top: auto; bottom: 222px; right: 16px; }
+    body:not(.fs-mode) #pad-right { bottom: max(18px, env(safe-area-inset-bottom, 14px)); right: 8px; transform: scale(0.92); transform-origin: right bottom; }
+    body:not(.fs-mode) #pad-pots { top: auto; bottom: 228px; right: 12px; }
+    body:not(.fs-mode) #interact { bottom: 268px; }
   }
 
   /* ========================
@@ -748,20 +757,22 @@
     height: 60%;
   }
   body.fs-mode #pad-right {
-    width: 248px;
-    height: 196px;
-    right: max(18px, env(safe-area-inset-right, 14px));
-    bottom: max(12px, env(safe-area-inset-bottom, 10px));
+    width: 268px;
+    height: 220px;
+    right: max(14px, env(safe-area-inset-right, 10px));
+    bottom: max(10px, env(safe-area-inset-bottom, 8px));
   }
-  body.fs-mode #tb-jump { right: 98px; bottom: 6px; }
-  body.fs-mode #tb-dodge { right: 86px; bottom: 66px; }
-  body.fs-mode #tb-launcher { right: 138px; bottom: 66px; }
-  body.fs-mode #tb-weapon { right: 90px; bottom: 122px; }
-  body.fs-mode #tb-relic { right: 26px; bottom: 130px; }
-  body.fs-mode #tb-awaken { right: 158px; bottom: 128px; }
+  body.fs-mode #tb-jump { right: 88px; bottom: 6px; }
+  body.fs-mode #tb-dodge { right: 142px; bottom: 6px; }
+  body.fs-mode #tb-launcher { right: 196px; bottom: 16px; }
+  body.fs-mode #tb-talent { right: 142px; bottom: 64px; }
+  body.fs-mode #tb-weapon { right: 84px; bottom: 72px; }
+  body.fs-mode #tb-weapon2 { right: 18px; bottom: 92px; }
+  body.fs-mode #tb-relic { right: 96px; bottom: 132px; }
+  body.fs-mode #tb-awaken { right: 24px; bottom: 152px; }
   body.fs-mode #pad-pots {
-    bottom: 212px;
-    right: 18px;
+    bottom: 148px;
+    right: 174px;
   }
   body.fs-mode #dm .box {
     padding: 10px 14px;
@@ -835,8 +846,10 @@
       </div>
       <div id="pad-right">
         <div class="tbtn" id="tb-awaken" data-act="awaken"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><polygon points="12,4 14.5,9.5 20,12 14.5,14.5 12,20 9.5,14.5 4,12 9.5,9.5" fill="currentColor"/></svg><span class="tbtn-lbl">血刹</span><span class="cd-txt"></span></div>
-        <div class="tbtn" id="tb-weapon" data-act="weapon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 19L19 5M5 5l14 14"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg><span class="tbtn-lbl">崩山</span><span class="cd-txt"></span></div>
         <div class="tbtn" id="tb-relic" data-act="relic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><ellipse cx="12" cy="12" rx="8.5" ry="4" transform="rotate(-20 12 12)"/><polygon points="12,5 16,12 12,19 8,12" fill="currentColor" fill-opacity="0.35"/></svg><span class="tbtn-lbl">大吸</span><span class="cd-txt"></span></div>
+        <div class="tbtn" id="tb-weapon2" data-act="weapon2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span class="tbtn-lbl">怒气</span><span class="cd-txt"></span></div>
+        <div class="tbtn" id="tb-weapon" data-act="weapon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 19L19 5M5 5l14 14"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg><span class="tbtn-lbl">崩山</span><span class="cd-txt"></span></div>
+        <div class="tbtn" id="tb-talent" data-act="talent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg><span class="tbtn-lbl">十字</span><span class="cd-txt"></span></div>
         <div class="tbtn" id="tb-launcher" data-act="launcher"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 17A8 8 0 0 1 18 7"/><path d="M13 6h5v5"/></svg><span class="tbtn-lbl">上挑</span><span class="cd-txt"></span></div>
         <div class="tbtn" id="tb-dodge" data-act="dodge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M19 16c-2-5-7-7-13-4"/><path d="M9 9L5 12l3 4"/></svg><span class="tbtn-lbl">后跳</span></div>
         <div class="tbtn" id="tb-jump" data-act="jump"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 19V6M6 11l6-6 6 6"/></svg><span class="tbtn-lbl">跳</span></div>
@@ -871,47 +884,47 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/allies.js": "./js/allies.js?v=20261229b17",
-    "./js/arcane.js": "./js/arcane.js?v=20261229b17",
-    "./js/assets.js": "./js/assets.js?v=20261229b17",
-    "./js/audio.js": "./js/audio.js?v=20261229b17",
-    "./js/bgm.js": "./js/bgm.js?v=20261229b17",
-    "./js/blade.js": "./js/blade.js?v=20261229b17",
-    "./js/combat.js": "./js/combat.js?v=20261229b17",
-    "./js/config.js": "./js/config.js?v=20261229b17",
-    "./js/data/classes.js": "./js/data/classes.js?v=20261229b17",
-    "./js/data/difficulty.js": "./js/data/difficulty.js?v=20261229b17",
-    "./js/data/items.js": "./js/data/items.js?v=20261229b17",
-    "./js/data/progression.js": "./js/data/progression.js?v=20261229b17",
-    "./js/data/rooms.js": "./js/data/rooms.js?v=20261229b17",
-    "./js/data/skills.js": "./js/data/skills.js?v=20261229b17",
-    "./js/data/sprites.js": "./js/data/sprites.js?v=20261229b17",
-    "./js/enemies.js": "./js/enemies.js?v=20261229b17",
-    "./js/equipment.js": "./js/equipment.js?v=20261229b17",
-    "./js/fx.js": "./js/fx.js?v=20261229b17",
-    "./js/gunfire.js": "./js/gunfire.js?v=20261229b17",
-    "./js/hero.js": "./js/hero.js?v=20261229b17",
-    "./js/hints.js": "./js/hints.js?v=20261229b17",
-    "./js/hud.js": "./js/hud.js?v=20261229b17",
-    "./js/input.js": "./js/input.js?v=20261229b17",
-    "./js/loot.js": "./js/loot.js?v=20261229b17",
-    "./js/main.js": "./js/main.js?v=20261229b17",
-    "./js/menu.js": "./js/menu.js?v=20261229b17",
-    "./js/pixels.js": "./js/pixels.js?v=20261229b17",
-    "./js/progress.js": "./js/progress.js?v=20261229b17",
-    "./js/projectiles.js": "./js/projectiles.js?v=20261229b17",
-    "./js/quests.js": "./js/quests.js?v=20261229b17",
-    "./js/render.js": "./js/render.js?v=20261229b17",
-    "./js/save.js": "./js/save.js?v=20261229b17",
-    "./js/screen.js": "./js/screen.js?v=20261229b17",
-    "./js/settings.js": "./js/settings.js?v=20261229b17",
-    "./js/state.js": "./js/state.js?v=20261229b17",
-    "./js/strikes.js": "./js/strikes.js?v=20261229b17",
-    "./js/voice.js": "./js/voice.js?v=20261229b17",
-    "./js/world.js": "./js/world.js?v=20261229b17"
+    "./js/allies.js": "./js/allies.js?v=20261229b18",
+    "./js/arcane.js": "./js/arcane.js?v=20261229b18",
+    "./js/assets.js": "./js/assets.js?v=20261229b18",
+    "./js/audio.js": "./js/audio.js?v=20261229b18",
+    "./js/bgm.js": "./js/bgm.js?v=20261229b18",
+    "./js/blade.js": "./js/blade.js?v=20261229b18",
+    "./js/combat.js": "./js/combat.js?v=20261229b18",
+    "./js/config.js": "./js/config.js?v=20261229b18",
+    "./js/data/classes.js": "./js/data/classes.js?v=20261229b18",
+    "./js/data/difficulty.js": "./js/data/difficulty.js?v=20261229b18",
+    "./js/data/items.js": "./js/data/items.js?v=20261229b18",
+    "./js/data/progression.js": "./js/data/progression.js?v=20261229b18",
+    "./js/data/rooms.js": "./js/data/rooms.js?v=20261229b18",
+    "./js/data/skills.js": "./js/data/skills.js?v=20261229b18",
+    "./js/data/sprites.js": "./js/data/sprites.js?v=20261229b18",
+    "./js/enemies.js": "./js/enemies.js?v=20261229b18",
+    "./js/equipment.js": "./js/equipment.js?v=20261229b18",
+    "./js/fx.js": "./js/fx.js?v=20261229b18",
+    "./js/gunfire.js": "./js/gunfire.js?v=20261229b18",
+    "./js/hero.js": "./js/hero.js?v=20261229b18",
+    "./js/hints.js": "./js/hints.js?v=20261229b18",
+    "./js/hud.js": "./js/hud.js?v=20261229b18",
+    "./js/input.js": "./js/input.js?v=20261229b18",
+    "./js/loot.js": "./js/loot.js?v=20261229b18",
+    "./js/main.js": "./js/main.js?v=20261229b18",
+    "./js/menu.js": "./js/menu.js?v=20261229b18",
+    "./js/pixels.js": "./js/pixels.js?v=20261229b18",
+    "./js/progress.js": "./js/progress.js?v=20261229b18",
+    "./js/projectiles.js": "./js/projectiles.js?v=20261229b18",
+    "./js/quests.js": "./js/quests.js?v=20261229b18",
+    "./js/render.js": "./js/render.js?v=20261229b18",
+    "./js/save.js": "./js/save.js?v=20261229b18",
+    "./js/screen.js": "./js/screen.js?v=20261229b18",
+    "./js/settings.js": "./js/settings.js?v=20261229b18",
+    "./js/state.js": "./js/state.js?v=20261229b18",
+    "./js/strikes.js": "./js/strikes.js?v=20261229b18",
+    "./js/voice.js": "./js/voice.js?v=20261229b18",
+    "./js/world.js": "./js/world.js?v=20261229b18"
   }
 }
 </script>
-<script type="module" src="js/main.js?v=20261229b17"></script>
+<script type="module" src="js/main.js?v=20261229b18"></script>
 </body>
 </html>
