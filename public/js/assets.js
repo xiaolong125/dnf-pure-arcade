@@ -122,6 +122,7 @@ function registerSprite(grp, name, meta, source) {
     return;
   }
   const { canvas: hdSrc, scale } = upscaleSpriteHD(source);
+  const blade = grp === "swordsman" ? extractBladeMask(source, meta) : null;
   IMG[grp][name] = {
     img: hdSrc,
     w: meta.w, h: meta.h,
@@ -133,6 +134,87 @@ function registerSprite(grp, name, meta, source) {
     redTint: makeTintedCanvas(hdSrc, "#ff3b4a"),
     coldTint: makeTintedCanvas(hdSrc, "#58d5ff"),
     violetTint: makeTintedCanvas(hdSrc, "#d66bff"),
+    bladeMask: blade?.mask || null,
+    bladeBox: blade?.box || null,
+    bladeCache: blade ? new Map() : null,
+  };
+}
+
+// Extracts ONLY the metallic greatsword blade pixels (largest connected steel component) per frame,
+// so the weapon aura hugs the true sword silhouette in idle, run, jump, backstep, and every swing!
+function extractBladeMask(source, meta) {
+  const sw = source.naturalWidth || source.width;
+  const sh = source.naturalHeight || source.height;
+  if (!sw || !sh || typeof document === "undefined") return null;
+  const tmp = document.createElement("canvas");
+  tmp.width = sw; tmp.height = sh;
+  const tx = tmp.getContext("2d");
+  if (!tx || typeof tx.getImageData !== "function") return null;
+  tx.drawImage(source, 0, 0);
+  let data;
+  try { data = tx.getImageData(0, 0, sw, sh).data; } catch { return null; }
+
+  const isSteel = new Uint8Array(sw * sh);
+  for (let i = 0; i < sw * sh; i++) {
+    const o = i * 4;
+    const a = data[o + 3];
+    if (a <= 128) continue;
+    const r = data[o], g = data[o + 1], b = data[o + 2];
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    const lum = (r + g + b) / 3;
+    if (lum > 105 && (max - min) < 30 && b >= r - 8) isSteel[i] = 1;
+  }
+
+  // Keep the largest 5x5-connected component (pure greatsword blade, zero stray armor highlights)
+  const vis = new Uint8Array(sw * sh);
+  const queue = new Int32Array(sw * sh);
+  let best = null;
+  for (let start = 0; start < sw * sh; start++) {
+    if (!isSteel[start] || vis[start]) continue;
+    let head = 0, tail = 0;
+    queue[tail++] = start;
+    vis[start] = 1;
+    while (head < tail) {
+      const idx = queue[head++];
+      const cx = idx % sw, cy = (idx / sw) | 0;
+      for (let dy = -2; dy <= 2; dy++) {
+        const ny = cy + dy;
+        if (ny < 0 || ny >= sh) continue;
+        const row = ny * sw;
+        for (let dx = -2; dx <= 2; dx++) {
+          const nx = cx + dx;
+          if (nx < 0 || nx >= sw) continue;
+          const ni = row + nx;
+          if (isSteel[ni] && !vis[ni]) {
+            vis[ni] = 1;
+            queue[tail++] = ni;
+          }
+        }
+      }
+    }
+    if (!best || tail > best.length) best = queue.slice(0, tail);
+  }
+  if (!best || best.length < 18) return null;
+
+  const mask = document.createElement("canvas");
+  mask.width = sw; mask.height = sh;
+  const mx = mask.getContext("2d");
+  const out = mx.createImageData(sw, sh);
+  let minX = sw, maxX = 0, minY = sh, maxY = 0;
+  for (let k = 0; k < best.length; k++) {
+    const idx = best[k];
+    const x = idx % sw, y = (idx / sw) | 0;
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+    const o = idx * 4;
+    out.data[o] = 255; out.data[o + 1] = 255; out.data[o + 2] = 255; out.data[o + 3] = 255;
+  }
+  mx.putImageData(out, 0, 0);
+  const sx = meta.w / sw, sy = meta.h / sh;
+  const ax = meta.ax ?? meta.w / 2, ay = meta.ay ?? meta.h - 1;
+  return {
+    mask,
+    box: { x0: minX * sx - ax, y0: minY * sy - ay, x1: maxX * sx - ax, y1: maxY * sy - ay },
   };
 }
 
@@ -296,7 +378,7 @@ export function loadAllAssets(onProgress) {
       console.warn(`Sprite failed to load, using placeholder: assets/${grp}/${name}.png`);
       done(makePlaceholderCanvas(meta.w, meta.h), true);
     };
-    const ver = typeof location !== "undefined" && location?.protocol?.startsWith("http") ? "?v=20261229b9" : "";
+    const ver = typeof location !== "undefined" && location?.protocol?.startsWith("http") ? "?v=20261229b10" : "";
     im.src = `assets/${grp}/${name}.png${ver}`;
   }));
   return Promise.all(jobs);

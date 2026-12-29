@@ -707,9 +707,25 @@ function renderTrainingDummy(p) {
   ctx.restore();
 }
 
-// Authentic DNF glowing weapon aura (rendered directly over the weapon blade/gauntlets/guns/staff with additive glow)
-// Scales across Weapon Rarity, Enchantment Element, and Kiri Reinforcement (+1..+12) — 100% deterministic (zero Math.random).
-function renderWeaponAura(h, pose, facing) {
+function getTintedBlade(sp, color) {
+  if (!sp?.bladeMask || !sp.bladeCache || typeof document === "undefined") return null;
+  let cached = sp.bladeCache.get(color);
+  if (cached) return cached;
+  const c = document.createElement("canvas");
+  c.width = sp.bladeMask.width;
+  c.height = sp.bladeMask.height;
+  const x = c.getContext("2d");
+  x.drawImage(sp.bladeMask, 0, 0);
+  x.globalCompositeOperation = "source-in";
+  x.fillStyle = color;
+  x.fillRect(0, 0, c.width, c.height);
+  sp.bladeCache.set(color, c);
+  return c;
+}
+
+// Authentic DNF glowing weapon aura — hugs the exact per-frame weapon silhouette with soft feathered glow
+// (never detached during run/jump/attack, never a flat neon bar). 100% deterministic (zero Math.random).
+function renderWeaponAura(h, sp, pose, facing, opts = {}) {
   const wid = h.loadout?.weapon;
   const wDef = wid ? WEAPONS[wid] : null;
   const forgeLv = game.progress?.forged?.[wid] || 0;
@@ -720,111 +736,97 @@ function renderWeaponAura(h, pose, facing) {
     : forgeLv >= 10 ? "#ff7ae6"
     : forgeLv >= 7 ? "#58d5ff"
     : forgeLv >= 4 ? "#8ce6ff"
-    : forgeLv >= 1 ? "#e6f4ff"
+    : forgeLv >= 1 ? "#dff4ff"
     : null;
   const glowCol = forgeCol || encCol || wDef?.vfxColor || CLASSES[h.classId]?.accent || "#ffd347";
-  const rarBoost = wDef?.rarity === "epic" ? 0.32 : wDef?.rarity === "rare" ? 0.18 : 0.06;
-  const forgeBoost = Math.min(0.55, forgeLv * 0.055);
-  const encBoost = encCol ? 0.22 : 0;
-  const power = Math.min(1, 0.36 + rarBoost + forgeBoost + encBoost);
+  const isSpecial = forgeLv >= 1 || !!encCol || wDef?.rarity === "rare" || wDef?.rarity === "epic";
+  if (!isSpecial) return; // Starter +0 common weapons stay clean natural steel; Rare/Epic/+1+/Enchanted weapons glow!
+
+  const rarBoost = wDef?.rarity === "epic" ? 0.38 : wDef?.rarity === "rare" ? 0.22 : 0.08;
+  const forgeBoost = Math.min(0.55, forgeLv * 0.06);
+  const encBoost = encCol ? 0.24 : 0;
+  const power = Math.min(1, 0.32 + rarBoost + forgeBoost + encBoost);
 
   const t = game.time;
-  const pulse = 0.78 + 0.22 * Math.sin(t * 7.2);
-  const bx = h.x + (pose.shift || 0) * h.facing - game.camX;
-  const by = h.z - h.h - (pose.lift || 0);
+  const pulse = 0.8 + 0.2 * Math.sin(t * 6.5);
+  const sx = h.x + (pose.shift || 0) * h.facing - game.camX;
+  const sy = h.z - h.h - (pose.lift || 0);
   const f = facing;
+
+  if (h.classId === "swordsman" && sp?.bladeMask) {
+    const tinted = getTintedBlade(sp, glowCol);
+    if (!tinted) return;
+    ctx.save();
+    setSmooth(true);
+    ctx.translate(sx, sy);
+    if (f < 0) ctx.scale(-1, 1);
+    if (opts.rot) { ctx.translate(0, -sp.h / 2); ctx.rotate(opts.rot); ctx.translate(0, sp.h / 2); }
+    if (opts.squash) ctx.scale(1 + opts.squash, 1 - opts.squash);
+
+    // Layer 1: Soft feathered outer aura hugging the EXACT steel blade silhouette
+    ctx.globalCompositeOperation = "lighter";
+    ctx.shadowColor = glowCol;
+    ctx.shadowBlur = 6 + power * 8;
+    ctx.globalAlpha = 0.52 * power * pulse;
+    ctx.drawImage(tinted, -sp.ax, -sp.ay, sp.w, sp.h);
+
+    // Layer 2: Subtle translucent colored steel sheen directly on the blade (keeps dark outlines & metallic detail crisp)
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 0.28 * power * pulse;
+    ctx.drawImage(tinted, -sp.ax, -sp.ay, sp.w, sp.h);
+
+    // Layer 3: Delicate rising elemental sparks spawning right along the blade's real bounding box
+    if (sp.bladeBox) {
+      const b = sp.bladeBox;
+      const cnt = forgeLv >= 10 ? 5 : forgeLv >= 4 || wDef?.rarity === "epic" ? 4 : 2;
+      for (let i = 0; i < cnt; i++) {
+        const k = (t * 1.15 + i / cnt) % 1;
+        const u = ((i * 0.37 + Math.sin(t * 2.2 + i) * 0.15) % 1 + 1) % 1;
+        const px = b.x0 + (b.x1 - b.x0) * u;
+        const py = b.y0 + (b.y1 - b.y0) * u - k * 14;
+        ctx.globalAlpha = Math.sin(k * Math.PI) * 0.85 * power;
+        ctx.fillStyle = i % 2 === 0 ? "#ffffff" : glowCol;
+        ctx.beginPath(); ctx.arc(px, py, 1.0 + power * 0.65, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.restore();
+    return;
+  }
 
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
-
-  if (h.classId === "swordsman") {
-    // Pixel-exact greatsword blade alignment: idle0 blade runs from hilt (+10, -53) up-back to tip (-28, -79)!
-    const swinging = h.state in ATTACKS || h.state === "air_atk" || (h.state in ACTIONS && h.state !== "idle" && h.state !== "run" && h.state !== "jump" && h.state !== "dodge");
-    const running = h.state === "run";
-    const x1 = swinging ? bx + 8 * f : running ? bx - 2 * f : bx + 9 * f;
-    const y1 = swinging ? by - 42 : running ? by - 44 : by - 53;
-    const x2 = swinging ? bx + 42 * f : running ? bx - 32 * f : bx - 27 * f;
-    const y2 = swinging ? by - 48 : running ? by - 66 : by - 79;
-    const mx = (x1 + x2) * 0.5, my = (y1 + y2) * 0.5;
-    // Soft outer blade energy sheath wrapping the full greatsword
-    ctx.lineCap = "round";
-    ctx.globalAlpha = 0.54 * power * pulse;
-    ctx.strokeStyle = glowCol;
-    ctx.lineWidth = 10 + power * 6;
-    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-    // Vivid mid-blade aura
-    ctx.globalAlpha = 0.8 * power * pulse;
-    ctx.strokeStyle = glowCol;
-    ctx.lineWidth = 4.6 + power * 2.4;
-    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-    // Bright inner blade edge gleam
-    ctx.globalAlpha = 0.86 * power * pulse;
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 1.6 + power * 1.1;
-    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-    // Radiant radial bloom around blade body & tip
-    ctx.globalAlpha = 0.52 * power * pulse;
-    ctx.fillStyle = radialGrad(mx, my, 1, mx, my, 24 + power * 12, [
-      [0, "#ffffff"], [0.35, glowCol], [1, "rgba(0,0,0,0)"],
+  if (h.classId === "mage") {
+    const frameKey = heroFrame(h);
+    const pt = CLASSES.mage.look?.staff?.[frameKey] || CLASSES.mage.look?.staff?.idle0 || [33, 55];
+    const cx = sx + pt[0] * f, cy = sy - pt[1];
+    ctx.globalAlpha = 0.5 * power * pulse;
+    ctx.fillStyle = radialGrad(cx, cy, 1, cx, cy, 12 + power * 6, [
+      [0, "#ffffff"], [0.4, glowCol], [1, "rgba(0,0,0,0)"],
     ], glowCol);
-    ctx.beginPath(); ctx.arc(mx, my, 24 + power * 12, 0, Math.PI * 2); ctx.fill();
-    // Sweeping shimmer star sliding from hilt to blade tip
-    const k = (t * 1.45) % 1;
-    const sx = x1 + (x2 - x1) * k, sy = y1 + (y2 - y1) * k;
-    ctx.globalAlpha = Math.sin(k * Math.PI) * 0.95 * power;
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath(); ctx.arc(sx, sy, 2.5 + power * 1.2, 0, Math.PI * 2); ctx.fill();
-  } else if (h.classId === "striker") {
-    // Glowing twin gauntlets / thunder fists
-    for (const [ox, oy, rad] of [[18 * f, -44, 13], [-10 * f, -40, 10]]) {
-      const fx = bx + ox, fy = by + oy;
-      ctx.globalAlpha = 0.52 * power * pulse;
-      ctx.fillStyle = radialGrad(fx, fy, 1, fx, fy, rad + power * 8, [
-        [0, "#ffffff"], [0.4, glowCol], [1, "rgba(0,0,0,0)"],
-      ], glowCol);
-      ctx.beginPath(); ctx.arc(fx, fy, rad + power * 8, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = 0.78 * power;
-      ctx.strokeStyle = glowCol; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.arc(fx, fy, 5 + Math.sin(t * 9 + ox) * 1.6, 0, Math.PI * 2); ctx.stroke();
-    }
+    ctx.beginPath(); ctx.arc(cx, cy, 12 + power * 6, 0, Math.PI * 2); ctx.fill();
   } else if (h.classId === "ranger") {
-    // Twin glowing revolver / cannon muzzles
-    for (const [ox, oy] of [[24 * f, -46], [-12 * f, -42]]) {
-      const gx = bx + ox, gy = by + oy;
-      ctx.globalAlpha = 0.54 * power * pulse;
-      ctx.fillStyle = radialGrad(gx, gy, 1, gx, gy, 12 + power * 7, [
-        [0, "#ffffff"], [0.42, glowCol], [1, "rgba(0,0,0,0)"],
-      ], glowCol);
-      ctx.beginPath(); ctx.arc(gx, gy, 12 + power * 7, 0, Math.PI * 2); ctx.fill();
+    const frameKey = heroFrame(h);
+    const muzzles = CLASSES.ranger.look?.muzzles?.[frameKey];
+    if (muzzles) {
+      for (const [ax, ay] of muzzles) {
+        const gx = sx + ax * f, gy = sy - ay;
+        ctx.globalAlpha = 0.45 * power * pulse;
+        ctx.fillStyle = radialGrad(gx, gy, 1, gx, gy, 9 + power * 5, [
+          [0, "#ffffff"], [0.4, glowCol], [1, "rgba(0,0,0,0)"],
+        ], glowCol);
+        ctx.beginPath(); ctx.arc(gx, gy, 9 + power * 5, 0, Math.PI * 2); ctx.fill();
+      }
     }
-  } else {
-    // Mage staff tip crystal orb + starflare
-    const cx = bx + 24 * f, cy = by - 62;
-    ctx.globalAlpha = 0.58 * power * pulse;
-    ctx.fillStyle = radialGrad(cx, cy, 1, cx, cy, 16 + power * 9, [
-      [0, "#ffffff"], [0.38, glowCol], [1, "rgba(0,0,0,0)"],
-    ], glowCol);
-    ctx.beginPath(); ctx.arc(cx, cy, 16 + power * 9, 0, Math.PI * 2); ctx.fill();
-    // Crisp 4-point astral starflare
-    const sr = 5.5 + power * 5.5 * pulse;
-    ctx.globalAlpha = 0.88 * power;
-    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(cx - sr, cy); ctx.lineTo(cx + sr, cy);
-    ctx.moveTo(cx, cy - sr); ctx.lineTo(cx, cy + sr);
-    ctx.stroke();
-  }
-
-  // Rising reinforcement / epic sparks around weapon (visible for Rare/Epic/+1+ weapons)
-  if (forgeLv >= 1 || wDef?.rarity !== "common" || encCol) {
-    const cnt = forgeLv >= 10 ? 5 : forgeLv >= 4 || wDef?.rarity === "epic" ? 4 : 2;
+  } else if (h.classId === "striker") {
+    // Subtle electric gauntlet aura sparks around fists
+    const cnt = 3;
     for (let i = 0; i < cnt; i++) {
-      const k = (t * 0.95 + i / cnt) % 1;
-      const px = bx + Math.cos(t * 3.1 + i * 2.1) * (14 + power * 7) - 6 * f;
-      const py = by - 46 - k * 34;
-      ctx.globalAlpha = Math.sin(k * Math.PI) * 0.88 * power;
+      const k = (t * 1.3 + i / cnt) % 1;
+      const fx = sx + (14 + Math.cos(t * 5 + i * 2) * 5) * f;
+      const fy = sy - 38 - k * 14;
+      ctx.globalAlpha = Math.sin(k * Math.PI) * 0.75 * power;
       ctx.fillStyle = i % 2 === 0 ? "#ffffff" : glowCol;
-      ctx.beginPath(); ctx.arc(px, py, 1.4 + power * 0.8, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(fx, fy, 1.3 + power * 0.7, 0, Math.PI * 2); ctx.fill();
     }
   }
   ctx.restore();
@@ -1451,17 +1453,19 @@ export function render() {
         if (h.buffs.haste > 0) renderHaste(h);
         if (gait && ((h.state === "run" && (h.sprinting || gait.flies)) || (gait.flies && gliding(h)))) gait.trail(h);
         if (pose.hidden) return renderBlinkMote(h);
-        drawSprite(getHeroSprite(), h.x + pose.shift * h.facing, h.z, h.h + pose.lift, facing, {
+        const heroSp = getHeroSprite();
+        const heroOpts = {
           rot: pose.rot,
           cold: pose.glow, coldTint: CLASSES[h.classId].look?.ghost,
           flash: h.flash > 0,
           gold: (h.superArmor || h.buffs.stone > 0) && h.flash <= 0,
           alpha: blink ? 0.55 : 1,
           squash: h.landT > 0 ? h.landT * 1.4 : pose.squash || swingPop,
-        });
+        };
+        drawSprite(heroSp, h.x + pose.shift * h.facing, h.z, h.h + pose.lift, facing, heroOpts);
         if (h.state === "idle") gait?.idle?.(h);
         if (h.buffs.ward > 0) renderWard(h);
-        renderWeaponAura(h, pose, facing);
+        renderWeaponAura(h, heroSp, pose, facing, heroOpts);
 
         // Weapon Enchantment orbiting elemental motes (deterministic, no Math.random)
         if (h.enchant) {
