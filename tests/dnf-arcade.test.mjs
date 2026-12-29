@@ -357,10 +357,13 @@ test("狂战士技能重制与角色技能语音引擎", async () => {
   assert.equal(SKILLS.awaken.name, "魔狱血刹");
 
   voice.lastSkillAt = 0;
-  const line = voice.playSkill("swordsman", "slam");
-  assert.ok(line && line.includes("崩山击"), "崩山击应返回狂战士专属台词");
-  const awkLine = voice.playSkill("swordsman", "awaken", { isAwaken: true });
-  assert.ok(awkLine && awkLine.includes("魔狱血刹"), "觉醒应返回魔狱血刹台词");
+  const clip = voice.playSkill("swordsman", "slam");
+  assert.equal(clip, "swordsman_heavy", "崩山击应触发狂战士重击战吼音频");
+  voice.lastSkillAt = 0;
+  const rageClip = voice.playSkill("swordsman", "swd_sweep");
+  assert.equal(rageClip, "swordsman_rage", "怒气爆发应触发狂战士狂暴咆哮音频");
+  const awkClip = voice.playSkill("swordsman", "awaken", { isAwaken: true });
+  assert.equal(awkClip, "swordsman_awaken", "魔狱血刹应触发觉醒魔神咆哮音频");
 });
 
 test("正统 DNF 电脑键位：方向键移动，X 普攻、C 跳跃、Space 后跳，ASDFGH / QWERTY 释放全部技能", async () => {

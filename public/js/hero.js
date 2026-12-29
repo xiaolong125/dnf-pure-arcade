@@ -105,7 +105,7 @@ function startAction(id) {
   if (SKILLS[id]) {
     voice.playSkill(h.classId, id, { isAwaken, audioCtx: sfx.ctx, audioOut: sfx.out });
   } else if (id === "atk3" || id === "str_atk4" || id === "rng_atk3" || id === "mag_atk3") {
-    voice.playComboFinisher(h.classId);
+    voice.playComboFinisher(h.classId, sfx.ctx, sfx.out);
   }
   if (act.start) runFx(act.start, 0);
 }
