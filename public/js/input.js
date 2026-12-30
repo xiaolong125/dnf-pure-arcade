@@ -2,6 +2,7 @@ import { sfx } from "./audio.js";
 import { bgm } from "./bgm.js";
 import { H, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
+import { skillIconCss } from "./data/icons.js";
 import { SKILLS } from "./data/skills.js";
 import { LINK_WINDOW, activeSlot, skillCooldown, skillCost } from "./equipment.js";
 import { CLASS_ORDER, TITLE_LAYOUT, VICTORY_LAYOUT } from "./hud.js";
@@ -397,6 +398,16 @@ export function syncTouchUI() {
     touchCache.dodgeCd = dOff;
     document.getElementById("tb-dodge")?.classList.toggle("disabled", dOff);
   }
+  const atkKey = `atk_${h.classId}`;
+  if (touchCache.atkKey !== atkKey) {
+    touchCache.atkKey = atkKey;
+    const atkEl = document.getElementById("tb-atk");
+    const css = skillIconCss(atkKey, h.classId, "attack");
+    if (atkEl && css) {
+      atkEl.classList.add("has-art");
+      atkEl.style.cssText = css;
+    }
+  }
   for (const slot in h.slots) {
     const id = h.slots[slot];
     if (!id || !SKILLS[id]) continue;
@@ -412,9 +423,16 @@ export function syncTouchUI() {
     const short = SKILLS[id].short;
     const cdTxt = onCd ? (cd >= 100 ? `${cd}` : cd.toFixed(1)) : "";
     const prev = touchCache.slots[slot];
-    if (prev && prev.short === short && prev.onCd === onCd && prev.disabled === disabled && prev.cdTxt === cdTxt && prev.shadow === shadow && prev.cdDeg === cdDeg) continue;
+    if (prev && prev.id === id && prev.short === short && prev.onCd === onCd && prev.disabled === disabled && prev.cdTxt === cdTxt && prev.shadow === shadow && prev.cdDeg === cdDeg) continue;
     const el = document.getElementById("tb-" + slot);
     if (!el) continue;
+    if (!prev || prev.id !== id) {
+      const css = skillIconCss(id, h.classId, slot);
+      if (css) {
+        el.classList.add("has-art");
+        el.style.cssText = css;
+      }
+    }
     if (!prev || prev.shadow !== shadow) el.style.boxShadow = shadow;
     if (!prev || prev.short !== short) {
       const lbl = el.querySelector(".tbtn-lbl");
@@ -430,7 +448,7 @@ export function syncTouchUI() {
         if (!prev || prev.cdDeg !== cdDeg) span.style.background = `conic-gradient(rgba(8,5,16,0.82) ${cdDeg}deg, rgba(8,5,16,0.22) ${cdDeg}deg)`;
       }
     }
-    touchCache.slots[slot] = { short, onCd, disabled, cdTxt, shadow, cdDeg };
+    touchCache.slots[slot] = { id, short, onCd, disabled, cdTxt, shadow, cdDeg };
   }
 }
 

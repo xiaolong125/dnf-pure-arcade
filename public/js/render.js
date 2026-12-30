@@ -2052,11 +2052,11 @@ export function render() {
           ctx.fillText("[C/跳] 受身蹲伏!", sx, by + 9.2);
           ctx.textAlign = "left";
           ctx.restore();
-        } else if (h.state === "grab") {
+        } else if (h.state === "grab" && h.classId !== "swordsman") {
           const gx = h.x + h.facing * 26 - game.camX, gy = h.z - 26;
           ctx.save();
           ctx.globalCompositeOperation = "lighter";
-          ctx.strokeStyle = h.classId === "swordsman" ? "#ff3858" : h.classId === "striker" ? "#ffd347" : h.classId === "ranger" ? "#ff6b35" : "#c084fc";
+          ctx.strokeStyle = h.classId === "striker" ? "#ffd347" : h.classId === "ranger" ? "#ff6b35" : "#c084fc";
           ctx.lineWidth = 2.0;
           ctx.globalAlpha = 0.82;
           ctx.beginPath(); ctx.arc(gx, gy, 15 + Math.sin(game.time * 24) * 3, 0, Math.PI * 2); ctx.stroke();

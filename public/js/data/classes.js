@@ -12,7 +12,7 @@ export const CLASSES = {
     atkIcon: "斩",
     epicName: "[史诗] 赤炎魔剑",
     stats: { atk: 5, spd: 3, rng: 4 },
-    pillarPal: ["#7a0c34", "#ff2e5c", "#ff9ab4", "#fff5e6"],
+    pillarPal: ["#2a020c", "#c80826", "#ff2a50", "#ffeef3"],
     sprites: "swordsman",
     hp: 260, mp: 120, atk: 26,
     walk: [112, 68], run: [168, 88],
@@ -21,11 +21,11 @@ export const CLASSES = {
     airWalk: 124, airRun: 168,
     combo: ["atk1", "atk2", "atk3"],
     air: {
-      maxSwings: 3, dur: 0.20, slashes: ["air", "atk2", "air"],
-      hit: { from: 0.04, to: 0.18, reach: 56, zTol: 26, mult: 1.05, kbX: 75, juggleLift: 165, hitStop: 0.05, mpGain: 4 },
+      maxSwings: 3, dur: 0.18, slashes: ["air", "atk2", "air"],
+      hit: { from: 0.03, to: 0.16, reach: 54, zTol: 24, mult: 1.05, kbX: 42, juggleLift: 178, hitStop: 0.045, mpGain: 4 },
     },
     look: {
-      spark: "#ff4757", charge: ["#ffd0e0", "#ff3c6c"], shock: ["#ffffff", "#ff5e6c", "#ff2e4c", "#ffd347"],
+      spark: "#e60e30", charge: ["#ffd6e0", "#e60e30"], shock: ["#ff2a50", "#b80622", "#5a0314", "#e60e30"],
       ghost: "redTint", gait: "blade", dodgeFx: "bloodStep",
     },
     slots: { launcher: "upper", talent: "swd_rush", awaken: "awaken" },

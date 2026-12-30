@@ -6,9 +6,12 @@ import { test } from "node:test";
 import { buffer, cast, down, env, fresh, game, render, roomIndex, step, tap, up, world } from "./harness.mjs";
 import { IMG } from "../public/js/assets.js";
 import { bonusMul, strikeEnemy } from "../public/js/combat.js";
+import { SKILL_ICON_ATLASES, skillIconCss, skillIconSpec } from "../public/js/data/icons.js";
 import { PLATE_LIGHTING } from "../public/js/data/lighting.js";
 import { ROOMS } from "../public/js/data/rooms.js";
+import { SKILLS } from "../public/js/data/skills.js";
 import { SPRITES } from "../public/js/data/sprites.js";
+import { settings } from "../public/js/settings.js";
 import { MAX_DEBRIS, spawnPropDebris } from "../public/js/debris.js";
 import { MAX_PARTICLES, burstParticles } from "../public/js/fx.js";
 import { collectDynamicLights, sampleLightAt } from "../public/js/lighting.js";
@@ -220,10 +223,10 @@ test("阶段 A 呼吸待机与真 4 帧跑动：四职业与双 Boss 均具备�
   }
 });
 
-test("阶段 B 四职业 4 帧手绘技能特效：16 套横向 4 帧条带资产齐全、切片无异常且全职业施放零 RNG 消耗", () => {
+test("阶段 B 四职业 4 帧手绘技能特效：17 套横向 4 帧条带资产齐全、切片无异常且全职业施放零 RNG 消耗", () => {
   const expectedVfx = [
-    // 狂战士 (5)
-    "gore_cross", "outrage_break", "blood_mountain", "blood_vortex", "blood_sword",
+    // 狂战士 (6: 正十字斩 / 怒气血柱 / 嗜魂血手 / 崩山血浪 / 大吸漩涡 / 血气魔剑)
+    "gore_cross", "outrage_break", "blood_hand", "blood_mountain", "blood_vortex", "blood_sword",
     // 雷鸣拳皇 (4)
     "thunder_dragon", "inch_blast", "cyclone_kick", "sky_bolt",
     // 绯影枪侠 (3)
@@ -374,5 +377,111 @@ test("阶段 C 多层视差、2.5D 动态光影、Boss 部位破坏与场景残�
       render();
       assert.equal(env.randCount, r0, `${bossType} 破损形态与残骸渲染不应消耗 Math.random`);
     });
+  }
+});
+
+test("鬼剑士原版 DNF 紧凑尺度与丝滑连招：技能范围收紧且支持 上挑→普攻→十字→崩山→怒气→跳斩 不断连", () => {
+  // 1. Tight classic DNF proportions (never half-screen bloat)
+  assert.ok(SPRITES.vfx.gore_cross.w <= 76, `gore_cross.w=${SPRITES.vfx.gore_cross.w}`);
+  assert.ok(SPRITES.vfx.blood_mountain.w <= 136, `blood_mountain.w=${SPRITES.vfx.blood_mountain.w}`);
+  assert.ok(SPRITES.vfx.outrage_break.w <= 124, `outrage_break.w=${SPRITES.vfx.outrage_break.w}`);
+  assert.ok(SKILLS.slam.land.hit.reach <= 80 && SKILLS.slam.land.hit.zTol <= 32, "崩山击判定应收紧");
+  assert.ok(SKILLS.swd_sweep.hits[3].reach <= 70 && SKILLS.swd_sweep.hits[3].kbX <= 55, "怒气爆发应紧凑且垂直浮空");
+
+  // 2. Real-time continuous DNF combo: X → X → 上挑 → X(attackCancel) → 十字斩 → 崩山击 → 怒气爆发 → 跳X!
+  const h = fresh({ classId: "swordsman", dx: 40 });
+  const e = game.enemies[0];
+  e.hp = e.maxHp = 5000;
+  h.mp = h.maxMp = 300;
+  game.combo = 0;
+
+  // X -> X -> 上挑 (KeyK)
+  tap("KeyJ"); step(9);
+  tap("KeyJ"); step(10);
+  tap("KeyK"); step(14);
+  assert.equal(h.state, "upper");
+  assert.ok(e.h > 8, `上挑应将敌人原地挑空，当前 h=${e.h}`);
+
+  // Skill -> Normal Attack cancel (上挑收招直接按 X 接浮空普攻!)
+  tap("KeyJ"); step(4);
+  assert.equal(h.state, "atk1", `上挑应支持 attackCancel 秒接普攻，当前 state=${h.state}`);
+  step(8);
+
+  // 强制取消进 十字斩 (KeyH)
+  cast("KeyH"); step(16);
+  assert.ok(Math.abs(e.x - h.x) < 110, `十字斩不应把怪吹太远，dx=${Math.abs(e.x - h.x)}`);
+
+  // 衔接 崩山击 (KeyU) -> 落地接 怒气爆发 (KeyY) -> 跳起(KeyC)接空斩!
+  tap("KeyU"); step(28);
+  cast("KeyY");
+  for (let i = 0; i < 60 && !(h.state === "swd_sweep" && h.stateTime >= 0.35); i++) step(1);
+  assert.equal(h.state, "swd_sweep");
+  assert.ok(e.h > 6, `怒气爆发应把怪顶在空中，h=${e.h}`);
+  tap("KeyC"); step(6);
+  assert.equal(h.state, "jump", `怒气爆发末段应支持 jumpCancel 追击，当前 state=${h.state}`);
+  tap("KeyJ"); step(10);
+
+  assert.ok(game.combo >= 8, `完整连招应流畅不断连，当前 combo=${game.combo}`);
+  const r0 = env.randCount;
+  render();
+  assert.equal(env.randCount, r0);
+
+  // 3. 嗜魂之手 (抓头 KeyG in WASD harness / KeyZ in DNF): 必触发 bloodHand 手绘血手+喷血特效且零 RNG 渲染
+  const h2 = fresh({ classId: "swordsman", dx: 36 });
+  h2.mp = h2.maxMp;
+  tap("KeyG");
+  step(2);
+  assert.equal(h2.state, "grab", `嗜魂之手应进入 grab 状态，当前=${h2.state}`);
+  assert.ok(game.slashes.some((sl) => sl.kind === "bloodHand"), "嗜魂之手应生成 bloodHand 血手特效");
+  step(32, () => {
+    const rb = env.randCount;
+    render();
+    assert.equal(env.randCount, rb, "bloodHand 渲染不应消耗 Math.random");
+  });
+});
+
+test("全职业手绘 DNF 技能图标图集：5 套 4×4 图集齐全、100% 覆盖全部技能与抓取且零 RNG 渲染", () => {
+  const iconsDir = new URL("../public/assets/icons", import.meta.url).pathname;
+
+  for (const name of SKILL_ICON_ATLASES) {
+    assert.ok(SPRITES.icons[name], `SPRITES.icons 缺少 ${name}`);
+    assert.ok(IMG.icons?.[name]?.img, `IMG.icons.${name} 未加载`);
+    const pngPath = path.join(iconsDir, `${name}.png`);
+    assert.ok(fs.existsSync(pngPath), `缺少图标图集 ${pngPath}`);
+    const buf = fs.readFileSync(pngPath);
+    const w = buf.readUInt32BE(16);
+    const h = buf.readUInt32BE(20);
+    assert.equal(w, 512, `${name}.png 宽度应为 512，当前=${w}`);
+    assert.equal(h, 512, `${name}.png 高度应为 512，当前=${h}`);
+  }
+
+  // 100% coverage across every skill in SKILLS + all 4 class grabs + all 4 basic attacks
+  for (const id of Object.keys(SKILLS)) {
+    const spec = skillIconSpec(id);
+    assert.ok(spec, `SKILLS.${id} 缺少图标映射`);
+    assert.ok(SKILL_ICON_ATLASES.includes(spec.sheet), `无效图集 ${spec.sheet}`);
+    assert.ok(spec.col >= 0 && spec.col <= 3 && spec.row >= 0 && spec.row <= 3, `越界坐标 ${id}`);
+    assert.ok(skillIconCss(id).includes(`assets/icons/${spec.sheet}.png`), `skillIconCss(${id}) 应生成有效背景图`);
+  }
+  for (const cls of ["swordsman", "striker", "ranger", "mage"]) {
+    assert.ok(skillIconSpec(`grab_${cls}`, cls, "grab"), `${cls} 缺少 grab 图标`);
+    assert.ok(skillIconSpec(`atk_${cls}`, cls, "attack"), `${cls} 缺少 attack 图标`);
+  }
+
+  // Render HUD across all 4 classes in both DNF and WASD schemes (ready + CD) without consuming Math.random
+  const origScheme = settings.keyScheme;
+  try {
+    for (const scheme of ["dnf", "wasd"]) {
+      settings.keyScheme = scheme;
+      for (const cls of ["swordsman", "striker", "ranger", "mage"]) {
+        const h = fresh({ classId: cls, dx: 60 });
+        h.cds[h.slots.weapon] = 2.4; // verify cooldown pie overlay over painted icon
+        const r0 = env.randCount;
+        render();
+        assert.equal(env.randCount, r0, `${cls} (${scheme}) 技能图标 HUD 渲染不应消耗 Math.random`);
+      }
+    }
+  } finally {
+    settings.keyScheme = origScheme;
   }
 });

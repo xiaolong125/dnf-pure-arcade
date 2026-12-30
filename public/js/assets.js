@@ -99,7 +99,7 @@ function upscaleSpriteHD(img) {
 }
 
 function registerSprite(grp, name, meta, source) {
-  const isHiRes = grp === "scene" || grp === "portraits";
+  const isHiRes = grp === "scene" || grp === "portraits" || grp === "icons";
   if (isHiRes) {
     IMG[grp][name] = {
       img: source,
@@ -277,7 +277,9 @@ const SLASH_RES = 256;
 
 export const SLASH_FRAME_COUNT = 6;
 
-const PAL_CRIMSON = [[255, 224, 198], [255, 250, 238], [255, 42, 74], [148, 12, 42]];
+const PAL_CRIMSON = [[255, 232, 240], [255, 250, 252], [228, 12, 46], [56, 4, 16]];
+
+const PAL_BLADE_UP = [[255, 242, 246], [255, 255, 255], [224, 24, 58], [72, 6, 22]];
 
 const PAL_FLAME = [[255, 232, 152], [255, 254, 236], [255, 134, 38], [168, 36, 16]];
 
@@ -296,14 +298,14 @@ const PAL_JADE = [[208, 255, 238], [252, 255, 254], [54, 232, 184], [16, 102, 90
 // r/w: outer radius & max thickness, sq: vertical squash, a0->a1: sweep angles,
 // ox/oy: arc centre relative to the owner's feet, ring: the tail never catches up, leaving a full loop
 export const SLASH_KINDS = {
-  atk1:        { r: 58, w: 26, sq: 0.52, a0: -2.3, a1: 1.3,  ox: 6,  oy: 30, pal: PAL_CRIMSON },
-  atk2:        { r: 60, w: 24, sq: 0.80, a0: 1.3,  a1: -2.0, ox: 4,  oy: 34, pal: PAL_CRIMSON },
-  cleave:      { r: 54, w: 20, sq: 1.00, a0: -2.5, a1: 0.7,  ox: 8,  oy: 32, pal: PAL_CRIMSON },
-  upper:       { r: 54, w: 18, sq: 1.00, a0: 1.0,  a1: -2.2, ox: 4,  oy: 34, pal: PAL_FLAME },
-  air:         { r: 56, w: 22, sq: 0.80, a0: -2.2, a1: 1.1,  ox: 8,  oy: 28, pal: PAL_CRIMSON },
-  dash:        { r: 62, w: 32, sq: 0.36, a0: -2.6, a1: 1.1,  ox: 4,  oy: 26, pal: PAL_CRIMSON },
-  whirl:       { r: 62, w: 34, sq: 0.36, a0: -3.1, a1: 3.1,  ox: 0,  oy: 24, pal: PAL_CRIMSON, ring: true },
-  wave:        { r: 40, w: 18, sq: 1.00, a0: -1.4, a1: 1.4,  ox: 0,  oy: 0,  pal: PAL_FLAME },
+  atk1:        { r: 50, w: 19, sq: 0.50, a0: -2.2, a1: 1.2,  ox: 6,  oy: 30, pal: PAL_CRIMSON },
+  atk2:        { r: 52, w: 18, sq: 0.78, a0: 1.2,  a1: -1.9, ox: 4,  oy: 34, pal: PAL_CRIMSON },
+  cleave:      { r: 48, w: 17, sq: 0.96, a0: -2.4, a1: 0.7,  ox: 8,  oy: 32, pal: PAL_CRIMSON },
+  upper:       { r: 48, w: 15, sq: 1.00, a0: 1.0,  a1: -2.1, ox: 4,  oy: 34, pal: PAL_BLADE_UP },
+  air:         { r: 48, w: 17, sq: 0.78, a0: -2.1, a1: 1.0,  ox: 8,  oy: 28, pal: PAL_CRIMSON },
+  dash:        { r: 52, w: 22, sq: 0.36, a0: -2.5, a1: 1.0,  ox: 4,  oy: 26, pal: PAL_CRIMSON },
+  whirl:       { r: 52, w: 24, sq: 0.36, a0: -3.1, a1: 3.1,  ox: 0,  oy: 24, pal: PAL_CRIMSON, ring: true },
+  wave:        { r: 40, w: 18, sq: 1.00, a0: -1.4, a1: 1.4,  ox: 0,  oy: 0,  pal: PAL_CRIMSON },
   thunderWhirl: { r: 62, w: 34, sq: 0.36, a0: -3.1, a1: 3.1, ox: 0,  oy: 24, pal: PAL_THUNDER, ring: true },
   thunderKick: { r: 56, w: 24, sq: 0.72, a0: 1.2,  a1: -2.1, ox: 6,  oy: 32, pal: PAL_THUNDER },
   violetWhirl: { r: 62, w: 34, sq: 0.36, a0: -3.1, a1: 3.1,  ox: 0,  oy: 24, pal: PAL_VIOLET, ring: true },
@@ -405,7 +407,7 @@ export function loadAllAssets(onProgress) {
       console.warn(`Sprite failed to load, using placeholder: assets/${grp}/${name}.png`);
       done(makePlaceholderCanvas(meta.w, meta.h), true);
     };
-    const ver = typeof location !== "undefined" && location?.protocol?.startsWith("http") ? "?v=20261229c1" : "";
+    const ver = typeof location !== "undefined" && location?.protocol?.startsWith("http") ? "?v=20261229e1" : "";
     im.src = `assets/${grp}/${name}.png${ver}`;
   }));
   return Promise.all(jobs);

@@ -23,8 +23,8 @@ import { renderOrb } from "./strikes.js";
 // `life` (seconds, instead of speed and range) stays put, or with `follow` on the hero; `inert` only hurts when it explodes.
 // `homing` steers across the lanes in px/s, `weave` swings that many px around its line.
 const KINDS = {
-  bloodCrossWave: { speed: 340, range: 220, rx: 24, rz: 32, up: 32, bladeCross: true, trail: "#ff1e3c" },
-  fireWave:     { speed: 330, range: 300, rx: 16, rz: 26, up: 30, frames: "wave", trail: "#ff8c2e" },
+  bloodCrossWave: { speed: 320, range: 155, rx: 18, rz: 24, up: 32, bladeCross: true, trail: "#d80a28" },
+  fireWave:     { speed: 330, range: 300, rx: 16, rz: 26, up: 30, frames: "wave", trail: "#e60e30" },
   thunderWave:  { speed: 350, range: 290, rx: 16, rz: 26, up: 30, orb: true, trail: "#5cc8ff" },
   bullet:       { speed: 460, range: 320, rx: 14, rz: 28, up: 34, look: "tracer", flash: [11, GOLD, "gold"], burst: ["spark", 0.16], trail: "#ffd347", singleHit: true },
   pierceBullet: { speed: 530, range: 380, rx: 18, rz: 30, up: 31, look: "rail", flash: [17, ROSE, "rose"], burst: ["pierced", 0.26], trail: "#ff5e8a" },

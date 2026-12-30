@@ -22,7 +22,7 @@ const DODGE_BASE_CD = 0.45; // Pure DNF Backstep (后跳) short CD (no stamina b
 const GRAB_BASE_CD = 5.0;
 const GRAB_MP_COST = 10;
 export const GRAB_INFO = {
-  swordsman: { name: "嗜魂之手", short: "嗜魂", color: "#ff3858", healPct: 0.08, mult: 1.55, shockPal: ["#fff0d8", "#ff3b5c", "#c81434", "#ffd347"] },
+  swordsman: { name: "嗜魂之手", short: "嗜魂", color: "#e60e30", healPct: 0.08, mult: 1.55, shockPal: ["#ff2a50", "#b80622", "#4a0312", "#e60e30"] },
   striker:   { name: "旋风背摔", short: "背摔", color: "#ffd347", healPct: 0,    mult: 1.72, shockPal: ["#ffffff", "#ffd347", "#ff9b24", "#7ee8ff"] },
   ranger:    { name: "致命踏射", short: "踏射", color: "#ff6b35", healPct: 0,    mult: 1.68, shockPal: ["#fff4d6", "#ff6b35", "#ff2e4c", "#ffd347"] },
   mage:      { name: "暗影斗篷", short: "斗篷", color: "#c084fc", healPct: 0,    mult: 1.62, shockPal: ["#ffffff", "#c084fc", "#7c3aed", "#7ee8ff"] },
@@ -80,6 +80,7 @@ function tryGrab(ix) {
   }
   sfx.grab();
   voice.playSkill(h.classId, "grab", { audioCtx: sfx.ctx, audioOut: sfx.out });
+  if (h.classId === "swordsman") spawnSlash(h, "bloodHand", isBoss ? 0.44 : 0.50);
   burstParticles(target.x, target.z, 28, 16, info.color, 125, 90);
   addPopup(h.x, h.z - 64, `${info.name}!`, info.color, 1.18);
   if (h.grabWasArmor) {
@@ -442,12 +443,13 @@ function updateAction(h, act, dt, ix, iz, wantAttack) {
       else buffer[targetSlot] = 0.14;
     }
   }
-  if (act.cancelAt && t >= act.cancelAt) {
+  if (act.cancelAt && t >= act.cancelAt && (!act.land || h.landed)) {
     if (tryGrab(ix)) return;
     if (tryStartSkill(ix)) return;
     if (act.chain && wantAttack()) { startAttack(h.comboNext, ix); return; }
+    if (act.attackCancel && consumeBuffer("attack")) { startAttack(0, ix); return; }
   }
-  const recovered = act.recoverAt && t >= act.recoverAt && (ix !== 0 || iz !== 0 || buffer.jump > 0);
+  const recovered = act.recoverAt && t >= act.recoverAt && (!act.land || h.landed) && (ix !== 0 || iz !== 0 || buffer.jump > 0);
   if (recovered || (t >= act.end && (!act.land || h.landed))) startHeroState("idle");
 }
 
@@ -579,15 +581,27 @@ export function updateHero(dt) {
       addShake(7.8);
       spawnShock(sx, h.z, 62, info.shockPal);
       burstParticles(sx, h.z, 18, 24, info.color, 155, 220);
+      const isSwdGrab = h.classId === "swordsman";
       if (tgt && tgt.hp > 0) {
         if (!isBoss) { tgt.state = "hurt"; tgt.stateTime = 0; tgt.h = 4; }
-        const res = strikeEnemy(tgt, { mult: info.mult, kbX: 165, launch: 135, heavy: true, skill: true, breakArmor: true, hitStop: 0.085, shake: 7.5 }, h.facing);
-        impactFeedback([res], { heavy: true, hitStop: 0.085, shake: 7.5 }, h.facing);
+        const res = strikeEnemy(tgt, {
+          mult: info.mult,
+          kbX: isSwdGrab ? 62 : 165,
+          launch: isSwdGrab ? 195 : 135,
+          heavy: true, skill: true, breakArmor: true, hitStop: 0.08, shake: 6.5,
+        }, h.facing);
+        impactFeedback([res], { heavy: true, hitStop: 0.08, shake: 6.5 }, h.facing);
       }
       // AoE shockwave hitting nearby surrounding enemies (35% wider with flashStep rune!)
-      const slamRad = h.runes?.flashStep ? 89 : 66;
+      const baseRad = isSwdGrab ? 50 : 66;
+      const slamRad = h.runes?.flashStep ? Math.round(baseRad * 1.35) : baseRad;
       const hitSet = new Set(tgt ? [tgt.id] : []);
-      applyZoneHit(sx, h.z, slamRad, h.runes?.flashStep ? 44 : 36, { mult: info.mult * 0.72, kbX: 140, launch: 110, heavy: true, skill: true, radial: true }, h.facing, hitSet);
+      applyZoneHit(sx, h.z, slamRad, h.runes?.flashStep ? 38 : (isSwdGrab ? 28 : 36), {
+        mult: info.mult * 0.72,
+        kbX: isSwdGrab ? 54 : 140,
+        launch: isSwdGrab ? 165 : 110,
+        heavy: true, skill: true, radial: true,
+      }, h.facing, hitSet);
       if (info.healPct > 0) {
         const heal = Math.round(h.maxHp * info.healPct);
         h.hp = Math.min(h.maxHp, h.hp + heal);
@@ -595,7 +609,12 @@ export function updateHero(dt) {
       }
       h.grabTarget = null;
     }
-    if (h.stateTime >= (isBoss ? 0.42 : 0.50)) {
+    // Authentic DNF 嗜魂之手 combo follow-up: cancel slam recovery into skills or X!
+    if (h.grabPhase === 1 && h.stateTime >= slamAt + 0.08) {
+      if (tryStartSkill(ix)) return;
+      if (consumeBuffer("attack")) { startAttack(0, ix); return; }
+    }
+    if (h.stateTime >= (isBoss ? 0.42 : 0.48)) {
       h.grabTarget = null;
       startHeroState("idle");
     }

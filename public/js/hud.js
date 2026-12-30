@@ -2,6 +2,7 @@ import { IMG } from "./assets.js";
 import { H, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
 import { currentDifficulty } from "./data/difficulty.js";
+import { skillIconSpec } from "./data/icons.js";
 import { ROOMS } from "./data/rooms.js";
 import { SKILLS } from "./data/skills.js";
 import { LINK_WINDOW, activeSlot, skillCooldown, skillCost } from "./equipment.js";
@@ -25,7 +26,49 @@ export const VICTORY_LAYOUT = {
   backBtn: { x: 164, y: 228, w: 152, h: 22 },
 };
 
-// Crisp graphical ARPG skill icons drawn cleanly inside bottom HUD slots
+// Hand-painted 4x4 DNF square skill icon clipped cleanly inside an ornate HUD slot
+function drawPaintedSkillIcon(skillId, slotKind, classId, x, y, w, h, col, ready) {
+  const spec = skillIconSpec(skillId, classId, slotKind);
+  const atlas = spec && IMG.icons?.[spec.sheet]?.img;
+  if (!atlas) return false;
+  const natW = atlas.naturalWidth || atlas.width || 512;
+  const natH = atlas.naturalHeight || atlas.height || 512;
+  const cw = natW / 4, ch = natH / 4;
+  const ix = x + 0.8, iy = y + 0.8, iw = w - 1.6, ih = h - 1.6;
+
+  ctx.save();
+  roundRectPath(ix, iy, iw, ih, 2.2);
+  ctx.clip();
+  setSmooth(true);
+  // Cover-fit the 1:1 painted tile slightly upward so the emblem centers cleanly above the bottom caption strip
+  const sz = Math.max(iw, ih);
+  const ox = ix - (sz - iw) * 0.5;
+  const oy = iy - (sz - ih) * 0.36;
+  ctx.globalAlpha = ready ? 1 : 0.42;
+  ctx.drawImage(atlas, spec.col * cw, spec.row * ch, cw, ch, ox, oy, sz, sz);
+  ctx.globalAlpha = 1;
+
+  if (!ready) {
+    ctx.fillStyle = "rgba(8, 6, 18, 0.48)";
+    ctx.fillRect(ix, iy, iw, ih);
+  } else {
+    // Subtle glossy top bevel reflection (classic DNF icon sheen)
+    ctx.fillStyle = linearGrad(ix, iy, ix, iy + 5.5, [
+      [0, "rgba(255, 248, 232, 0.24)"], [1, "rgba(255, 248, 232, 0)"],
+    ], "rgba(255,255,255,0.12)");
+    ctx.fillRect(ix, iy, iw, 5.5);
+  }
+
+  // Sleek dark bottom gradient scrim so skill short name & MP number remain razor-sharp over any artwork
+  ctx.fillStyle = linearGrad(ix, iy + ih - 8.5, ix, iy + ih, [
+    [0, "rgba(8, 6, 16, 0)"], [0.42, "rgba(8, 6, 16, 0.68)"], [1, "rgba(6, 4, 12, 0.90)"],
+  ], "rgba(8, 6, 16, 0.82)");
+  ctx.fillRect(ix, iy + ih - 8.5, iw, 8.5);
+  ctx.restore();
+  return true;
+}
+
+// Fallback procedural ARPG skill icons if atlas images are not yet loaded
 function drawSkillIcon(slotKind, classId, cx, cy, col, ready) {
   ctx.save();
   ctx.translate(cx, cy);
@@ -59,8 +102,8 @@ function drawSkillIcon(slotKind, classId, cx, cy, col, ready) {
     ctx.beginPath(); ctx.arc(-1, 2, 7.5, -Math.PI * 0.85, Math.PI * 0.08); ctx.lineWidth = 2.0; ctx.stroke();
     ctx.beginPath(); ctx.moveTo(2, -7); ctx.lineTo(5, -4); ctx.moveTo(2, -7); ctx.lineTo(-1, -4); ctx.lineWidth = 1.3; ctx.stroke();
   } else if (slotKind === "talent") {
-    // Crossed twin blood-slash X emblem
-    ctx.beginPath(); ctx.moveTo(-6, -6); ctx.lineTo(6, 6); ctx.moveTo(6, -6); ctx.lineTo(-6, 6); ctx.lineWidth = 2.0; ctx.stroke();
+    // Classic upright (+) Gore Cross emblem
+    ctx.beginPath(); ctx.moveTo(-7, 0); ctx.lineTo(7, 0); ctx.moveTo(0, -7); ctx.lineTo(0, 7); ctx.lineWidth = 2.1; ctx.stroke();
     ctx.beginPath(); ctx.arc(0, 0, 2.2, 0, Math.PI * 2); ctx.fill();
   } else if (slotKind === "weapon") {
     // Shattering impact star / crossed blades
@@ -750,26 +793,26 @@ export function renderHUD() {
     ]) {
       const id = h.slots[slot], sk = SKILLS[id];
       slots.push({
-        kind: slot,
+        kind: slot, skillId: id,
         label: sk.short || sk.icon, key, altKey,
         cd: h.cds[id], maxCd: skillCooldown(h, slot), mp: skillCost(h, id), col: sk.color,
         link: 0,
         isAwaken: slot === "awaken",
       });
     }
-    slots.push({ kind: "grab", label: gMeta.label, key: "Z", cd: h.grabCd || 0, maxCd: 5.0, mp: 10, col: gMeta.col, link: 0 });
+    slots.push({ kind: "grab", skillId: `grab_${h.classId}`, label: gMeta.label, key: "Z", cd: h.grabCd || 0, maxCd: 5.0, mp: 10, col: gMeta.col, link: 0 });
   } else {
-    slots.push({ kind: "attack", label: CLASSES[h.classId]?.atkIcon || "普攻", key: "J", cd: 0, maxCd: 1, mp: 0, col: CLASSES[h.classId]?.accent || "#f0e8ff" });
+    slots.push({ kind: "attack", skillId: `atk_${h.classId}`, label: CLASSES[h.classId]?.atkIcon || "普攻", key: "J", cd: 0, maxCd: 1, mp: 0, col: CLASSES[h.classId]?.accent || "#f0e8ff" });
     for (const [slot, key] of [["launcher", "K"], ["weapon", "U"], ["relic", "I"], ["awaken", "O"]]) {
       const cast = activeSlot(h, slot), id = h.slots[cast], sk = SKILLS[id];
       slots.push({
-        kind: slot,
+        kind: slot, skillId: id,
         label: sk.short || sk.icon, key, cd: h.cds[id], maxCd: skillCooldown(h, cast), mp: skillCost(h, id), col: sk.color,
         link: cast !== slot ? h.links[slot] / LINK_WINDOW : 0,
         isAwaken: slot === "awaken",
       });
     }
-    slots.push({ kind: "grab", label: gMeta.label, key: "G", cd: h.grabCd || 0, maxCd: 5.0, mp: 10, col: gMeta.col, link: 0 });
+    slots.push({ kind: "grab", skillId: `grab_${h.classId}`, label: gMeta.label, key: "G", cd: h.grabCd || 0, maxCd: 5.0, mp: 10, col: gMeta.col, link: 0 });
   }
   const sx0 = isDnf ? 139 : 141;
   const sw = isDnf ? 29 : 33;
@@ -780,47 +823,77 @@ export function renderHUD() {
     const cx = x + sw * 0.5;
     const ready = s.cd <= 0 && h.mp >= s.mp;
     roundRectPath(x, y, sw, 22, 3);
-    ctx.fillStyle = ready
-      ? linearGrad(x, y, x, y + 22, [[0, s.isAwaken ? "#3a1b4f" : "#2b223d"], [1, "#140f22"]], "#241d33")
-      : "#13101c";
+    ctx.fillStyle = "#100c1a";
     ctx.fill();
-    ctx.lineWidth = s.link ? 1.2 : ready ? 0.85 : 0.6;
-    ctx.strokeStyle = s.link ? "#ffd347" : ready ? s.col : "#423956";
-    ctx.stroke();
 
-    // Soft colored inner glow + graphical ARPG icon
-    if (ready) {
-      ctx.save();
-      ctx.globalCompositeOperation = "lighter";
-      ctx.globalAlpha = 0.22;
-      ctx.fillStyle = radialGrad(cx, y + 9, 1, cx, y + 9, 13, [[0, s.col], [1, "rgba(0,0,0,0)"]], s.col);
-      ctx.fillRect(x + 1, y + 1, sw - 2, 19);
-      ctx.restore();
-      ctx.fillStyle = "rgba(255, 255, 255, 0.11)";
-      ctx.fillRect(x + 2, y + 1, sw - 4, 5);
+    // Hand-painted 4x4 DNF skill icon artwork (with graceful procedural vector fallback)
+    const painted = drawPaintedSkillIcon(s.skillId, s.kind, h.classId, x, y, sw, 22, s.col, ready);
+    if (!painted) {
+      if (ready) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = 0.22;
+        ctx.fillStyle = radialGrad(cx, y + 9, 1, cx, y + 9, 13, [[0, s.col], [1, "rgba(0,0,0,0)"]], s.col);
+        ctx.fillRect(x + 1, y + 1, sw - 2, 19);
+        ctx.restore();
+      }
+      drawSkillIcon(s.kind, h.classId, cx, y + 9.2, s.col, ready);
     }
-    drawSkillIcon(s.kind, h.classId, cx, y + 9.2, s.col, ready);
+
+    // Ornate metallic DNF bevel border (gold-rimmed for Awakening & chain-links, subtle class highlight when ready)
+    roundRectPath(x, y, sw, 22, 3);
+    ctx.lineWidth = s.link ? 1.35 : s.isAwaken && ready ? 1.15 : ready ? 0.9 : 0.65;
+    ctx.strokeStyle = s.link
+      ? "#ffd347"
+      : s.isAwaken && ready
+        ? linearGrad(x, y, x, y + 22, [[0, "#fff0a8"], [0.5, "#ffd347"], [1, s.col]], "#ffd347")
+        : ready
+          ? linearGrad(x, y, x, y + 22, [[0, "#d8b468"], [0.55, s.col], [1, "#5c4228"]], s.col)
+          : "#423956";
+    ctx.stroke();
 
     if (s.link) {
       ctx.fillStyle = "#ffd347";
-      ctx.fillRect(x + 1.5, y + 1.2, Math.round((sw - 3) * s.link), 2.2);
+      ctx.fillRect(x + 1.5, y + 1.1, Math.round((sw - 3) * s.link), 2.1);
     }
+
+    // Top-left DNF miniature hotkey cap pill (A S D F G H Z) — leaves icon focal artwork unobstructed!
+    roundRectPath(x + 1.3, y + 1.3, 7.6, 6.8, 1.5);
+    ctx.fillStyle = "rgba(8, 6, 16, 0.84)";
+    ctx.fill();
+    ctx.strokeStyle = ready ? "rgba(255, 224, 148, 0.55)" : "rgba(120, 110, 145, 0.35)";
+    ctx.lineWidth = 0.45;
+    ctx.stroke();
+    ctx.textAlign = "center";
+    ctx.fillStyle = ready ? "#fff2c6" : "#8e84a8";
+    ctx.font = monoFont(5.2, true);
+    ctx.fillText(s.key, x + 5.1, y + 6.4);
 
     if (s.altKey) {
       ctx.textAlign = "right";
-      ctx.fillStyle = "rgba(195, 185, 220, 0.55)"; ctx.font = monoFont(4.9, true);
-      ctx.fillText(s.altKey, x + sw - 2.2, y + 6.4);
+      ctx.lineWidth = 1.4; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(8, 6, 16, 0.9)";
+      ctx.font = monoFont(4.6, true);
+      ctx.strokeText(s.altKey, x + sw - 2.0, y + 6.0);
+      ctx.fillStyle = "rgba(220, 212, 240, 0.72)";
+      ctx.fillText(s.altKey, x + sw - 2.0, y + 6.0);
     }
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#f2ebff"; ctx.font = monoFont(5.9, true);
-    ctx.fillText(s.key, x + 2.3, y + 20.1);
-    ctx.textAlign = "center";
-    ctx.fillStyle = ready ? "#ebe4fa" : "#786f8c"; ctx.font = uiFont(5.4, true);
-    ctx.fillText(s.label.slice(0, 2), cx, y + 20.1);
+
+    // Bottom skill short name (left-aligned) & MP cost (right-aligned) with crisp dark outline
+    ctx.lineWidth = 1.6; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(6, 4, 14, 0.96)";
+    ctx.textAlign = s.mp > 0 ? "left" : "center";
+    ctx.font = uiFont(5.3, true);
+    const lblX = s.mp > 0 ? x + 2.2 : cx;
+    const lblTxt = s.label.slice(0, 2);
+    ctx.strokeText(lblTxt, lblX, y + 20.1);
+    ctx.fillStyle = ready ? "#f6f0ff" : "#867c9c";
+    ctx.fillText(lblTxt, lblX, y + 20.1);
+
     if (s.mp > 0) {
       ctx.textAlign = "right";
-      ctx.fillStyle = "#6cc2ff"; ctx.font = monoFont(5.2, true);
-      ctx.fillText(`${s.mp}`, x + sw - 2.2, y + 20.1);
+      ctx.font = monoFont(5.1, true);
+      ctx.strokeText(`${s.mp}`, x + sw - 2.0, y + 20.1);
+      ctx.fillStyle = h.mp >= s.mp ? "#78ccff" : "#ff6b7a";
+      ctx.fillText(`${s.mp}`, x + sw - 2.0, y + 20.1);
     }
     ctx.textAlign = "left";
 
@@ -830,15 +903,19 @@ export function renderHUD() {
       ctx.save();
       roundRectPath(x + 0.6, y + 0.6, sw - 1.2, 20.8, 2.5);
       ctx.clip();
-      ctx.fillStyle = "rgba(6, 4, 14, 0.78)";
+      ctx.fillStyle = "rgba(6, 4, 14, 0.76)";
       ctx.beginPath();
       ctx.moveTo(cx, y + 11);
       ctx.arc(cx, y + 11, 24, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
       ctx.closePath(); ctx.fill();
       ctx.restore();
-      ctx.fillStyle = "#ffffff"; ctx.font = monoFont(8.0, true);
+      ctx.lineWidth = 2.0; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(6, 4, 14, 0.96)";
+      ctx.font = monoFont(8.2, true);
       ctx.textAlign = "center";
-      ctx.fillText(s.cd >= 100 ? `${s.cd}` : s.cd.toFixed(1), cx, y + 14.2);
+      const cdStr = s.cd >= 100 ? `${s.cd}` : s.cd.toFixed(1);
+      ctx.strokeText(cdStr, cx, y + 14.3);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(cdStr, cx, y + 14.3);
       ctx.textAlign = "left";
     }
   });

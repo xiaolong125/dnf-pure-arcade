@@ -20,6 +20,13 @@ export const SPRITES = {
     boss: { w: 512, h: 512 },
     frost_boss: { w: 512, h: 512 },
   },
+  icons: {
+    skills_swordsman: { w: 512, h: 512 },
+    skills_striker:   { w: 512, h: 512 },
+    skills_ranger:    { w: 512, h: 512 },
+    skills_mage:      { w: 512, h: 512 },
+    skills_relic:     { w: 512, h: 512 },
+  },
   swordsman: {
     idle0:  { w: 62,  h: 92, ax: 31.3, ay: 90.5, hd: true },
     idle1:  { w: 64,  h: 93, ax: 32.0, ay: 91.8, hd: true },
@@ -175,12 +182,13 @@ export const SPRITES = {
     ice_shard:      { w: 19.1, h: 22.0, ax: 9.6,  ay: 11.0, hd: true },
   },
   vfx: {
-    // 狂战士 (5 x 4-frame hand-painted blood VFX strips)
-    gore_cross:       { w: 112, h: 112, ax: 56,  ay: 56,  frames: 4, hd: true },
-    outrage_break:    { w: 186, h: 142, ax: 93,  ay: 124, frames: 4, hd: true },
-    blood_mountain:   { w: 204, h: 80,  ax: 102, ay: 64,  frames: 4, hd: true },
-    blood_vortex:     { w: 122, h: 122, ax: 61,  ay: 61,  frames: 4, hd: true },
-    blood_sword:      { w: 176, h: 68,  ax: 38,  ay: 34,  frames: 4, hd: true },
+    // 狂战士 (6 x 4-frame hand-painted pure crimson-black DNF 60/70-cap VFX strips)
+    gore_cross:       { w: 76,  h: 76,  ax: 38,  ay: 38,  frames: 4, hd: true },
+    outrage_break:    { w: 120, h: 105, ax: 60,  ay: 92,  frames: 4, hd: true },
+    blood_hand:       { w: 84,  h: 84,  ax: 42,  ay: 68,  frames: 4, hd: true },
+    blood_mountain:   { w: 130, h: 65,  ax: 65,  ay: 55,  frames: 4, hd: true },
+    blood_vortex:     { w: 84,  h: 84,  ax: 42,  ay: 42,  frames: 4, hd: true },
+    blood_sword:      { w: 130, h: 60,  ax: 24,  ay: 30,  frames: 4, hd: true },
     // 雷鸣拳皇 (4 x 4-frame hand-painted thunder/wind VFX strips)
     thunder_dragon:   { w: 124, h: 144, ax: 62,  ay: 128, frames: 4, hd: true },
     inch_blast:       { w: 136, h: 94,  ax: 18,  ay: 47,  frames: 4, hd: true },

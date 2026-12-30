@@ -272,6 +272,16 @@
   }
   .tbtn svg { width: 19px; height: 19px; pointer-events: none; flex-shrink: 0; }
   .tbtn .tbtn-lbl { font-size: 10px; line-height: 1; pointer-events: none; }
+  .tbtn.has-art svg { display: none; }
+  .tbtn.has-art { background-repeat: no-repeat; justify-content: flex-end; padding-bottom: 4px; }
+  .tbtn.has-art .tbtn-lbl {
+    background: rgba(8, 6, 16, 0.78);
+    padding: 1px 5px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 224, 148, 0.32);
+    font-size: 9.5px;
+    color: #fff6dc;
+  }
   #tb-atk svg { width: 26px; height: 26px; }
   #tb-atk .tbtn-lbl { font-size: 12px; }
   .tbtn.active { transform: scale(0.91); filter: brightness(1.25); }
@@ -492,6 +502,15 @@
     background: rgba(12, 9, 22, 0.68); border: 1px solid #352c4a; border-radius: 6px;
     padding: 6px 8px; font-size: 11px; color: #cfc6e6; line-height: 1.4;
   }
+  #menu .sk-line { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+  #menu .sk-ico {
+    display: inline-block; width: 18px; height: 18px; border-radius: 4px; flex-shrink: 0;
+    vertical-align: -4px; margin-right: 3px;
+    background-repeat: no-repeat;
+    border: 1px solid rgba(224, 184, 96, 0.65);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 245, 210, 0.25);
+  }
+  #menu .insp-skill .sk-ico { width: 20px; height: 20px; vertical-align: -5px; margin-right: 5px; }
 
   /* Right Column: DNF Backpack Grid + Item Inspector + Consumables */
   #menu .bag-pane {
@@ -943,51 +962,52 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/allies.js": "./js/allies.js?v=20261229c1",
-    "./js/arcane.js": "./js/arcane.js?v=20261229c1",
-    "./js/assets.js": "./js/assets.js?v=20261229c1",
-    "./js/audio.js": "./js/audio.js?v=20261229c1",
-    "./js/bgm.js": "./js/bgm.js?v=20261229c1",
-    "./js/blade.js": "./js/blade.js?v=20261229c1",
-    "./js/combat.js": "./js/combat.js?v=20261229c1",
-    "./js/config.js": "./js/config.js?v=20261229c1",
-    "./js/data/classes.js": "./js/data/classes.js?v=20261229c1",
-    "./js/data/difficulty.js": "./js/data/difficulty.js?v=20261229c1",
-    "./js/data/items.js": "./js/data/items.js?v=20261229c1",
-    "./js/data/lighting.js": "./js/data/lighting.js?v=20261229c1",
-    "./js/data/progression.js": "./js/data/progression.js?v=20261229c1",
-    "./js/data/rooms.js": "./js/data/rooms.js?v=20261229c1",
-    "./js/data/skills.js": "./js/data/skills.js?v=20261229c1",
-    "./js/data/sprites.js": "./js/data/sprites.js?v=20261229c1",
-    "./js/debris.js": "./js/debris.js?v=20261229c1",
-    "./js/enemies.js": "./js/enemies.js?v=20261229c1",
-    "./js/equipment.js": "./js/equipment.js?v=20261229c1",
-    "./js/fx.js": "./js/fx.js?v=20261229c1",
-    "./js/gunfire.js": "./js/gunfire.js?v=20261229c1",
-    "./js/hero.js": "./js/hero.js?v=20261229c1",
-    "./js/hints.js": "./js/hints.js?v=20261229c1",
-    "./js/hud.js": "./js/hud.js?v=20261229c1",
-    "./js/input.js": "./js/input.js?v=20261229c1",
-    "./js/lighting.js": "./js/lighting.js?v=20261229c1",
-    "./js/loot.js": "./js/loot.js?v=20261229c1",
-    "./js/main.js": "./js/main.js?v=20261229c1",
-    "./js/menu.js": "./js/menu.js?v=20261229c1",
-    "./js/pixels.js": "./js/pixels.js?v=20261229c1",
-    "./js/progress.js": "./js/progress.js?v=20261229c1",
-    "./js/projectiles.js": "./js/projectiles.js?v=20261229c1",
-    "./js/quests.js": "./js/quests.js?v=20261229c1",
-    "./js/render.js": "./js/render.js?v=20261229c1",
-    "./js/save.js": "./js/save.js?v=20261229c1",
-    "./js/screen.js": "./js/screen.js?v=20261229c1",
-    "./js/settings.js": "./js/settings.js?v=20261229c1",
-    "./js/state.js": "./js/state.js?v=20261229c1",
-    "./js/strikes.js": "./js/strikes.js?v=20261229c1",
-    "./js/vfx.js": "./js/vfx.js?v=20261229c1",
-    "./js/voice.js": "./js/voice.js?v=20261229c1",
-    "./js/world.js": "./js/world.js?v=20261229c1"
+    "./js/allies.js": "./js/allies.js?v=20261229e1",
+    "./js/arcane.js": "./js/arcane.js?v=20261229e1",
+    "./js/assets.js": "./js/assets.js?v=20261229e1",
+    "./js/audio.js": "./js/audio.js?v=20261229e1",
+    "./js/bgm.js": "./js/bgm.js?v=20261229e1",
+    "./js/blade.js": "./js/blade.js?v=20261229e1",
+    "./js/combat.js": "./js/combat.js?v=20261229e1",
+    "./js/config.js": "./js/config.js?v=20261229e1",
+    "./js/data/classes.js": "./js/data/classes.js?v=20261229e1",
+    "./js/data/difficulty.js": "./js/data/difficulty.js?v=20261229e1",
+    "./js/data/icons.js": "./js/data/icons.js?v=20261229e1",
+    "./js/data/items.js": "./js/data/items.js?v=20261229e1",
+    "./js/data/lighting.js": "./js/data/lighting.js?v=20261229e1",
+    "./js/data/progression.js": "./js/data/progression.js?v=20261229e1",
+    "./js/data/rooms.js": "./js/data/rooms.js?v=20261229e1",
+    "./js/data/skills.js": "./js/data/skills.js?v=20261229e1",
+    "./js/data/sprites.js": "./js/data/sprites.js?v=20261229e1",
+    "./js/debris.js": "./js/debris.js?v=20261229e1",
+    "./js/enemies.js": "./js/enemies.js?v=20261229e1",
+    "./js/equipment.js": "./js/equipment.js?v=20261229e1",
+    "./js/fx.js": "./js/fx.js?v=20261229e1",
+    "./js/gunfire.js": "./js/gunfire.js?v=20261229e1",
+    "./js/hero.js": "./js/hero.js?v=20261229e1",
+    "./js/hints.js": "./js/hints.js?v=20261229e1",
+    "./js/hud.js": "./js/hud.js?v=20261229e1",
+    "./js/input.js": "./js/input.js?v=20261229e1",
+    "./js/lighting.js": "./js/lighting.js?v=20261229e1",
+    "./js/loot.js": "./js/loot.js?v=20261229e1",
+    "./js/main.js": "./js/main.js?v=20261229e1",
+    "./js/menu.js": "./js/menu.js?v=20261229e1",
+    "./js/pixels.js": "./js/pixels.js?v=20261229e1",
+    "./js/progress.js": "./js/progress.js?v=20261229e1",
+    "./js/projectiles.js": "./js/projectiles.js?v=20261229e1",
+    "./js/quests.js": "./js/quests.js?v=20261229e1",
+    "./js/render.js": "./js/render.js?v=20261229e1",
+    "./js/save.js": "./js/save.js?v=20261229e1",
+    "./js/screen.js": "./js/screen.js?v=20261229e1",
+    "./js/settings.js": "./js/settings.js?v=20261229e1",
+    "./js/state.js": "./js/state.js?v=20261229e1",
+    "./js/strikes.js": "./js/strikes.js?v=20261229e1",
+    "./js/vfx.js": "./js/vfx.js?v=20261229e1",
+    "./js/voice.js": "./js/voice.js?v=20261229e1",
+    "./js/world.js": "./js/world.js?v=20261229e1"
   }
 }
 </script>
-<script type="module" src="js/main.js?v=20261229c1"></script>
+<script type="module" src="js/main.js?v=20261229e1"></script>
 </body>
 </html>

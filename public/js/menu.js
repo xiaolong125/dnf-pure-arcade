@@ -3,6 +3,7 @@ import { BGM_META, BGM_TRACKS, bgm } from "./bgm.js";
 import { awardExp } from "./combat.js";
 import { CLASSES } from "./data/classes.js";
 import { DIFFICULTIES, DIFFICULTY_ORDER, currentDifficulty } from "./data/difficulty.js";
+import { skillIconCss } from "./data/icons.js";
 import { EQUIP_SLOTS, RARITY, SETS } from "./data/items.js";
 import { ENCHANT_CARDS, ENCHANT_CARD_IDS, SP_NODES, TITLES, TITLE_MAP, isTitleUnlocked } from "./data/progression.js";
 import { ROOMS } from "./data/rooms.js";
@@ -1075,9 +1076,10 @@ function renderCharacterAndBag(rows) {
 
   const m = curStats.mods;
   const modRow = (label, valStr, active) => `<div class="stat-row"><span>${label}</span><b class="${active ? "mod-on" : ""}">${valStr}</b></div>`;
+  const skIco = (id, kind = null) => `<i class="sk-ico" style="${skillIconCss(id, h.classId, kind)}"></i>`;
   const skillTag = (slotKey) => {
-    const sk = SKILLS[h.slots[slotKey]];
-    return `${sk.name}(${skillCost(h, h.slots[slotKey])}蓝/${skillCooldown(h, slotKey).toFixed(1)}s)`;
+    const id = h.slots[slotKey], sk = SKILLS[id];
+    return `${skIco(id)}${sk.name}(${skillCost(h, id)}蓝/${skillCooldown(h, slotKey).toFixed(1)}s)`;
   };
   const titleDef = p.title ? TITLE_MAP[p.title] : null;
   const encDef = curStats.enchant;
@@ -1122,12 +1124,12 @@ function renderCharacterAndBag(rows) {
         ? curStats.activeSets.map((st) => `<div style="color:${st.color}">★ <b>${esc(st.name)} (${st.count}件)</b>：${esc(st.count >= 3 ? `${st.bonus2} / ${st.bonus3}` : st.bonus2)}</div>`).join("")
         : `<div style="color:#8f85a8">套装效果：装备 2/3 件同系列装备可激活【血狱魔神 / 天雷逐空 / 星辉奥术】套装特效</div>`}
       ${settings.keyScheme === "dnf"
-        ? `<div><kbd>A/Q</kbd> ${skillTag("launcher")}　<kbd>S/W</kbd> ${SKILLS[h.slots.talent].name}　<kbd>Z</kbd> 破霸体抓取</div>
-           <div><kbd>D/E</kbd> ${skillTag("weapon")}　<kbd>F/R</kbd> ${SKILLS[h.slots.weapon2].name}</div>
-           <div><kbd>G/T</kbd> ${skillTag("relic")}　<kbd>H/Y</kbd> ${skillTag("awaken")}</div>`
-        : `<div><kbd>K</kbd> ${skillTag("launcher")} → ${SKILLS[h.slots.talent].name}　<kbd>G</kbd> 破霸体抓取</div>
-           <div><kbd>U</kbd> ${skillTag("weapon")} → ${SKILLS[h.slots.weapon2].name}</div>
-           <div><kbd>I</kbd> ${skillTag("relic")}　<kbd>O</kbd> ${skillTag("awaken")}</div>`}
+        ? `<div class="sk-line"><kbd>A/Q</kbd> ${skillTag("launcher")}　<kbd>S/W</kbd> ${skIco(h.slots.talent)}${SKILLS[h.slots.talent].name}　<kbd>Z</kbd> ${skIco(`grab_${h.classId}`, "grab")}抓取</div>
+           <div class="sk-line"><kbd>D/E</kbd> ${skillTag("weapon")}　<kbd>F/R</kbd> ${skIco(h.slots.weapon2)}${SKILLS[h.slots.weapon2].name}</div>
+           <div class="sk-line"><kbd>G/T</kbd> ${skillTag("relic")}　<kbd>H/Y</kbd> ${skillTag("awaken")}</div>`
+        : `<div class="sk-line"><kbd>K</kbd> ${skillTag("launcher")} → ${skIco(h.slots.talent)}${SKILLS[h.slots.talent].name}　<kbd>G</kbd> ${skIco(`grab_${h.classId}`, "grab")}抓取</div>
+           <div class="sk-line"><kbd>U</kbd> ${skillTag("weapon")} → ${skIco(h.slots.weapon2)}${SKILLS[h.slots.weapon2].name}</div>
+           <div class="sk-line"><kbd>I</kbd> ${skillTag("relic")}　<kbd>O</kbd> ${skillTag("awaken")}</div>`}
     </div>
   </section>`;
 
@@ -1173,7 +1175,8 @@ function renderCharacterAndBag(rows) {
     } else {
       const rar = RARITY[item.rarity];
       const slotKey = EQUIP_SLOTS[view.slot].key;
-      const sk1 = SKILLS[itemSkill(item, h.classId)];
+      const sk1Id = itemSkill(item, h.classId);
+      const sk1 = SKILLS[sk1Id];
       const sk2 = SKILLS[item.skill2];
       const atkDelta = nextStats.atk - curStats.atk;
       const hpDelta = nextStats.maxHp - curStats.maxHp;
@@ -1185,8 +1188,8 @@ function renderCharacterAndBag(rows) {
           <b style="color:${rar.color}">[${rar.name}] ${esc(item.name)}${plusOf(selRow.id)}</b>
           <span style="font-size:11px;color:${atkDelta >= 0 && hpDelta >= 0 ? "#7ef0a6" : "#ff9aa3"}">${diffParts.length ? `替换预览：${diffParts.join(" · ")}` : isWorn ? "当前穿戴中" : "属性持平"}</span>
         </div>
-        ${sk1 ? `<div class="insp-skill"><kbd>${slotKey}</kbd> <b>${sk1.name}</b>：${sk1.desc}</div>` : ""}
-        ${sk2 ? `<div class="insp-skill"><kbd>再按</kbd> <b>${sk2.name}</b>：${sk2.desc}</div>` : ""}
+        ${sk1 ? `<div class="insp-skill">${skIco(sk1Id)}<kbd>${slotKey}</kbd> <b>${sk1.name}</b>：${sk1.desc}</div>` : ""}
+        ${sk2 ? `<div class="insp-skill">${skIco(item.skill2)}<kbd>再按</kbd> <b>${sk2.name}</b>：${sk2.desc}</div>` : ""}
         ${item.set && SETS[item.set] ? `<div class="insp-skill" style="border-color:${SETS[item.set].color}44"><b style="color:${SETS[item.set].color}">✦ 套装 · ${esc(SETS[item.set].name)} (${curStats.sets?.[item.set] || 0}/3)</b>：${esc(SETS[item.set].bonus2)}；${esc(SETS[item.set].bonus3)}</div>` : ""}
         <div class="insp-desc">${!selRow.unlocked ? "🔒 刷宝解锁模式：通过击杀怪物、开启宝箱或击败领主掉落解锁。" : esc(item.desc || "佩戴后立刻生效对应技能与属性。")}</div>
         <div class="insp-actions">
