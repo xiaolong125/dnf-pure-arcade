@@ -84,7 +84,10 @@ export const CLASSES = {
     look: {
       spark: "#ff8ae0", shock: ["#ffffff", "#c05cff", "#ff4fa8", "#ffc2ec"],
       ghost: "violetTint", gait: "gunslinger", dodgeFx: "twirl",
-      muzzles: { atk1: [[50, 59]], atk2: [[48, 57]], slam: [[45, 41]], dash: [[41, 58], [-28, 60]] },
+      muzzles: {
+        atk1: [[50, 59]], atk2: [[48, 57]], slam: [[45, 41]], dash: [[41, 58], [-28, 60]],
+        prep1: [[32, 52]], rec1: [[51, 52]], prep2: [[34, 52]], rec2: [[47, 52]],
+      },
     },
     slots: { launcher: "rng_lift", talent: "rng_rapid", awaken: "rng_awaken" },
     loadout: { weapon: "twin_revolvers", relic: "shadow_cloak", armor: null, ring: null },

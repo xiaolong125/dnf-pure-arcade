@@ -13,6 +13,7 @@ import { renderHUD, renderOverlay } from "./hud.js";
 import { collectDynamicLights, renderActorLightRim, renderCombatFloorLights, renderGroundMist, renderHandPaintedForeground, sampleLightAt } from "./lighting.js";
 import { renderProjectile } from "./projectiles.js";
 import { beginFrame, ctx, linearGrad, monoFont, radialGrad, roundRectPath, setSmooth, uiFont } from "./screen.js";
+import { renderStagePlateRelit } from "./stageLight.js";
 import { game } from "./state.js";
 import { isBehind, isStrike, renderSkyBolt, renderSprintArcs, renderStrike } from "./strikes.js";
 
@@ -150,6 +151,79 @@ export function onSprite(h, [ahead, up]) {
 
 const HERO_IDLE_SEQ = ["idle0", "idle0", "idle1", "idle2", "idle2", "idle3"];
 const BOSS_IDLE_SEQ = ["idle", "idle", "idle1", "idle2", "idle2", "idle3"];
+const MOB_WALK_4 = ["walk0", "walk1", "walk2", "walk3"];
+const MOB_WALK_ALT = ["idle", "walk", "idle2", "walk"];
+
+// Pure deterministic enemy/boss frame selector (Stage D multi-frame motion; zero RNG)
+export function enemyFrame(e) {
+  const isBoss = e.type === "boss" || e.type === "frost_boss";
+  const seed = (e.id || 0) * 0.7;
+  if (isBoss) {
+    const grp = IMG[e.type] || {};
+    if (e.state === "roar" || e.state === "magma_windup" || e.state === "leap_windup" || e.state === "frost_wave_windup") {
+      // Two-beat boss windup: roar telegraph -> overhead weapon heave (smash_prep)
+      return (e.stateTime >= 0.22 && grp.smash_prep) ? "smash_prep" : "roar";
+    }
+    if (e.state === "frost_cast" || e.state === "core_ritual" || e.state === "zero_blizzard") return "roar";
+    if (e.state === "leap_air") {
+      return (e.stateTime < 0.22 && grp.smash_prep) ? "smash_prep" : "smash";
+    }
+    if (e.state === "smash") {
+      // Impact strike -> heavy low ground recovery (smash_rec)
+      return (e.stateTime >= 0.20 && grp.smash_rec) ? "smash_rec" : "smash";
+    }
+    if (e.state === "rush_windup") return grp.rush_prep ? "rush_prep" : "rush";
+    if (e.state === "rush") {
+      return (Math.floor(e.stateTime * 9.5) % 2 === 1 && grp.rush2) ? "rush2" : "rush";
+    }
+    if (e.state === "chase") {
+      const rate = e.enraged ? 7.2 : 5.4;
+      const wk = MOB_WALK_4[Math.floor(game.time * rate + seed) % 4];
+      if (grp[wk]) return wk;
+    }
+    const hasBrokenPart = Array.isArray(e.parts) && e.parts.some((pt) => pt.broken);
+    if (hasBrokenPart && grp.idle_broken) return "idle_broken";
+    const bRate = e.enraged ? 2.9 : 2.15;
+    const bKey = BOSS_IDLE_SEQ[Math.floor(game.time * bRate + seed) % BOSS_IDLE_SEQ.length];
+    return grp[bKey] ? bKey : "idle";
+  }
+  if (e.apc) {
+    const grp = IMG[e.apcSprite] || IMG.swordsman || {};
+    const attacking = e.state === "apc_slash" || e.state === "apc_dash" || e.state === "apc_cast";
+    const winding = e.state === "apc_slash_windup" || e.state === "apc_dash_windup" || e.state === "apc_cast_windup";
+    if (e.state === "hurt" || e.state === "dead" || e.state === "grabbed") return grp.hurt ? "hurt" : "idle0";
+    if (attacking) return grp.atk2 ? "atk2" : (grp.atk1 ? "atk1" : "idle0");
+    if (winding) return grp.atk1 ? "atk1" : "idle0";
+    if (e.state === "apc_evade") return grp.jump ? "jump" : (grp.dash ? "dash" : "idle0");
+    if (e.state === "chase") {
+      const rk = "run" + (Math.floor(game.time * 9 + seed) % 4);
+      return grp[rk] ? rk : "idle0";
+    }
+    const ik = HERO_IDLE_SEQ[Math.floor(game.time * 2.8 + seed) % HERO_IDLE_SEQ.length];
+    return grp[ik] ? ik : "idle0";
+  }
+  const grp = IMG[e.type] || IMG.goblin || {};
+  if ((e.state === "hurt" || e.state === "dead" || e.state === "grabbed") && grp.hurt) return "hurt";
+  const isWindup = e.state === "windup" || e.state === "axe_windup" || e.state === "shot_windup" || e.state === "lance_windup" || e.state === "cast";
+  if (isWindup) return grp.windup ? "windup" : "atk";
+  if (e.state === "lance_dash") return "atk";
+  if (e.state === "attack") {
+    // 3-phase attack readability: active strike impact (atk) -> follow-through recovery (rec)
+    const recAt = e.type === "wraith" ? 0.16 : 0.19;
+    return (e.stateTime >= recAt && grp.rec) ? "rec" : "atk";
+  }
+  if (e.state === "chase") {
+    if (grp.walk0 && grp.walk1 && grp.walk2 && grp.walk3) {
+      const rate = e.type === "goblin" ? 10.5 : 7.5;
+      return MOB_WALK_4[Math.floor(game.time * rate + seed) % 4];
+    }
+    const rate = e.type === "goblin" ? 8.5 : 6.5;
+    const wk = MOB_WALK_ALT[Math.floor(game.time * rate + seed) % 4];
+    return grp[wk] ? wk : (grp.walk ? "walk" : "idle");
+  }
+  if (grp.idle2 && Math.floor(game.time * 2.2 + seed) % 2 === 1) return "idle2";
+  return "idle";
+}
 
 export function heroFrame(h) {
   const { air } = CLASSES[h.classId], gait = gaitOf(h);
@@ -463,7 +537,7 @@ function renderForegroundParallax(room, plateKey) {
   ctx.restore();
 }
 
-function renderBackground(room, visW = W, topY = -56) {
+function renderBackground(room, visW = W, topY = -56, dynLights = []) {
   const plateKey = room.plate || "plate";
   const plateImg = (IMG.scene[plateKey] || IMG.scene.plate).img;
   const cfg = SCENE_LIGHTS[plateKey] || SCENE_LIGHTS.plate;
@@ -471,17 +545,19 @@ function renderBackground(room, visW = W, topY = -56) {
   // Layer 1: Far parallax backdrop (0.35x camX) extending above plate into zoomed cathedral ceiling
   renderFarParallax(room, plateKey, visW, topY);
 
-  // Layer 2: Mid HD stage plate (1.0x camX), tiled cleanly across full wider viewport width
+  // Layer 2: Mid HD stage plate (1.0x camX) — real-time WebGL2 normal-mapped relief lighting with Canvas 2D fallback
   setSmooth(true);
-  if (cfg.singleSpan) {
-    const spanW = Math.max(visW + 24, room.width);
-    const maxCam = Math.max(1, room.width - visW);
-    const ox = -game.camX * ((spanW - visW) / maxCam);
-    ctx.drawImage(plateImg, ox, 0, spanW, H);
-  } else {
-    const ox = ((-game.camX) % W + W) % W - W;
-    for (let x = ox; x < visW + 4; x += W) {
-      ctx.drawImage(plateImg, x, 0, W, H);
+  if (!renderStagePlateRelit(ctx, room, plateKey, visW, dynLights)) {
+    if (cfg.singleSpan) {
+      const spanW = Math.max(visW + 24, room.width);
+      const maxCam = Math.max(1, room.width - visW);
+      const ox = -game.camX * ((spanW - visW) / maxCam);
+      ctx.drawImage(plateImg, ox, 0, spanW, H);
+    } else {
+      const ox = ((-game.camX) % W + W) % W - W;
+      for (let x = ox; x < visW + 4; x += W) {
+        ctx.drawImage(plateImg, x, 0, W, H);
+      }
     }
   }
 
@@ -1467,11 +1543,12 @@ export function render() {
   const visW = W / camZoom;
   const topY = Math.floor(camAnchorY - camAnchorY / camZoom) - 10;
 
+  const dynLights = collectDynamicLights();
   ctx.save();
   ctx.translate(game.shakeX, game.shakeY + camAnchorY);
   ctx.scale(camZoom, camZoom);
   ctx.translate(0, -camAnchorY);
-  renderBackground(room, visW, topY);
+  renderBackground(room, visW, topY, dynLights);
 
   // Awakening dramatic dim overlay behind actors
   if (game.dimAlpha > 0) {
@@ -1480,7 +1557,6 @@ export function render() {
   }
 
   for (const s of game.shocks) renderShockGround(s);
-  const dynLights = collectDynamicLights();
   renderCombatFloorLights(dynLights, visW);
   renderHazards();
   renderBossTelegraphs();
@@ -1751,44 +1827,38 @@ export function render() {
         const eLight = sampleLightAt(e.x, e.z, room, dynLights);
         renderShadow(e.x, e.z, rx, rx * 0.34, e.h, eLight.dirX);
         const jx = e.shakeT > 0 ? Math.sin(game.time * 85) * 3 : 0;
-        const bob = (e.state === "chase" && e.h <= 0) ? Math.abs(Math.sin(game.time * (e.type === "goblin" ? 13 : 9))) * 2.5 : 0;
-        const stride = e.state === "chase" && Math.floor(game.time * (e.type === "goblin" ? 8 : 6.5)) % 2 === 1;
-        let sp;
-        let brokenIdleBreath = 0;
+        const bob = (e.state === "chase" && e.h <= 0)
+          ? Math.abs(Math.sin(game.time * (isBoss ? (e.enraged ? 11.2 : 8.5) : e.type === "goblin" ? 13 : 9))) * (isBoss ? 1.8 : 2.5)
+          : (e.type === "wraith" && e.h <= 0 && e.state !== "dead" && e.state !== "hurt")
+            ? Math.sin(game.time * 4.2 + (e.id || 0)) * 2.2 + 2.2
+            : 0;
+        const fKey = enemyFrame(e);
+        const grp = e.apc ? (IMG[e.apcSprite] || IMG.swordsman) : (IMG[e.type] || IMG.goblin);
+        const sp = grp?.[fKey] || grp?.idle || grp?.idle0;
+        let animSquash = 0;
+        let animRot = 0;
         if (isBoss) {
-          const grp = IMG[e.type];
           const bRate = e.enraged ? 2.9 : 2.15;
-          const bKey = BOSS_IDLE_SEQ[Math.floor(game.time * bRate + (e.id || 0) * 0.7) % BOSS_IDLE_SEQ.length];
-          const hasBrokenPart = Array.isArray(e.parts) && e.parts.some((pt) => pt.broken);
-          sp = (e.state === "roar" || e.state === "magma_windup" || e.state === "leap_windup" || e.state === "frost_cast" || e.state === "frost_wave_windup" || e.state === "core_ritual" || e.state === "zero_blizzard") ? grp.roar
-            : (e.state === "smash" || e.state === "leap_air") ? grp.smash
-            : (e.state === "rush" || e.state === "rush_windup") ? grp.rush
-            : (hasBrokenPart && grp.idle_broken ? (brokenIdleBreath = Math.sin(game.time * bRate * 1.45) * 0.018, grp.idle_broken) : (grp[bKey] || grp.idle));
-        } else if (e.apc) {
-          const grp = IMG[e.apcSprite] || IMG.swordsman;
-          const attacking = e.state === "apc_slash" || e.state === "apc_dash" || e.state === "apc_cast";
-          const winding = e.state === "apc_slash_windup" || e.state === "apc_dash_windup" || e.state === "apc_cast_windup";
-          if (e.state === "hurt" || e.state === "dead" || e.state === "grabbed") sp = grp.hurt || grp.idle0;
-          else if (attacking) sp = grp.atk2 || grp.atk1 || grp.idle0;
-          else if (winding) sp = grp.atk1 || grp.idle0;
-          else if (e.state === "apc_evade") sp = grp.jump || grp.dash || grp.idle0;
-          else if (e.state === "chase") sp = grp["run" + (Math.floor(game.time * 9) % 4)] || grp.idle0;
-          else sp = grp[HERO_IDLE_SEQ[Math.floor(game.time * 2.8 + (e.id || 0)) % HERO_IDLE_SEQ.length]] || grp.idle0;
-        } else {
-          const grp = IMG[e.type] || IMG.goblin;
-          const attacking = e.state === "windup" || e.state === "attack" || e.state === "cast"
-            || e.state === "axe_windup" || e.state === "shot_windup" || e.state === "lance_windup" || e.state === "lance_dash";
-          if ((e.state === "hurt" || e.state === "dead") && grp.hurt) sp = grp.hurt;
-          else if (attacking) sp = grp.atk;
-          else if (stride && grp.walk) sp = grp.walk;
-          else sp = grp.idle;
+          if (fKey === "idle_broken") animSquash = Math.sin(game.time * bRate * 1.45) * 0.018;
+          else if (e.state === "chase" && (fKey === "walk0" || fKey === "walk2")) animSquash = 0.025;
+          else if (e.state === "rush_windup") { animSquash = 0.07 * Math.min(1, e.stateTime / 0.35); animRot = -0.06; }
+          else if (e.state === "rush") animRot = 0.08;
+          else if (e.state === "smash" && e.stateTime < 0.14) animSquash = 0.08 * (1 - e.stateTime / 0.14);
+        } else if (!e.apc) {
+          if (fKey === "windup") {
+            const wProg = Math.min(1, e.stateTime / 0.32);
+            animSquash = -0.03 * wProg;
+            animRot = -0.05 * wProg;
+          } else if (fKey === "atk" && e.state === "attack" && e.stateTime < 0.12) {
+            animSquash = 0.06 * (1 - e.stateTime / 0.12);
+          }
         }
         const rot = e.state === "staggered" ? 0.14
-          : isBoss ? 0
+          : isBoss ? animRot
           : e.state === "dead" ? -1.35 * (1 - e.deadTimer / 0.55)
           : e.state === "grabbed" ? -0.85
           : (e.state === "hurt" && e.h <= 4 && (e.downT || 0) > 0) ? -1.24
-          : e.state === "hurt" ? -0.65 * Math.min(1, e.h / 36) : 0;
+          : e.state === "hurt" ? -0.65 * Math.min(1, e.h / 36) : animRot;
         const winding = e.state === "windup" || e.state === "cast" || e.state === "roar" || e.state === "rush_windup"
           || e.state === "magma_windup" || e.state === "leap_windup" || e.state === "axe_windup"
           || e.state === "shot_windup" || e.state === "lance_windup" || e.state === "frost_cast" || e.state === "frost_wave_windup"
@@ -1822,7 +1892,7 @@ export function render() {
           jitterX: jx,
           alpha,
           rot,
-          squash: e.state === "staggered" ? 0.12 : brokenIdleBreath,
+          squash: e.state === "staggered" ? 0.12 : animSquash,
           cold: e.status.slow > 0 ? 0.35 : 0,
           tint: winding ? Math.min(0.28, e.stateTime * 0.8) : 0,
         };

@@ -70,7 +70,7 @@ export const ATTACKS = {
 
   // ---- 绯影枪侠 双枪连射，第三下跪姿重射。Every step recoils: the ranger never has to close in
   rng_atk1: {
-    sprite: { phases: [[0.14, "atk1"], [1, "windup"]] }, lunge: -16, drag: 0.03,
+    sprite: { phases: [[0.03, "prep1"], [0.14, "atk1"], [1, "rec1"]] }, lunge: -16, drag: 0.03,
     start: [
       ["sfx", "gunshot", false],
       ["projectile", "bullet", { mult: 0.9, kbX: 44, juggleLift: 155, hitStop: 0.03, mpGain: 5 }],
@@ -79,7 +79,7 @@ export const ATTACKS = {
     cancelAt: 0.10, chain: true, recoverAt: 0.15, end: 0.21,
   },
   rng_atk2: {
-    sprite: { phases: [[0.17, "atk2"], [1, "windup"]] }, lunge: -20, drag: 0.03,
+    sprite: { phases: [[0.035, "prep2"], [0.17, "atk2"], [1, "rec2"]] }, lunge: -20, drag: 0.03,
     start: [
       ["sfx", "gunshot", false],
       ["projectile", "bullet", { mult: 0.77, kbX: 44, juggleLift: 160, hitStop: 0.03, mpGain: 4 }],
@@ -91,7 +91,7 @@ export const ATTACKS = {
     cancelAt: 0.13, chain: true, recoverAt: 0.18, end: 0.24,
   },
   rng_atk3: {
-    sprite: { phases: [[0.20, "slam"], [1, "idle1"]] }, lunge: -40, drag: 0.03,
+    sprite: { phases: [[0.04, "prep2"], [0.20, "slam"], [1, "rec2"]] }, lunge: -40, drag: 0.03,
     start: [
       ["sfx", "gunshot", true],
       ["projectile", "bullet", { mult: 0.8, kbX: 165, launch: 165, heavy: true, hitStop: 0.065, shake: 4.5, mpGain: 7 }],
@@ -101,7 +101,7 @@ export const ATTACKS = {
 
   // ---- 星辉魔女 星光弹幕三连施法
   mag_atk1: {
-    sprite: { phases: [[0.16, "atk1"], [1, "idle1"]] }, lunge: -8, drag: 0.03,
+    sprite: { phases: [[0.035, "prep1"], [0.16, "atk1"], [1, "rec1"]] }, lunge: -8, drag: 0.03,
     start: [
       ["sfx", "cast", 1.0], ["slash", "castFlash", 0.15],
       ["burst", 30, 40, 6, "#6ee7ff", 70, 50],
@@ -110,7 +110,7 @@ export const ATTACKS = {
     cancelAt: 0.13, chain: true, recoverAt: 0.19, end: 0.26,
   },
   mag_atk2: {
-    sprite: { phases: [[0.20, "atk2"], [1, "idle1"]] }, lunge: -10, drag: 0.03,
+    sprite: { phases: [[0.04, "prep2"], [0.20, "atk2"], [1, "rec2"]] }, lunge: -10, drag: 0.03,
     start: [
       ["sfx", "cast", 1.15], ["slash", "castFlash", 0.16],
       ["burst", 32, 40, 8, "#a45cff", 85, 50],
@@ -123,7 +123,7 @@ export const ATTACKS = {
     cancelAt: 0.16, chain: true, recoverAt: 0.22, end: 0.29,
   },
   mag_atk3: {
-    sprite: { first: "windup", until: 0.11, then: "atk2" }, lunge: -14, drag: 0.03,
+    sprite: { phases: [[0.055, "prep2"], [0.11, "windup"], [0.25, "atk2"], [1, "rec2"]] }, lunge: -14, drag: 0.03,
     start: [["sfx", "cast", 0.9]],
     events: [{ at: 0.11, fx: [
       ["sfx", "launch"], ["slash", "castFlash", 0.20], ["shake", 3.5],

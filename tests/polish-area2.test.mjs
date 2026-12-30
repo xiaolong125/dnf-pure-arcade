@@ -7,6 +7,7 @@ import { buffer, cast, down, env, fresh, game, render, roomIndex, step, tap, up,
 import { IMG } from "../public/js/assets.js";
 import { bonusMul, strikeEnemy } from "../public/js/combat.js";
 import { SKILL_ICON_ATLASES, skillIconCss, skillIconSpec } from "../public/js/data/icons.js";
+import { WEAPONS } from "../public/js/data/items.js";
 import { PLATE_LIGHTING } from "../public/js/data/lighting.js";
 import { ROOMS } from "../public/js/data/rooms.js";
 import { SKILLS } from "../public/js/data/skills.js";
@@ -15,7 +16,9 @@ import { settings } from "../public/js/settings.js";
 import { MAX_DEBRIS, spawnPropDebris } from "../public/js/debris.js";
 import { MAX_PARTICLES, burstParticles } from "../public/js/fx.js";
 import { collectDynamicLights, sampleLightAt } from "../public/js/lighting.js";
-import { heroFrame } from "../public/js/render.js";
+import { enemyFrame, heroFrame } from "../public/js/render.js";
+import { buildStageReliefLights, getStageLightStatus, renderStagePlateRelit } from "../public/js/stageLight.js";
+import { forgeTierStyle, getWeaponHiBitSprite, renderWeaponStageFrame, setWeaponStageLook, triggerWeaponStageSurge, unmountWeaponStage } from "../public/js/weaponStage.js";
 import { importSave, loadSave } from "../public/js/save.js";
 import { drawVfx } from "../public/js/vfx.js";
 
@@ -487,4 +490,204 @@ test("全职业手绘 DNF 技能图标图集：5 套 4×4 图集齐全、100% �
   } finally {
     settings.keyScheme = origScheme;
   }
+});
+
+test("阶段 D ASF 多帧动作升级：四类小怪全员 4 帧行军 + 三阶段攻击、双 Boss 4 帧行军 + 多帧攻防、四职业全员三阶段普攻过渡且零 RNG", () => {
+  const assetsRoot = new URL("../public/assets", import.meta.url).pathname;
+  const hashFile = (grp, name) => crypto.createHash("md5").update(fs.readFileSync(path.join(assetsRoot, grp, `${name}.png`))).digest("hex");
+
+  // 1. All 4 mobs have distinct windup / atk / rec / idle2 + 4-frame walk0..walk3 HD frames
+  for (const mob of ["goblin", "skeleton", "wraith", "frost_knight"]) {
+    const combatHashes = new Set();
+    for (const f of ["idle", "idle2", "windup", "atk", "rec"]) {
+      assert.ok(SPRITES[mob][f]?.hd, `${mob} 缺少 HD 帧 ${f}`);
+      assert.ok(IMG[mob]?.[f]?.img, `IMG.${mob}.${f} 未加载`);
+      combatHashes.add(hashFile(mob, f));
+    }
+    assert.equal(combatHashes.size, 5, `${mob} 的 idle/idle2/windup/atk/rec 存在重复帧`);
+
+    const walkHashes = new Set();
+    for (let i = 0; i < 4; i++) {
+      const f = `walk${i}`;
+      assert.ok(SPRITES[mob][f]?.hd, `${mob} 缺少 HD 帧 ${f}`);
+      assert.ok(IMG[mob]?.[f]?.img, `IMG.${mob}.${f} 未加载`);
+      walkHashes.add(hashFile(mob, f));
+    }
+    assert.equal(walkHashes.size, 4, `${mob} 的 walk0..walk3 存在重复帧`);
+  }
+
+  // 2. Both Bosses have distinct 4-frame walk0..walk3 + multi-frame combat (smash_prep/smash/smash_rec + rush_prep/rush/rush2)
+  for (const bGrp of ["boss", "frost_boss"]) {
+    const walkHashes = new Set();
+    for (let i = 0; i < 4; i++) {
+      const f = `walk${i}`;
+      assert.ok(SPRITES[bGrp][f]?.hd, `${bGrp} 缺少 HD 帧 ${f}`);
+      assert.ok(IMG[bGrp]?.[f]?.img, `IMG.${bGrp}.${f} 未加载`);
+      walkHashes.add(hashFile(bGrp, f));
+    }
+    assert.equal(walkHashes.size, 4, `${bGrp} 的 walk0..walk3 存在重复帧`);
+
+    const atkHashes = new Set();
+    for (const f of ["smash_prep", "smash", "smash_rec", "rush_prep", "rush", "rush2"]) {
+      assert.ok(SPRITES[bGrp][f]?.hd, `${bGrp} 缺少 Boss 攻击帧 ${f}`);
+      assert.ok(IMG[bGrp]?.[f]?.img, `IMG.${bGrp}.${f} 未加载`);
+      atkHashes.add(hashFile(bGrp, f));
+    }
+    assert.equal(atkHashes.size, 6, `${bGrp} 的多帧攻击存在重复帧`);
+  }
+
+  // 3. All 4 playable heroes (including ranger & mage) have 3-phase prep -> atk -> rec combo transitions
+  for (const cls of ["swordsman", "striker", "ranger", "mage"]) {
+    for (const f of ["prep1", "rec1", "prep2", "rec2"]) {
+      assert.ok(SPRITES[cls][f]?.hd, `${cls} 缺少连招过渡帧 ${f}`);
+      assert.ok(IMG[cls]?.[f]?.img, `IMG.${cls}.${f} 未加载`);
+    }
+    const h = fresh({ classId: cls, dx: 240 });
+    const frames = new Set();
+    tap("KeyJ");
+    step(20, () => {
+      frames.add(heroFrame(h));
+      const b = env.randCount;
+      render();
+      assert.equal(env.randCount, b, `${cls} 普攻三阶段渲染不应消耗 Math.random`);
+    });
+    assert.ok(frames.has("prep1") && frames.has("atk1") && frames.has("rec1"), `${cls} atk1 应经历 prep1→atk1→rec1，实测: ${[...frames]}`);
+  }
+
+  // 4. Runtime enemyFrame transitions cleanly through windup -> atk -> rec for all 4 mobs without RNG
+  const mobSpecs = [
+    ["goblin", 36],
+    ["skeleton", 44],
+    ["wraith", 145],
+    ["frost_knight", 48],
+  ];
+  for (const [mobType, dist] of mobSpecs) {
+    fresh({ dx: 300 });
+    const e = world.spawnEnemy({ type: mobType, x: game.hero.x + dist, z: game.hero.z });
+    e.aiCd = 0;
+    e.facing = -1;
+    game.enemies = [e];
+    const seen = new Set();
+    step(75, () => {
+      game.hero.hp = game.hero.maxHp;
+      seen.add(enemyFrame(e));
+      const b = env.randCount;
+      render();
+      assert.equal(env.randCount, b, `${mobType} 多帧渲染不应消耗 Math.random`);
+    });
+    assert.ok(seen.has("windup") && seen.has("atk") && seen.has("rec"), `${mobType} 攻击应经历 windup→atk→rec，实测: ${[...seen]}`);
+  }
+
+  // 5. All 4 mobs & both Bosses cycle walk0..walk3 during chase
+  for (const chaseType of ["goblin", "skeleton", "wraith", "frost_knight", "boss", "frost_boss"]) {
+    fresh({ dx: 360 });
+    const e = world.spawnEnemy({ type: chaseType, x: game.hero.x + 280, z: game.hero.z });
+    e.state = "chase";
+    e.aiCd = 99;
+    game.enemies = [e];
+    const seenWalk = new Set();
+    step(55, () => {
+      e.state = "chase";
+      seenWalk.add(enemyFrame(e));
+      const b = env.randCount;
+      render();
+      assert.equal(env.randCount, b, `${chaseType} 行军多帧渲染不应消耗 Math.random`);
+    });
+    for (let i = 0; i < 4; i++) {
+      assert.ok(seenWalk.has(`walk${i}`), `${chaseType} 追击应播到 walk${i}，实测: ${[...seenWalk]}`);
+    }
+  }
+
+  // 6. Both Bosses cycle roar -> smash_prep -> smash -> smash_rec and rush_prep -> rush <-> rush2
+  for (const bType of ["boss", "frost_boss"]) {
+    fresh({ dx: 320 });
+    const b = world.spawnEnemy({ type: bType, x: game.hero.x + 120, z: game.hero.z });
+    game.enemies = [b];
+    b.state = "roar"; b.stateTime = 0.05; assert.equal(enemyFrame(b), "roar");
+    b.stateTime = 0.30; assert.equal(enemyFrame(b), "smash_prep");
+    b.state = "smash"; b.stateTime = 0.08; assert.equal(enemyFrame(b), "smash");
+    b.stateTime = 0.28; assert.equal(enemyFrame(b), "smash_rec");
+    b.state = "rush_windup"; b.stateTime = 0.15; assert.equal(enemyFrame(b), "rush_prep");
+    b.state = "rush"; b.stateTime = 0.02; assert.equal(enemyFrame(b), "rush");
+    b.stateTime = 0.14; assert.equal(enemyFrame(b), "rush2");
+    const r0 = env.randCount;
+    render();
+    assert.equal(env.randCount, r0);
+  }
+});
+
+test("阶段 E 场景法线实时浮雕光照：5 张法线/光泽贴图齐全、动态光源确定性打包且无 WebGL2 时平滑回退", () => {
+  const sceneDir = new URL("../public/assets/scene", import.meta.url).pathname;
+  const plates = ["town_plate", "forest_plate", "plate", "throne_plate", "frost_plate"];
+
+  for (const pk of plates) {
+    const nk = `${pk}_normal`;
+    assert.ok(SPRITES.scene[nk], `SPRITES.scene 缺少 ${nk}`);
+    assert.ok(IMG.scene?.[nk]?.img, `IMG.scene.${nk} 未加载`);
+    const p = path.join(sceneDir, `${nk}.png`);
+    assert.ok(fs.existsSync(p), `缺少法线贴图 ${p}`);
+    const buf = fs.readFileSync(p);
+    const w = buf.readUInt32BE(16);
+    const h = buf.readUInt32BE(20);
+    assert.equal(w, 640, `${nk}.png 宽度应为 640，当前=${w}`);
+    assert.equal(h, 360, `${nk}.png 高度应为 360，当前=${h}`);
+  }
+
+  // Verify buildStageReliefLights across tiled & singleSpan rooms + active combat lights, zero RNG
+  fresh({ classId: "swordsman", dx: 80 });
+  for (const roomKey of ["camp", "corridor", "throne", "frost_hall", "frost_throne"]) {
+    world.loadRoom(roomIndex(roomKey));
+    const room = ROOMS[game.roomIdx];
+    const pk = room.plate || "plate";
+    const dyn = [{ x: game.hero.x + 30, z: game.hero.z, r: 96, strength: 0.9, color: "#ff3c54" }];
+    const b0 = env.randCount;
+    const lights = buildStageReliefLights(room, pk, 540, dyn);
+    assert.equal(env.randCount, b0, `buildStageReliefLights(${roomKey}) 不应消耗 Math.random`);
+    assert.ok(lights.length >= 2 && lights.length <= 20, `${roomKey} 场景光源数异常: ${lights.length}`);
+    for (const l of lights) {
+      assert.ok(Number.isFinite(l.sx) && Number.isFinite(l.sy) && l.r > 0 && l.strength > 0);
+    }
+  }
+
+  // In headless Node (no WebGL2), renderStagePlateRelit cleanly returns false and render() succeeds
+  const status = getStageLightStatus();
+  assert.equal(status.active, false);
+  const b1 = env.randCount;
+  render();
+  assert.equal(env.randCount, b1);
+});
+
+test("阶段 F Hi-bit 武器流光展示台：20 把全职业武器专属像素图 + 三档外观 + 强化光效零 RNG 渲染", () => {
+  const allWeaponIds = Object.keys(WEAPONS);
+  assert.equal(allWeaponIds.length, 20, `应覆盖全部 20 把武器，当前=${allWeaponIds.length}`);
+
+  const stubCanvas = document.createElement("canvas");
+  stubCanvas.width = 384;
+  stubCanvas.height = 184;
+
+  const r0 = env.randCount;
+  for (const wid of allWeaponIds) {
+    const sp = getWeaponHiBitSprite(wid);
+    assert.ok(sp && sp.width === 96 && sp.height === 48, `武器 ${wid} 应生成 96x48 Hi-bit 精灵`);
+    for (const look of ["pixel", "forge", "aura"]) {
+      setWeaponStageLook(look);
+      for (const lv of [0, 7, 10, 12]) {
+        const tier = forgeTierStyle(lv, WEAPONS[wid]);
+        assert.ok(tier.col && tier.shimmerSpeed > 0);
+        const ok = renderWeaponStageFrame(stubCanvas, {
+          weaponId: wid,
+          forgeLv: lv,
+          look,
+          time: 1.25,
+          tiltX: 0.35,
+          tiltY: -0.2,
+          surge: lv === 12 ? 0.8 : 0,
+        });
+        assert.equal(ok, true, `renderWeaponStageFrame(${wid}, +${lv}, ${look}) 应成功绘制`);
+      }
+    }
+  }
+  triggerWeaponStageSurge(1.0);
+  unmountWeaponStage();
+  assert.equal(env.randCount, r0, "Hi-bit 武器展示台渲染不应消耗 Math.random");
 });

@@ -19,7 +19,8 @@ import { QUESTS, activeQuest, claimQuest, questState } from "./quests.js";
 import { exportSave, exportSaveCode, importSave, importSaveCode, resetCurrent, writeSave } from "./save.js";
 import { saveSettings, settings } from "./settings.js";
 import { game } from "./state.js";
-import { VOICE_CLIPS, VOICE_META, voice } from "./voice.js";
+import { voice, VOICE_CLIPS, VOICE_META } from "./voice.js";
+import { forgeTierStyle, getWeaponStageLook, mountWeaponStage, setWeaponStageLook, triggerWeaponStageSurge, unmountWeaponStage } from "./weaponStage.js";
 import { launchDungeon, startRun, startTower, travelTo } from "./world.js";
 
 const panel = document.getElementById("menu");
@@ -48,6 +49,7 @@ function startCeremony(spec) {
     view.ceremony.pct = Math.min(100, Math.round((view.ceremony.step / totalSteps) * 100));
     if (view.ceremony.kind === "forge" && view.ceremony.step % 3 === 1 && view.ceremony.step < totalSteps) {
       sfx.forgeTick(Math.floor(view.ceremony.step / 3));
+      triggerWeaponStageSurge(0.55 + (view.ceremony.step / totalSteps) * 0.35);
     } else if (view.ceremony.kind === "pot" && view.ceremony.step < totalSteps) {
       sfx.cardFlip();
     }
@@ -56,6 +58,7 @@ function startCeremony(spec) {
       ceremonyTimer = null;
       view.ceremony.done = true;
       view.ceremony.pct = 100;
+      if (view.ceremony.kind === "forge") triggerWeaponStageSurge(1.0);
       if (spec.onDoneSfx) spec.onDoneSfx();
     }
     draw();
@@ -444,6 +447,7 @@ function forgeRows() {
     const locked = !isUnlocked(p, id);
     const atk = computeStats(h.classId, { ...h.loadout, weapon: id }, p).atk;
     return {
+      id, item, full, cost, locked, atk,
       cls: h.loadout.weapon === id ? "worn" : full || locked || p.gold < cost ? "off" : "",
       html: `<b style="color:${RARITY[item.rarity].color}">${locked ? "🔒 " : ""}${item.name}${plusOf(id)}</b><i>${locked ? "未获得" : full ? "已满级" : `${cost} 金币`}</i><span>攻击 ${full ? atk : `${atk} → ${atk + FORGE_ATK}`}（100% 成功，不碎武器）</span>`,
       act: () => {
@@ -453,6 +457,7 @@ function forgeRows() {
         applyLoadout(h);
         const newLv = p.forged[id];
         const tierCol = newLv >= 12 ? "#ffd347" : newLv >= 10 ? "#ff7ae6" : newLv >= 7 ? "#58d5ff" : "#8ce6ff";
+        triggerWeaponStageSurge(1.0);
         if (isInteractiveBrowser()) {
           startCeremony({
             kind: "forge", durationMs: newLv >= 10 ? 1050 : 820, steps: 14,
@@ -469,6 +474,52 @@ function forgeRows() {
       },
     };
   });
+}
+
+function renderForgeStudio(rows) {
+  const p = game.progress, h = game.hero;
+  const sel = rows[view.index] || rows[0];
+  const wid = sel?.id || h.loadout.weapon;
+  const item = sel?.item || EQUIP_SLOTS.weapon.items[wid];
+  const lv = p.forged[wid] || 0;
+  const tier = forgeTierStyle(lv, item);
+  const rar = RARITY[item?.rarity || "common"];
+  const curLook = getWeaponStageLook();
+  const canForgeNow = sel && !sel.locked && !sel.full && p.gold >= sel.cost;
+  const lookBtns = [
+    ["pixel", "像素 Hi-bit"],
+    ["forge", "金属镀层"],
+    ["aura", "秘境强光"],
+  ].map(([id, label]) => `<button class="wlook-btn${curLook === id ? " on" : ""}" data-wlook="${id}">${label}</button>`).join("");
+
+  const previewPills = rows.map((r, i) => {
+    const col = RARITY[r.item.rarity].color;
+    return `<button class="wselect-pill${i === view.index ? " on" : ""}${r.locked ? " off" : ""}" data-preview="${i}" style="${i === view.index ? `border-color:${col};color:${col}` : ""}">${r.locked ? "🔒" : ""}${esc(r.item.name)}${plusOf(r.id)}</button>`;
+  }).join("");
+
+  const listHtml = rows.map((r, i) => `<button class="item ${r.cls || ""}${i === view.index ? " cursor" : ""}" data-i="${i}">${r.html}</button>`).join("");
+
+  return `<div class="forge-studio">
+    <section class="wstage-pane">
+      <div class="wstage-head">
+        <div>
+          <b style="color:${rar.color}">[${rar.name}] ${esc(item?.name || "")}${plusOf(wid)}</b>
+          <small>${h.loadout.weapon === wid ? "当前装备中" : "强化工坊检视"} · ${sel?.locked ? "未解锁" : `攻击 ${sel?.full ? sel.atk : `${sel?.atk || 0} → ${(sel?.atk || 0) + FORGE_ATK}`}`}</small>
+        </div>
+        <span class="wstage-tier" style="color:${tier.col};border-color:${tier.col}66">${esc(tier.tier)}</span>
+      </div>
+      <div class="wstage-frame">
+        <canvas class="wstage-canvas" width="384" height="184" data-wstage="${esc(wid)}" data-wlv="${lv}" data-wlocked="${sel?.locked ? "1" : "0"}"></canvas>
+        <div class="wstage-looks">${lookBtns}</div>
+        <span class="wstage-hint">移动/拖拽检视流光 · +7蓝 / +10粉 / +12炽金</span>
+      </div>
+      <div class="wstage-pills">${previewPills}</div>
+      <div class="wstage-cta">
+        <button class="btn primary" data-i="${view.index}" ${canForgeNow ? "" : "disabled"}>${sel?.locked ? "🔒 尚未获得此武器" : sel?.full ? "★ 已达最高 +12 满级" : `🔨 强化至 +${lv + 1}（消耗 ${sel.cost} 金币）`}</button>
+      </div>
+    </section>
+    <div class="list forge-list">${listHtml}</div>
+  </div>`;
 }
 
 function forgeFooter() {
@@ -980,6 +1031,7 @@ function useMenuPotion(kind) {
 
 function openPage(page) {
   clearCeremony();
+  unmountWeaponStage();
   if (view.page === "music" && page !== "music") bgm.setPreview(null);
   view.page = page;
   view.note = "";
@@ -1005,6 +1057,7 @@ export function openMenu(atTown, startPage = null) {
 
 export function closeMenu() {
   clearCeremony();
+  unmountWeaponStage();
   if (game.mode !== "menu") return;
   bgm.setPreview(null);
   game.mode = "play";
@@ -1183,18 +1236,26 @@ function renderCharacterAndBag(rows) {
       const diffParts = [];
       if (atkDelta !== 0) diffParts.push(`攻击 ${atkDelta > 0 ? `+${atkDelta}` : atkDelta}`);
       if (hpDelta !== 0) diffParts.push(`生命 ${hpDelta > 0 ? `+${hpDelta}` : hpDelta}`);
-      inspHtml = `<div class="inspector">
-        <div class="insp-head">
-          <b style="color:${rar.color}">[${rar.name}] ${esc(item.name)}${plusOf(selRow.id)}</b>
-          <span style="font-size:11px;color:${atkDelta >= 0 && hpDelta >= 0 ? "#7ef0a6" : "#ff9aa3"}">${diffParts.length ? `替换预览：${diffParts.join(" · ")}` : isWorn ? "当前穿戴中" : "属性持平"}</span>
-        </div>
-        ${sk1 ? `<div class="insp-skill">${skIco(sk1Id)}<kbd>${slotKey}</kbd> <b>${sk1.name}</b>：${sk1.desc}</div>` : ""}
-        ${sk2 ? `<div class="insp-skill">${skIco(item.skill2)}<kbd>再按</kbd> <b>${sk2.name}</b>：${sk2.desc}</div>` : ""}
-        ${item.set && SETS[item.set] ? `<div class="insp-skill" style="border-color:${SETS[item.set].color}44"><b style="color:${SETS[item.set].color}">✦ 套装 · ${esc(SETS[item.set].name)} (${curStats.sets?.[item.set] || 0}/3)</b>：${esc(SETS[item.set].bonus2)}；${esc(SETS[item.set].bonus3)}</div>` : ""}
-        <div class="insp-desc">${!selRow.unlocked ? "🔒 刷宝解锁模式：通过击杀怪物、开启宝箱或击败领主掉落解锁。" : esc(item.desc || "佩戴后立刻生效对应技能与属性。")}</div>
-        <div class="insp-actions">
-          ${canChangeGear() && selRow.unlocked && !isWorn ? `<button class="btn primary" data-i="${view.index}">装备此物品 (Enter)</button>` : ""}
-          ${view.atTown && view.slot === "weapon" && selRow.unlocked ? `<button class="btn" data-page="forge">前往凯丽强化 →</button>` : ""}
+      const isWeaponPreview = view.slot === "weapon" && selRow.id;
+      const wLv = isWeaponPreview ? (p.forged[selRow.id] || 0) : 0;
+      const miniStageHtml = isWeaponPreview
+        ? `<div class="insp-wstage"><canvas class="wstage-mini" width="208" height="94" data-wstage="${esc(selRow.id)}" data-wlv="${wLv}" data-wlocked="${selRow.unlocked ? "0" : "1"}" data-wcompact="1"></canvas></div>`
+        : "";
+      inspHtml = `<div class="inspector${isWeaponPreview ? " has-wstage" : ""}">
+        ${miniStageHtml}
+        <div class="insp-body">
+          <div class="insp-head">
+            <b style="color:${rar.color}">[${rar.name}] ${esc(item.name)}${plusOf(selRow.id)}</b>
+            <span style="font-size:11px;color:${atkDelta >= 0 && hpDelta >= 0 ? "#7ef0a6" : "#ff9aa3"}">${diffParts.length ? `替换预览：${diffParts.join(" · ")}` : isWorn ? "当前穿戴中" : "属性持平"}</span>
+          </div>
+          ${sk1 ? `<div class="insp-skill">${skIco(sk1Id)}<kbd>${slotKey}</kbd> <b>${sk1.name}</b>：${sk1.desc}</div>` : ""}
+          ${sk2 ? `<div class="insp-skill">${skIco(item.skill2)}<kbd>再按</kbd> <b>${sk2.name}</b>：${sk2.desc}</div>` : ""}
+          ${item.set && SETS[item.set] ? `<div class="insp-skill" style="border-color:${SETS[item.set].color}44"><b style="color:${SETS[item.set].color}">✦ 套装 · ${esc(SETS[item.set].name)} (${curStats.sets?.[item.set] || 0}/3)</b>：${esc(SETS[item.set].bonus2)}；${esc(SETS[item.set].bonus3)}</div>` : ""}
+          <div class="insp-desc">${!selRow.unlocked ? "🔒 刷宝解锁模式：通过击杀怪物、开启宝箱或击败领主掉落解锁。" : esc(item.desc || "佩戴后立刻生效对应技能与属性。")}</div>
+          <div class="insp-actions">
+            ${canChangeGear() && selRow.unlocked && !isWorn ? `<button class="btn primary" data-i="${view.index}">装备此物品 (Enter)</button>` : ""}
+            ${view.atTown && view.slot === "weapon" && selRow.unlocked ? `<button class="btn" data-page="forge">前往凯丽强化 →</button>` : ""}
+          </div>
         </div>
       </div>`;
     }
@@ -1249,7 +1310,9 @@ function draw() {
     ? renderCharacterAndBag(rows)
     : view.page === "dungeon"
       ? renderDungeonMap()
-      : `<div class="list">${rows.map((r, i) => `<button class="item ${r.cls || ""}${i === view.index ? " cursor" : ""}" data-i="${i}">${r.html}</button>`).join("")}</div>`;
+      : view.page === "forge"
+        ? renderForgeStudio(rows)
+        : `<div class="list">${rows.map((r, i) => `<button class="item ${r.cls || ""}${i === view.index ? " cursor" : ""}" data-i="${i}">${r.html}</button>`).join("")}</div>`;
 
   const ctxMeta = CONTEXT_TABS[view.context] || CONTEXT_TABS.char;
   const ctxTitle = `<span class="ctx-badge">${esc(ctxMeta.title)}</span>`;
@@ -1275,13 +1338,33 @@ function draw() {
   const note = panel.querySelector("footer strong");
   if (note) note.textContent = view.note || game.saveNotice;
   panel.querySelector(".cursor")?.scrollIntoView?.({ block: "nearest" });
+  const stageCanvas = panel.querySelector?.("[data-wstage]");
+  if (stageCanvas) {
+    mountWeaponStage(stageCanvas, {
+      weaponId: stageCanvas.dataset.wstage,
+      forgeLv: Number(stageCanvas.dataset.wlv) || 0,
+      locked: stageCanvas.dataset.wlocked === "1",
+      compact: stageCanvas.dataset.wcompact === "1",
+    });
+  } else {
+    unmountWeaponStage();
+  }
 }
 
 panel.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) { if (e.target === panel) closeMenu(); return; }
   if (b.dataset.close !== undefined) closeMenu();
-  else if (b.dataset.diff) {
+  else if (b.dataset.wlook) {
+    sfx.uiClick();
+    setWeaponStageLook(b.dataset.wlook);
+    draw();
+  } else if (b.dataset.preview !== undefined) {
+    sfx.uiClick();
+    view.index = +b.dataset.preview;
+    view.note = "";
+    draw();
+  } else if (b.dataset.diff) {
     game.progress.difficulty = b.dataset.diff;
     sfx.coin();
     writeSave();

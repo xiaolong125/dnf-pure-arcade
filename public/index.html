@@ -512,6 +512,76 @@
   }
   #menu .insp-skill .sk-ico { width: 20px; height: 20px; vertical-align: -5px; margin-right: 5px; }
 
+  /* Stage F: Hi-bit Weapon Showcase Studio (dotta-experiments inspired) */
+  #menu .forge-studio {
+    display: grid; grid-template-columns: 392px 1fr; gap: 12px;
+    min-height: 0; flex: 1; overflow: hidden;
+  }
+  #menu .wstage-pane {
+    display: flex; flex-direction: column; gap: 8px;
+    background: linear-gradient(180deg, rgba(24, 18, 38, 0.94), rgba(11, 9, 20, 0.98));
+    border: 1px solid #594678; border-radius: 8px; padding: 10px;
+    min-height: 0; overflow-y: auto;
+  }
+  #menu .wstage-head {
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
+  }
+  #menu .wstage-head b { font-size: 14px; display: block; line-height: 1.25; }
+  #menu .wstage-head small { font-size: 11px; color: #a79cc2; }
+  #menu .wstage-tier {
+    font-size: 10px; font-weight: 800; letter-spacing: 0.5px;
+    padding: 2px 7px; border-radius: 999px; border: 1px solid;
+    background: rgba(12, 9, 22, 0.8); white-space: nowrap; flex-shrink: 0;
+  }
+  #menu .wstage-frame {
+    position: relative; border-radius: 7px; overflow: hidden;
+    border: 1px solid #6b5336; background: #090710;
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.65);
+  }
+  #menu .wstage-canvas {
+    width: 100%; height: auto; display: block; cursor: grab;
+    image-rendering: pixelated;
+  }
+  #menu .wstage-looks {
+    position: absolute; top: 6px; left: 6px; display: flex; gap: 4px;
+  }
+  #menu .wlook-btn {
+    font: inherit; font-size: 10px; font-weight: 700; color: #cfc6e6;
+    background: rgba(12, 9, 22, 0.82); border: 1px solid rgba(164, 148, 200, 0.35);
+    border-radius: 999px; padding: 2px 7px; cursor: pointer;
+  }
+  #menu .wlook-btn.on {
+    color: #ffe27a; border-color: #ffd347; background: rgba(68, 48, 18, 0.9);
+  }
+  #menu .wstage-hint {
+    position: absolute; left: 8px; right: 8px; bottom: 5px; text-align: center;
+    font-size: 9.5px; color: rgba(210, 200, 234, 0.72); pointer-events: none;
+    text-shadow: 0 1px 2px #000;
+  }
+  #menu .wstage-pills { display: flex; flex-wrap: wrap; gap: 4px; }
+  #menu .wselect-pill {
+    font: inherit; font-size: 10.5px; color: #beb4d8;
+    background: rgba(255, 255, 255, 0.04); border: 1px solid #3f3557;
+    border-radius: 5px; padding: 3px 7px; cursor: pointer;
+  }
+  #menu .wselect-pill.on { background: rgba(212, 166, 74, 0.14); font-weight: 700; }
+  #menu .wselect-pill.off { opacity: 0.55; }
+  #menu .wstage-cta .btn { width: 100%; padding: 8px 10px; font-size: 12.5px; font-weight: 700; }
+  #menu .forge-list { min-height: 0; overflow-y: auto; }
+  #menu .inspector.has-wstage {
+    display: grid; grid-template-columns: 164px 1fr; gap: 10px; align-items: center;
+  }
+  #menu .insp-wstage {
+    border-radius: 6px; overflow: hidden; border: 1px solid #6b5336;
+    background: #090710; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  }
+  #menu .wstage-mini { width: 100%; height: auto; display: block; image-rendering: pixelated; }
+  #menu .insp-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  @media (max-width: 720px) {
+    #menu .forge-studio { grid-template-columns: 1fr; overflow-y: auto; }
+    #menu .inspector.has-wstage { grid-template-columns: 1fr; }
+  }
+
   /* Right Column: DNF Backpack Grid + Item Inspector + Consumables */
   #menu .bag-pane {
     display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: hidden;
@@ -962,52 +1032,54 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/allies.js": "./js/allies.js?v=20261229f1",
-    "./js/arcane.js": "./js/arcane.js?v=20261229f1",
-    "./js/assets.js": "./js/assets.js?v=20261229f1",
-    "./js/audio.js": "./js/audio.js?v=20261229f1",
-    "./js/bgm.js": "./js/bgm.js?v=20261229f1",
-    "./js/blade.js": "./js/blade.js?v=20261229f1",
-    "./js/combat.js": "./js/combat.js?v=20261229f1",
-    "./js/config.js": "./js/config.js?v=20261229f1",
-    "./js/data/classes.js": "./js/data/classes.js?v=20261229f1",
-    "./js/data/difficulty.js": "./js/data/difficulty.js?v=20261229f1",
-    "./js/data/icons.js": "./js/data/icons.js?v=20261229f1",
-    "./js/data/items.js": "./js/data/items.js?v=20261229f1",
-    "./js/data/lighting.js": "./js/data/lighting.js?v=20261229f1",
-    "./js/data/progression.js": "./js/data/progression.js?v=20261229f1",
-    "./js/data/rooms.js": "./js/data/rooms.js?v=20261229f1",
-    "./js/data/skills.js": "./js/data/skills.js?v=20261229f1",
-    "./js/data/sprites.js": "./js/data/sprites.js?v=20261229f1",
-    "./js/debris.js": "./js/debris.js?v=20261229f1",
-    "./js/enemies.js": "./js/enemies.js?v=20261229f1",
-    "./js/equipment.js": "./js/equipment.js?v=20261229f1",
-    "./js/fx.js": "./js/fx.js?v=20261229f1",
-    "./js/gunfire.js": "./js/gunfire.js?v=20261229f1",
-    "./js/hero.js": "./js/hero.js?v=20261229f1",
-    "./js/hints.js": "./js/hints.js?v=20261229f1",
-    "./js/hud.js": "./js/hud.js?v=20261229f1",
-    "./js/input.js": "./js/input.js?v=20261229f1",
-    "./js/lighting.js": "./js/lighting.js?v=20261229f1",
-    "./js/loot.js": "./js/loot.js?v=20261229f1",
-    "./js/main.js": "./js/main.js?v=20261229f1",
-    "./js/menu.js": "./js/menu.js?v=20261229f1",
-    "./js/pixels.js": "./js/pixels.js?v=20261229f1",
-    "./js/progress.js": "./js/progress.js?v=20261229f1",
-    "./js/projectiles.js": "./js/projectiles.js?v=20261229f1",
-    "./js/quests.js": "./js/quests.js?v=20261229f1",
-    "./js/render.js": "./js/render.js?v=20261229f1",
-    "./js/save.js": "./js/save.js?v=20261229f1",
-    "./js/screen.js": "./js/screen.js?v=20261229f1",
-    "./js/settings.js": "./js/settings.js?v=20261229f1",
-    "./js/state.js": "./js/state.js?v=20261229f1",
-    "./js/strikes.js": "./js/strikes.js?v=20261229f1",
-    "./js/vfx.js": "./js/vfx.js?v=20261229f1",
-    "./js/voice.js": "./js/voice.js?v=20261229f1",
-    "./js/world.js": "./js/world.js?v=20261229f1"
+    "./js/allies.js": "./js/allies.js?v=20261230g1",
+    "./js/arcane.js": "./js/arcane.js?v=20261230g1",
+    "./js/assets.js": "./js/assets.js?v=20261230g1",
+    "./js/audio.js": "./js/audio.js?v=20261230g1",
+    "./js/bgm.js": "./js/bgm.js?v=20261230g1",
+    "./js/blade.js": "./js/blade.js?v=20261230g1",
+    "./js/combat.js": "./js/combat.js?v=20261230g1",
+    "./js/config.js": "./js/config.js?v=20261230g1",
+    "./js/data/classes.js": "./js/data/classes.js?v=20261230g1",
+    "./js/data/difficulty.js": "./js/data/difficulty.js?v=20261230g1",
+    "./js/data/icons.js": "./js/data/icons.js?v=20261230g1",
+    "./js/data/items.js": "./js/data/items.js?v=20261230g1",
+    "./js/data/lighting.js": "./js/data/lighting.js?v=20261230g1",
+    "./js/data/progression.js": "./js/data/progression.js?v=20261230g1",
+    "./js/data/rooms.js": "./js/data/rooms.js?v=20261230g1",
+    "./js/data/skills.js": "./js/data/skills.js?v=20261230g1",
+    "./js/data/sprites.js": "./js/data/sprites.js?v=20261230g1",
+    "./js/debris.js": "./js/debris.js?v=20261230g1",
+    "./js/enemies.js": "./js/enemies.js?v=20261230g1",
+    "./js/equipment.js": "./js/equipment.js?v=20261230g1",
+    "./js/fx.js": "./js/fx.js?v=20261230g1",
+    "./js/gunfire.js": "./js/gunfire.js?v=20261230g1",
+    "./js/hero.js": "./js/hero.js?v=20261230g1",
+    "./js/hints.js": "./js/hints.js?v=20261230g1",
+    "./js/hud.js": "./js/hud.js?v=20261230g1",
+    "./js/input.js": "./js/input.js?v=20261230g1",
+    "./js/lighting.js": "./js/lighting.js?v=20261230g1",
+    "./js/loot.js": "./js/loot.js?v=20261230g1",
+    "./js/main.js": "./js/main.js?v=20261230g1",
+    "./js/menu.js": "./js/menu.js?v=20261230g1",
+    "./js/pixels.js": "./js/pixels.js?v=20261230g1",
+    "./js/progress.js": "./js/progress.js?v=20261230g1",
+    "./js/projectiles.js": "./js/projectiles.js?v=20261230g1",
+    "./js/quests.js": "./js/quests.js?v=20261230g1",
+    "./js/render.js": "./js/render.js?v=20261230g1",
+    "./js/save.js": "./js/save.js?v=20261230g1",
+    "./js/screen.js": "./js/screen.js?v=20261230g1",
+    "./js/settings.js": "./js/settings.js?v=20261230g1",
+    "./js/stageLight.js": "./js/stageLight.js?v=20261230g1",
+    "./js/state.js": "./js/state.js?v=20261230g1",
+    "./js/strikes.js": "./js/strikes.js?v=20261230g1",
+    "./js/vfx.js": "./js/vfx.js?v=20261230g1",
+    "./js/voice.js": "./js/voice.js?v=20261230g1",
+    "./js/weaponStage.js": "./js/weaponStage.js?v=20261230g1",
+    "./js/world.js": "./js/world.js?v=20261230g1"
   }
 }
 </script>
-<script type="module" src="js/main.js?v=20261229f1"></script>
+<script type="module" src="js/main.js?v=20261230g1"></script>
 </body>
 </html>
