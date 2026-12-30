@@ -3,7 +3,10 @@ import { hurtAlly } from "./allies.js";
 import { awardExp, damageHero, updateStatus } from "./combat.js";
 import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
 import { ROOMS } from "./data/rooms.js";
-import { addCallout, addPopup, addShake, burstParticles, spawnShock, spawnSlash } from "./fx.js";
+import { spawnPropDebris } from "./debris.js";
+import { addCallout, addPopup, addShake, burstParticles, spawnPickup, spawnShock, spawnSlash } from "./fx.js";
+import { allClassItems } from "./loot.js";
+import { RARITY } from "./data/items.js";
 import { writeSave } from "./save.js";
 import { game } from "./state.js";
 import { spawnEnemy, spawnWave } from "./world.js";
@@ -124,11 +127,27 @@ export function updateEnemies(dt) {
       else e.stagger = Math.max(0, e.stagger - e.maxStagger * 0.08 * dt);
     }
 
+    if (e.state === "grabbed") {
+      e.superArmor = false;
+      e.telegraph = null;
+      e.vx = 0; e.vz = 0;
+      if (h.state !== "grab" || h.grabTarget !== e) {
+        e.state = "hurt";
+        e.stateTime = 0;
+      }
+      continue;
+    }
+
     if (e.state !== "leap_air" && (e.h > 0 || e.vh < 0)) {
-      e.vh += 780 * dt;
+      const gravMul = (!boss && (e.airHits || 0) > 8) ? 1 + (e.airHits - 8) * 0.36 : 1;
+      const wasAir = e.h > 6 || e.vh > 100;
+      e.vh += 780 * gravMul * dt;
       e.h -= e.vh * dt;
       if (e.h <= 0) {
         e.h = 0;
+        if (wasAir && e.state === "hurt" && !boss) {
+          e.downT = Math.max(e.downT || 0, 0.65);
+        }
         if (e.vh > 140) {
           e.vh = -e.vh * 0.34;
           burstParticles(e.x, e.z, 2, 6, "#8c829e", 55, 160);
@@ -169,9 +188,12 @@ export function updateEnemies(dt) {
       e.vz = 0;
       e.x += e.vx * dt;
       e.x = Math.max(24, Math.min(r.width - 24, e.x));
-      if (e.h <= 0 && e.stateTime >= (boss ? 0.24 : 0.36)) {
+      if (e.h <= 0 && (e.downT || 0) > 0) e.downT = Math.max(0, e.downT - dt);
+      if (e.h <= 0 && (e.downT || 0) <= 0 && e.stateTime >= (boss ? 0.24 : 0.36)) {
         e.state = "idle";
         e.stateTime = 0;
+        e.airHits = 0;
+        e.juggleWarned = false;
       }
       continue;
     }
@@ -185,6 +207,7 @@ export function updateEnemies(dt) {
 
     if (e.type === "boss") updateBossAI(e, edt, dx, dz, absX, absZ, r);
     else if (e.type === "frost_boss") updateFrostBossAI(e, edt, dx, dz, absX, absZ, r);
+    else if (e.apc) updateApcAI(e, edt, dx, dz, absX, absZ, r);
     else if (e.type === "wraith") updateWraithAI(e, edt, dx, dz, absX, absZ);
     else if (e.type === "frost_knight") updateFrostKnightAI(e, edt, dx, dz, absX, absZ, r);
     else updateMobAI(e, edt, dx, dz, absX, absZ);
@@ -197,7 +220,8 @@ export function updateEnemies(dt) {
 
   // Wave, Hell Mode Pillar, Endless Tower & room progression
   const waves = game.activeWaves || r.waves;
-  const hasNextInArea = game.roomIdx < ROOMS.length - 1 && (ROOMS[game.roomIdx + 1]?.area || 1) === (r.area || 1);
+  const hasExit = !!(r.nextRoomKey || r.grid?.exits?.E || r.grid?.exits?.N || r.grid?.exits?.S)
+    || (game.roomIdx < ROOMS.length - 1 && (ROOMS[game.roomIdx + 1]?.area || 1) === (r.area || 1));
   if (game.enemies.length === 0 && !game.roomCleared) {
     // 1. Endless Tower (绝望之塔) floor clear -> heal + rewards + next floor countdown
     if (r.tower && game.tower?.active) {
@@ -224,7 +248,44 @@ export function updateEnemies(dt) {
       }
     } else if (game.waveIdx + 1 < waves.length) {
       spawnWave(game.waveIdx + 1);
-      addPopup(h.x, h.z - 64, "援军来袭!", "#ff9b42", 1.05);
+      if (r.prologue) {
+        game.bossSpeech = {
+          bossType: "goblin",
+          name: "【首领】哥布林酋长 · 卡兹",
+          text: "「哪来的冒险家，别想把蓝裙子姑娘带走！」",
+          color: "#ff9b42", age: 0, dur: 2.8,
+        };
+      }
+      addPopup(h.x, h.z - 64, r.prologue ? "哥布林首领来袭!" : "援军来袭!", "#ff9b42", 1.05);
+    } else if (r.prologue && !game.prologueRescued) {
+      // Prologue rescued Seria -> drop starter Rare weapon gift + EXP + Gold + open portal to Town!
+      game.prologueRescued = true;
+      game.roomCleared = true;
+      game.progress.prologueDone = true;
+      const cx = r.seriaCage?.x || 560, cz = r.seriaCage?.z || 202;
+      sfx.questClear();
+      addShake(5);
+      spawnShock(cx, cz, 62, ["#ffffff", "#ffd347", "#7ee8ff", "#fff8d6"]);
+      burstParticles(cx, cz, 26, 26, "#ffd347", 130, 180);
+      for (let k = 0; k < 5; k++) spawnPickup("coin", cx - 34 + k * 14, cz + 6, 70);
+      const rares = allClassItems(h.classId).filter((x) => x.slot === "weapon" && x.item.rarity === "rare");
+      const gift = rares[0];
+      if (gift) {
+        const rInfo = RARITY[gift.item.rarity];
+        spawnPickup("loot", cx - 42, cz + 8, 0, { itemId: gift.id, rarity: gift.item.rarity, label: `[${rInfo.name}] ${gift.item.name}` });
+      }
+      awardExp(140);
+      game.bossSpeech = {
+        bossType: "seria",
+        name: "赛丽亚 · 克鲁敏",
+        text: "「太感谢你救了我！请收下这份谢礼，向右跟我回赛丽亚旅馆整备吧！」",
+        color: "#ffe275", age: 0, dur: 4.5,
+      };
+      game.bannerText = "营救成功 · 赛丽亚获救!";
+      game.bannerSub = "拾取赛丽亚赠送的稀有武器，向右前往赛丽亚旅馆 →";
+      game.bannerTimer = 3.0;
+      addCallout("RESCUED!", "拾取稀有武器 · 向右进城", "#ffd347");
+      writeSave();
     } else if (game.hellMode && !game.hellCleared && (r.key === "sanctum" || r.key === "frost_vault")) {
       // 2. Hell Mode (深渊派对) Pillar & Shadow APC Squad in Stage 2!
       const px = Math.round(r.width * 0.56);
@@ -240,22 +301,34 @@ export function updateEnemies(dt) {
         addCallout("HELL PARTY!!", "攻击击碎深渊恶魔柱!", "#e879f9");
       } else if (game.hellPillarBroken && !game.hellSquadSpawned) {
         game.hellSquadSpawned = true;
+        const meleeApc = r.area === 2 ? "apc_striker" : "apc_berserker";
         const squad = [
-          { type: "skeleton", elite: true, x: Math.max(90, px - 68), z: 190, customName: "深渊剑魂 · 索德罗斯", hellFoe: true, hpMul: 1.15 },
-          { type: "wraith", x: Math.min(r.width - 70, px + 88), z: 224, customName: "深渊魔枪 · 凯丽幻影", hellFoe: true, hpMul: 1.2 },
-          { type: "frost_knight", elite: true, x: Math.min(r.width - 90, px + 54), z: 184, customName: "深渊使徒 · 赫尔德影", hellFoe: true, hpMul: 1.15 },
+          { type: meleeApc, x: Math.max(90, px - 68), z: 192, hellFoe: true },
+          { type: "apc_ranger", x: Math.min(r.width - 70, px + 88), z: 224, hellFoe: true },
+          { type: "apc_mage", x: Math.min(r.width - 90, px + 52), z: 184, hellFoe: true },
         ];
         for (const s of squad) {
           const foe = spawnEnemy(s);
           game.enemies.push(foe);
-          burstParticles(foe.x, foe.z, 24, 16, "#e879f9", 110);
+          burstParticles(foe.x, foe.z, 26, 18, foe.apcColor || "#e879f9", 115);
         }
+        game.bossSpeech = {
+          bossType: r.area === 2 ? "striker" : "swordsman",
+          name: "深渊派对 · 异界冒险家小队",
+          text: "「跨越裂隙而来的挑战者，让我们见识你的实力吧！」",
+          color: "#e879f9", age: 0, dur: 2.8,
+        };
       }
-    } else if (hasNextInArea) {
+    } else if (hasExit) {
       game.roomCleared = true;
+      if (game.clearedRooms instanceof Set) game.clearedRooms.add(r.key);
       sfx.portal();
       game.bannerText = "ROOM CLEAR!";
-      game.bannerSub = "向右前往下一房间 →";
+      game.bannerSub = r.grid?.exits?.S && !r.grid?.exits?.E
+        ? "支线房间清空 · 开启宝箱后向下返回主路 ↓"
+        : r.grid?.exits?.N
+          ? `区域已肃清 · 向右前进，或向北探索「${(r.northLabel || "支线房间").replace(/^↑\s*/, "")}」`
+          : "区域已肃清 · 向右进入传送门";
       game.bannerTimer = 2.0;
     } else {
       game.roomCleared = true;
@@ -405,6 +478,64 @@ function updateFrostBossAI(e, dt, dx, dz, absX, absZ, room) {
       game.enemies.push(spawnEnemy({ type: "wraith", x: room.width - 85, z: 235 }));
     }
   }
+  // P2-3 Signature Mechanic: At 45%..65% HP while idle/chase, summon 2 Ice Shelter Pillars & channel Absolute Zero Blizzard!
+  if (!e.didBlizzard && (e.state === "idle" || e.state === "chase") && e.hp > e.maxHp * 0.45 && e.hp <= e.maxHp * 0.65) {
+    e.didBlizzard = true;
+    e.state = "zero_blizzard";
+    e.stateTime = 0;
+    e.superArmor = true;
+    e.vx = 0; e.vz = 0;
+    e.telegraph = { kind: "blizzard", dur: 4.2 };
+    game.props.push(
+      { id: 98101, kind: "ice_shelter", x: 175, z: 202, hp: 99, alive: true, flash: 0, shakeT: 0 },
+      { id: 98102, kind: "ice_shelter", x: 400, z: 218, hp: 99, alive: true, flash: 0, shakeT: 0 },
+    );
+    sfx.bossRoar();
+    addShake(8);
+    game.bannerText = "机制预警 · 绝对零度暴风雪!!";
+    game.bannerSub = "4.2 秒后全屏冰暴！立刻躲到蓝色【寒冰掩体柱】旁规避！";
+    game.bannerTimer = 3.2;
+    addCallout("ICE SHELTER!", "躲到冰柱旁!", "#7ee8ff");
+    game.bossSpeech = {
+      bossType: "frost_boss", name: "永冻霜骸领主 · 弗罗斯特",
+      text: "「绝对零度即将席卷王座——躲在冰柱后方求生吧！！」", color: "#7ee8ff", age: 0, dur: 3.4,
+    };
+    return;
+  }
+  if (e.state === "zero_blizzard") {
+    e.vx = 0; e.vz = 0;
+    if (e.stateTime >= 4.2) {
+      e.telegraph = null;
+      e.superArmor = false;
+      const shelters = game.props.filter((p) => p.alive && p.kind === "ice_shelter");
+      const h = game.hero;
+      const safe = shelters.some((s) => Math.abs(h.x - s.x) <= 50 && Math.abs(h.z - s.z) <= 30);
+      sfx.slam();
+      addShake(11);
+      game.screenFlash = Math.max(game.screenFlash, 0.45);
+      for (const s of shelters) {
+        s.alive = false;
+        spawnPropDebris("ice_shelter", s.x, s.z, 1);
+        burstParticles(s.x, s.z, 34, 20, "#7ee8ff", 140, 220);
+      }
+      if (safe) {
+        e.state = "staggered";
+        e.stateTime = 0;
+        e.staggeredT = 3.4;
+        e.stagger = e.maxStagger;
+        spawnShock(e.x, e.z, 90, ["#ffffff", "#7ee8ff", "#ffd347", "#d6f8ff"]);
+        addPopup(h.x, h.z - 62, "掩体规避成功!! 领主虚弱破防!", "#7ee8ff", 1.25);
+        addCallout("MECHANIC BREAK!!", "躲避成功 · 领主破防 3.4s!", "#ffd347");
+      } else {
+        damageHero(48, e.x, 140, 155, e);
+        addPopup(h.x, h.z - 62, "绝对零度命中!!", "#58d5ff", 1.2);
+        e.state = "idle";
+        e.stateTime = 0;
+        e.aiCd = 1.2;
+      }
+    }
+    return;
+  }
 
   if (e.state === "idle" || e.state === "chase") {
     e.superArmor = false;
@@ -478,13 +609,15 @@ function updateFrostBossAI(e, dt, dx, dz, absX, absZ, room) {
       addShake(6);
       const sx = e.x + e.rushDir * 44;
       spawnShock(sx, e.z, 54, ["#ffffff", "#7ee8ff", "#3d9cff", "#d6f8ff"]);
+      const crownBroken = !!e.parts?.find((pt) => pt.key === "crown" && pt.broken);
+      const frostMul = crownBroken ? 0.84 : 1.0;
       for (const vz of [-46, 0, 46]) {
         spawnEnemyProjectile({
           kind: "enemyIceArrow", owner: e, dir: e.rushDir,
           x: sx, z: e.z, h: 24,
           vx: e.rushDir * (e.enraged ? 290 : 255), vz,
           rx: 20, rz: 18, maxH: 42,
-          dmg: Math.round(e.atk * 0.86), kbX: 115, kbUp: 80,
+          dmg: Math.round(e.atk * 0.86 * frostMul), kbX: 115, kbUp: 80,
           life: 1.5, maxLife: 1.5,
         });
       }
@@ -496,11 +629,13 @@ function updateFrostBossAI(e, dt, dx, dz, absX, absZ, room) {
       e.telegraph = null;
       sfx.slam();
       addShake(8.5);
+      const crownBroken = !!e.parts?.find((pt) => pt.key === "crown" && pt.broken);
+      const frostMul = crownBroken ? 0.84 : 1.0;
       for (const sp of (e.frostTargets || [])) {
         spawnShock(sp.x, sp.z, 56, ["#ffffff", "#7ee8ff", "#3d9cff", "#d6f8ff"]);
         burstParticles(sp.x, sp.z, 10, 18, "#7ee8ff", 130, 240);
         strikeFriends(e, (t) => Math.abs(t.x - sp.x) <= sp.rx && Math.abs(t.z - sp.z) <= sp.rz && t.h < 42,
-          Math.round(e.atk * 0.95), sp.x, 120, 145);
+          Math.round(e.atk * 0.95 * frostMul), sp.x, 120, 145);
       }
       e.frostTargets = null;
     }
@@ -547,6 +682,126 @@ function updateFrostBossAI(e, dt, dx, dz, absX, absZ, room) {
       e.stateTime = 0;
       e.aiCd = e.enraged ? 0.85 : 1.28;
     }
+  }
+}
+
+function updateApcAI(e, dt, dx, dz, absX, absZ, r) {
+  const isRanged = e.type === "apc_ranger" || e.type === "apc_mage";
+  if (e.state === "idle" || e.state === "chase") {
+    e.superArmor = false;
+    e.telegraph = null;
+    const ready = turnTowards(e, dx, dt, 0.14);
+    if (isRanged) {
+      if (absX < 74 && e.aiCd <= 0) {
+        // Evade backstep!
+        e.state = "apc_evade";
+        e.stateTime = 0;
+        e.vx = -e.facing * 170;
+        e.vh = -135; e.h = 2;
+        e.aiCd = 0.7;
+        sfx.jump();
+        return;
+      }
+      if (ready && absX >= 72 && absX <= e.rangeX && absZ <= e.rangeZ && e.aiCd <= 0) {
+        e.state = "apc_cast_windup";
+        e.stateTime = 0;
+        e.didHit = false;
+        e.vx = 0; e.vz = 0;
+        e.telegraph = { kind: "line", x0: e.x, x1: Math.max(24, Math.min(r.width - 24, e.x + e.facing * 190)), z: e.z, w: 18, color: e.apcColor };
+        return;
+      }
+      e.state = "chase";
+      const wantX = absX < 105 ? -Math.sign(dx || 1) : (absX > 185 ? Math.sign(dx) : 0);
+      e.vx = wantX * e.speed;
+      e.vz = absZ > 10 ? Math.sign(dz) * e.speed * 0.65 : 0;
+    } else {
+      // Melee APCs (Berserker / Striker): dash-skill or armored cleave
+      if (ready && absX >= 85 && absX <= 170 && absZ <= 24 && e.aiCd <= 0 && countMobAttackers(e) < MAX_MOB_ATTACKERS) {
+        e.state = "apc_dash_windup";
+        e.stateTime = 0;
+        e.didHit = false;
+        e.superArmor = true;
+        e.vx = 0; e.vz = 0;
+        e.telegraph = { kind: "line", x0: e.x, x1: Math.max(24, Math.min(r.width - 24, e.x + e.facing * 130)), z: e.z, w: 22, color: e.apcColor };
+        return;
+      }
+      if (ready && absX <= e.rangeX && absZ <= e.rangeZ && e.aiCd <= 0 && countMobAttackers(e) < MAX_MOB_ATTACKERS) {
+        e.state = "apc_slash_windup";
+        e.stateTime = 0;
+        e.didHit = false;
+        e.superArmor = true;
+        e.vx = 0; e.vz = 0;
+        return;
+      }
+      e.state = "chase";
+      e.vx = absX > e.rangeX * 0.72 ? Math.sign(dx) * e.speed : 0;
+      e.vz = absZ > 8 ? Math.sign(dz) * e.speed * 0.62 : 0;
+    }
+    e.x += e.vx * dt;
+    e.z += e.vz * dt;
+  } else if (e.state === "apc_evade") {
+    e.x += e.vx * dt;
+    if (e.stateTime >= 0.28) { e.state = "idle"; e.stateTime = 0; e.vx = 0; }
+  } else if (e.state === "apc_slash_windup") {
+    if (e.stateTime >= 0.34) {
+      e.state = "apc_slash";
+      e.stateTime = 0;
+      e.vx = e.facing * 120;
+      sfx.swing(e.type === "apc_striker" ? 1.2 : 0.85);
+    }
+  } else if (e.state === "apc_slash") {
+    e.vx *= Math.pow(0.08, dt);
+    e.x += e.vx * dt;
+    if (!e.didHit && e.stateTime >= 0.06) {
+      e.didHit = true;
+      spawnShock(e.x + e.facing * 32, e.z, 44, ["#ffffff", e.apcColor, "#7c3aed", "#ffd347"]);
+      strikeFriends(e, (t) => (t.x - e.x) * e.facing >= -10 && (t.x - e.x) * e.facing <= e.rangeX + 18 && Math.abs(t.z - e.z) <= 26 && t.h < 34, e.atk, e.x, 125, 105);
+    }
+    if (e.stateTime >= 0.32) { e.superArmor = false; e.state = "idle"; e.stateTime = 0; e.aiCd = 0.85; }
+  } else if (e.state === "apc_dash_windup") {
+    if (e.stateTime >= 0.42) {
+      e.telegraph = null;
+      e.state = "apc_dash";
+      e.stateTime = 0;
+      e.vx = e.facing * 245;
+      sfx.launch();
+    }
+  } else if (e.state === "apc_dash") {
+    e.x += e.vx * dt;
+    if (!e.didHit && e.stateTime >= 0.08) {
+      const hit = strikeFriends(e, (t) => Math.abs(t.x - e.x) <= 34 && Math.abs(t.z - e.z) <= 24 && t.h < 34, Math.round(e.atk * 1.18), e.x, 145, 120);
+      if (hit) e.didHit = true;
+    }
+    if (e.stateTime >= 0.36) {
+      if (e.type === "apc_berserker") {
+        spawnEnemyProjectile({ kind: "enemyMagma", owner: e, x: e.x + e.facing * 20, z: e.z, h: 12, vx: e.facing * 210, dir: e.facing, rx: 20, rz: 16, maxH: 26, dmg: Math.round(e.atk * 0.85), kbX: 110, life: 1.0 });
+      }
+      e.superArmor = false;
+      e.state = "idle";
+      e.stateTime = 0;
+      e.aiCd = 1.15;
+    }
+  } else if (e.state === "apc_cast_windup") {
+    if (e.stateTime >= 0.40) {
+      e.telegraph = null;
+      e.state = "apc_cast";
+      e.stateTime = 0;
+      const isGun = e.type === "apc_ranger";
+      if (isGun) {
+        sfx.gunshot(false);
+        spawnEnemyProjectile({ kind: "enemyBullet", owner: e, x: e.x + e.facing * 20, z: e.z, h: 30, vx: e.facing * 310, dir: e.facing, rx: 14, rz: 14, maxH: 40, dmg: Math.round(e.atk * 0.85), kbX: 80, life: 1.1 });
+      } else {
+        sfx.cast();
+        spawnEnemyProjectile({ kind: "enemyArcane", owner: e, x: e.x + e.facing * 18, z: e.z, h: 28, vx: e.facing * 205, dir: e.facing, rx: 18, rz: 18, maxH: 42, dmg: Math.round(e.atk * 0.95), kbX: 105, kbUp: 95, life: 1.3 });
+      }
+    }
+  } else if (e.state === "apc_cast") {
+    if (e.type === "apc_ranger" && !e.didHit && e.stateTime >= 0.14) {
+      e.didHit = true;
+      sfx.gunshot(false);
+      spawnEnemyProjectile({ kind: "enemyBullet", owner: e, x: e.x + e.facing * 20, z: e.z, h: 30, vx: e.facing * 310, dir: e.facing, rx: 14, rz: 14, maxH: 40, dmg: Math.round(e.atk * 0.85), kbX: 80, life: 1.1 });
+    }
+    if (e.stateTime >= 0.34) { e.state = "idle"; e.stateTime = 0; e.aiCd = 1.05; }
   }
 }
 
@@ -640,6 +895,57 @@ function updateBossAI(e, dt, dx, dz, absX, absZ, room) {
       game.enemies.push(spawnEnemy({ type: "goblin", x: 90, z: 185 }));
       game.enemies.push(spawnEnemy({ type: "goblin", x: room.width - 90, z: 235 }));
     }
+  }
+  // P2-3 Signature Mechanic: At 42%..68% HP while idle/chase, summon 2 Destructible Abyssal Core Crystals!
+  if (!e.didRitual && (e.state === "idle" || e.state === "chase") && e.hp > e.maxHp * 0.42 && e.hp <= e.maxHp * 0.68) {
+    e.didRitual = true;
+    e.state = "core_ritual";
+    e.stateTime = 0;
+    e.superArmor = true;
+    e.vx = 0; e.vz = 0;
+    e.x = Math.round(room.width * 0.56);
+    e.z = 204;
+    e.telegraph = { kind: "ritual", dur: 5.8 };
+    game.props.push(
+      { id: 98001, kind: "boss_core", x: 168, z: 194, hp: 3, maxHp: 3, alive: true, flash: 0, shakeT: 0 },
+      { id: 98002, kind: "boss_core", x: 418, z: 222, hp: 3, maxHp: 3, alive: true, flash: 0, shakeT: 0 },
+    );
+    sfx.bossRoar();
+    addShake(8);
+    spawnShock(e.x, e.z, 76, ["#ffffff", "#ff5e3a", "#ff2e4c", "#ffd347"]);
+    game.bannerText = "机制预警 · 深渊熔核仪式!!";
+    game.bannerSub = "5.8 秒内击碎 2 颗【熔核水晶】即可强制破防并反噬领主！";
+    game.bannerTimer = 3.2;
+    addCallout("SMASH CORES!", "击碎2颗熔核!", "#ff7836");
+    game.bossSpeech = {
+      bossType: "boss", name: "暗影牛头巨兽 · 巴尔萨泽",
+      text: "「熔核水晶听我号令！在深渊烈焰吞噬一切前，试着粉碎它们吧！」", color: "#ff7836", age: 0, dur: 3.4,
+    };
+    return;
+  }
+  if (e.state === "core_ritual") {
+    e.vx = 0; e.vz = 0;
+    if (e.stateTime >= 5.8) {
+      e.telegraph = null;
+      e.superArmor = false;
+      const cores = game.props.filter((p) => p.alive && p.kind === "boss_core");
+      for (const c of cores) {
+        c.alive = false;
+        spawnShock(c.x, c.z, 72, ["#ffffff", "#ff7836", "#ff2e4c", "#ffd347"]);
+        burstParticles(c.x, c.z, 24, 24, "#ff5e3a", 160, 220);
+      }
+      if (cores.length > 0) {
+        sfx.slam();
+        addShake(11);
+        game.screenFlash = Math.max(game.screenFlash, 0.42);
+        damageHero(42, e.x, 145, 160, e);
+        addPopup(e.x, e.z - 96, "深渊熔核大爆发!!", "#ff4757", 1.35);
+      }
+      e.state = "idle";
+      e.stateTime = 0;
+      e.aiCd = 1.1;
+    }
+    return;
   }
 
   if (e.state === "idle" || e.state === "chase") {
@@ -781,12 +1087,14 @@ function updateBossAI(e, dt, dx, dz, absX, absZ, room) {
       addShake(4);
     }
   } else if (e.state === "rush") {
-    e.vx = e.rushDir * (e.enraged ? 260 : 215);
+    const hornsBroken = !!e.parts?.find((pt) => pt.key === "horns" && pt.broken);
+    const rushMul = hornsBroken ? 0.82 : 1.0;
+    e.vx = e.rushDir * (e.enraged ? 260 : 215) * rushMul;
     e.x += e.vx * dt;
     if (Math.random() < 0.5) burstParticles(e.x - e.rushDir * 28, e.z, 4, 2, "#d88a3b", 60, 140);
     if (!e.didHit) {
       e.didHit = strikeFriends(e, (t) => Math.abs(t.x - e.x) <= 44 && Math.abs(t.z - e.z) <= 24 && t.h < 42,
-        e.atk + 8, e.x - e.rushDir * 10, 165, 160);
+        Math.round((e.atk + 8) * rushMul), e.x - e.rushDir * 10, 165, 160);
     }
     const hitWall = (e.x <= 34 && e.rushDir < 0) || (e.x >= room.width - 34 && e.rushDir > 0);
     if (hitWall || e.stateTime >= 0.78) {

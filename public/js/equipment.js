@@ -1,5 +1,5 @@
 import { CHAINS, CLASSES } from "./data/classes.js";
-import { EQUIP_SLOTS, WEAPONS } from "./data/items.js";
+import { EQUIP_SLOTS, SETS, WEAPONS } from "./data/items.js";
 import { ENCHANT_CARDS, TITLE_MAP } from "./data/progression.js";
 import { ACTIONS } from "./data/skills.js";
 import { FORGE_ATK, canEquip, level } from "./progress.js";
@@ -7,7 +7,7 @@ import { game } from "./state.js";
 
 const NO_MODS = {
   hp: 0, back: 0, air: 0, lowHp: 0, killMp: 0, thorns: 0, mpCost: 0, weaponCd: 0, dodgeCd: 0, gold: 0, skillDmg: 0,
-  crit: 0, dmgReduce: 0, awakenDmg: 0, awakenMpSave: 0, allCd: 0, moveSpd: 0, mpRegen: 0,
+  crit: 0, dmgReduce: 0, awakenDmg: 0, awakenMpSave: 0, allCd: 0, moveSpd: 0, mpRegen: 0, allDmg: 0,
 };
 
 // The skill an item gives this class
@@ -18,19 +18,42 @@ export function computeStats(classId, loadout, p) {
   const sp = p?.sp || {};
   const lv = level(p) - 1;
   const cls = CLASSES[classId], mods = { ...NO_MODS };
+  const setCounts = {};
   for (const slot in EQUIP_SLOTS) {
     const item = EQUIP_SLOTS[slot].items[loadout[slot]];
     for (const k in item?.mods) mods[k] += item.mods[k];
+    if (item?.set) setCounts[item.set] = (setCounts[item.set] || 0) + 1;
   }
   mods.skillDmg += lv * 0.025;
 
-  // SP Skill Tree EX passives
+  // Equipment Set 3pc stat synergies (2pc combat procs trigger live in combat.js / hero.js)
+  if ((setCounts.blood_demon || 0) >= 3) mods.allDmg += 0.12;
+  if ((setCounts.thunder_sky || 0) >= 3) {
+    mods.moveSpd += 0.10;
+    mods.air += 0.15;
+    mods.back += 0.15;
+  }
+  if ((setCounts.astral_arcane || 0) >= 3) {
+    mods.allCd += 0.12;
+    mods.skillDmg += 0.12;
+  }
+
+  // SP Skill Tree EX passives & LV.3 Rune/TP Skill Evolutions
+  const runes = {
+    critExec: (sp.crit_mastery || 0) >= 3,
+    aftershock: (sp.skill_mastery || 0) >= 3,
+    megaAwaken: (sp.awaken_mastery || 0) >= 3,
+    flashStep: (sp.haste_mastery || 0) >= 3,
+    ironRebound: (sp.vitality || 0) >= 3,
+    manaSurge: (sp.mana_flow || 0) >= 3,
+  };
   mods.crit += (sp.crit_mastery || 0) * 0.03;
   mods.skillDmg += (sp.skill_mastery || 0) * 0.06;
   mods.awakenDmg += (sp.awaken_mastery || 0) * 0.10;
   mods.awakenMpSave += (sp.awaken_mastery || 0) * 0.04;
   mods.allCd += (sp.haste_mastery || 0) * 0.03;
   mods.moveSpd += (sp.haste_mastery || 0) * 0.02;
+  if (runes.flashStep) mods.dodgeCd += 0.20;
   mods.hp += (sp.vitality || 0) * 0.06;
   mods.dmgReduce += (sp.vitality || 0) * 0.03;
   mods.mpRegen += (sp.mana_flow || 0) * 0.15;
@@ -48,14 +71,20 @@ export function computeStats(classId, loadout, p) {
 
   const weapon = WEAPONS[loadout.weapon];
   const enchant = ENCHANT_CARDS[p?.enchants?.[loadout.weapon]] || null;
+  const activeSets = Object.keys(SETS)
+    .filter((id) => (setCounts[id] || 0) >= 2)
+    .map((id) => ({ ...SETS[id], count: setCounts[id] }));
   return {
     mods,
+    sets: setCounts,
+    activeSets,
+    runes,
     enchant,
     vfxColor: weapon.vfxColor || null,
     maxHp: Math.round((cls.hp + lv * 14 + titleHpFlat) * (1 + mods.hp)),
     maxMp: cls.mp + lv * 6 + (sp.mana_flow || 0) * 12,
     atk: cls.atk + weapon.atk + FORGE_ATK * (forged[loadout.weapon] || 0) + lv + titleAtk,
-    pillars: 5 + (weapon.extraPillars || 0),
+    pillars: 5 + (weapon.extraPillars || 0) + (runes.megaAwaken ? 2 : 0),
     slots: { ...cls.slots, weapon: weapon.skill, weapon2: weapon.skill2, relic: itemSkill(EQUIP_SLOTS.relic.items[loadout.relic], classId) },
   };
 }

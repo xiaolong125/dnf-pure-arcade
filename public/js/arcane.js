@@ -1,10 +1,11 @@
-// How the witch's magic looks: sigils, elements, stardust in flight. Drawing only.
-// Whole-pixel blocks, and never Math.random, which also decides crits.
+// How the witch's magic looks: 4-frame hand-painted elemental/astral VFX + crisp sigils & stardust.
+// 100% deterministic (never calls Math.random, which decides crits).
 import { CLASSES } from "./data/classes.js";
 import { block, bolt, noise, ring } from "./pixels.js";
 import { heroFrame, onSprite } from "./render.js";
-import { ctx } from "./screen.js";
+import { ctx, radialGrad } from "./screen.js";
 import { game } from "./state.js";
+import { drawVfx } from "./vfx.js";
 
 // Dark edge, body, light, core
 const STAR = ["#1e468a", "#52d1ff", "#c4f4ff", "#ffffff"], VIOLET = ["#3b166e", "#a45cff", "#e2b8ff", "#ffffff"];
@@ -97,28 +98,39 @@ const DRAW = {
   },
 
   iceSpikes: (t) => {
-    const grow = t < 0.18 ? t / 0.18 : 1 - Math.max(0, t - 0.7) * 1.6;
-    ring(0, 0, 26 + t * 18, 9 + t * 6, 3 * (1 - t) + 1, { pal: ICE, gone: t * 0.7 });
-    for (const [x, tall, wide, lean] of [[-27, 24, 9, -9], [27, 26, 9, 10], [-13, 44, 12, -5], [15, 48, 12, 6], [1, 68, 15, 1]]) crystal(x, 2, tall * grow, wide, lean);
-    for (let i = 0; i < 6; i++) star(noise(i + 3) * 34, -14 - (noise(i * 5) + 1) * 24 - t * 16, 4 * (1 - t), ICE);
+    const fade = t < 0.74 ? 1 : Math.max(0, 1 - (t - 0.74) / 0.26);
+    if (!drawVfx("ice_spikes", 0, 8, { t, sx: 0.92, sy: 0.96, alpha: fade, bloom: 0.45 })) {
+      const grow = t < 0.18 ? t / 0.18 : 1 - Math.max(0, t - 0.7) * 1.6;
+      for (const [x, tall, wide, lean] of [[-27, 24, 9, -9], [27, 26, 9, 10], [-13, 44, 12, -5], [15, 48, 12, 6], [1, 68, 15, 1]]) crystal(x, 2, tall * grow, wide, lean);
+    }
+    ring(0, 0, 26 + t * 22, 9 + t * 7, 2.4 * fade + 0.4, { pal: ICE, gone: t * 0.78 });
+    for (let i = 0; i < 4; i++) star(noise(i + 3) * 34, -14 - (noise(i * 5) + 1) * 24 - t * 16, 3.5 * fade, ICE);
   },
 
-  // Frost races outwards along the floor and leaves a crown of crystals
+  // Frost races outwards along the floor with 4-frame hand-painted glacier crystal clusters!
   frostRing: (t) => {
     const out = 1 - (1 - t) ** 3, rx = 18 + out * 88, ry = rx * 0.36;
-    for (const [m, w, pal] of [[1, 5, ICE], [0.8, 3, STAR], [0.55, 2, VIOLET]]) ring(0, 0, rx * m, ry * m, w * (1 - t) + 1, { pal, gone: t * 0.7 });
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 2, tall = (20 + noise(i) * 8) * (1 - t * 0.75);
-      crystal(Math.cos(a) * rx * 0.94, Math.sin(a) * ry * 0.94, tall, 7, Math.cos(a) * 9);
+    const fade = t < 0.76 ? 1 : Math.max(0, 1 - (t - 0.76) / 0.24);
+    for (const [m, w, pal] of [[1, 4, ICE], [0.8, 2.5, STAR], [0.55, 1.5, VIOLET]]) ring(0, 0, rx * m, ry * m, w * (1 - t) + 1, { pal, gone: t * 0.7 });
+    const drew = drawVfx("ice_spikes", -rx * 0.62, 6, { t, sx: 0.64, sy: 0.68, alpha: fade * 0.92, bloom: 0.4 })
+      && drawVfx("ice_spikes", rx * 0.62, 6, { t, sx: -0.64, sy: 0.68, alpha: fade * 0.92, bloom: 0.4 })
+      && drawVfx("ice_spikes", 0, 10, { t, sx: 0.78, sy: 0.80, alpha: fade * 0.95, bloom: 0.45 });
+    if (!drew) {
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2, tall = (20 + noise(i) * 8) * (1 - t * 0.75);
+        crystal(Math.cos(a) * rx * 0.94, Math.sin(a) * ry * 0.94, tall, 7, Math.cos(a) * 9);
+      }
     }
-    for (let i = 0; i < 8; i++) star(noise(i * 3) * rx, -20 - (noise(i * 7) + 1) * 18, 3.5 * (1 - t), ICE);
+    for (let i = 0; i < 6; i++) star(noise(i * 3) * rx, -20 - (noise(i * 7) + 1) * 18, 3.2 * (1 - t), ICE);
   },
 
   firePillar: (t, seed) => {
-    ring(0, 0, 22 + t * 26, 8 + t * 9, 4 * (1 - t) + 1, { pal: FIRE, gone: t * 0.7 });
-    const rise = Math.min(1, 0.3 + t * 7), left = 1 - Math.max(0, t - 0.45) * 1.6;
-    flameColumn(112 * rise * left, 40 * left, seed);
-    for (let i = 0; i < 6; i++) { ctx.fillStyle = FIRE[2]; block(noise(i * 3.1) * 28, -20 - ((i * 29 + t * 150) % 110), 3); }
+    const fade = t < 0.74 ? 1 : Math.max(0, 1 - (t - 0.74) / 0.26);
+    if (!drawVfx("arcane_fire", 0, 8, { t, sx: 0.92, sy: 0.96, alpha: fade, bloom: 0.56 })) {
+      const rise = Math.min(1, 0.3 + t * 7), left = 1 - Math.max(0, t - 0.45) * 1.6;
+      flameColumn(112 * rise * left, 40 * left, seed);
+    }
+    ring(0, 0, 22 + t * 28, 8 + t * 10, 3 * (1 - t) + 0.5, { pal: FIRE, gone: t * 0.75 });
   },
 
   // Vines bend up around the prey and close above it
@@ -181,10 +193,20 @@ const DRAW = {
 
   nova: (t, seed, sl) => {
     const pal = PALETTES[sl.pal], r = 16 + (1 - (1 - t) ** 2) * 52;
-    ring(0, 14, r, r * 0.36, 5 * (1 - t) + 1, { pal, gone: t * 0.75 });
-    if (t < 0.22) disc(0, 0, 24 * (1 - t * 2.5), pal);
-    if (t < 0.6) ring(0, 0, 14 + t * 46, 14 + t * 38, 4 * (1 - t), { pal, gone: t });
-    for (let i = 0; i < 9; i++) { const a = i * 0.698 + 0.2; star(Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.6, 7 * (1 - t), i % 2 ? pal : GOLD); }
+    const fade = Math.min(1, (1 - t) * 2.2);
+    ring(0, 14, r, r * 0.36, 4.2 * (1 - t) + 0.6, { pal, gone: t * 0.75 });
+    const vfxName = sl.pal === "fire" ? "gun_blast" : sl.pal === "void" ? "void_singularity" : "meteor_blast";
+    const drew = drawVfx(vfxName, 0, vfxName === "meteor_blast" ? 18 : 0, {
+      t,
+      sx: vfxName === "meteor_blast" ? 0.68 : 0.92 + 0.18 * t,
+      sy: vfxName === "meteor_blast" ? 0.68 : 0.92 + 0.18 * t,
+      alpha: fade, bloom: 0.56,
+    });
+    if (!drew) {
+      if (t < 0.22) disc(0, 0, 24 * (1 - t * 2.5), pal);
+      if (t < 0.6) ring(0, 0, 14 + t * 46, 14 + t * 38, 4 * (1 - t), { pal, gone: t });
+    }
+    for (let i = 0; i < 7; i++) { const a = i * 0.897 + 0.2; star(Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.6, 6 * (1 - t), i % 2 ? pal : GOLD); }
   },
 
   meteorAura: (t, seed) => {
@@ -254,12 +276,13 @@ const ORBS = {
     tail(9, 5, 11, pal, seed, p.vz * -0.02); disc(0, 0, 9, pal); ring(0, 0, 16, 6, 2, { pal: p.opts.phase > 0 ? STAR : FIRE }); star(0, 0, 12, pal);
   },
   fireTornado: (p, seed) => {
-    ring(0, 0, 26, 9, 3, { pal: FIRE, from: p.age * 12, to: p.age * 12 + 4 });
-    for (const [col, m] of [[FIRE[0], 1.15], [FIRE[1], 0.9], [FIRE[2], 0.5], [FIRE[3], 0.2]]) {
-      ctx.fillStyle = col;
-      for (let y = 0; y < 90; y += 3) block(Math.sin(p.age * 13 + y * 0.09) * (2 + y * 0.08), -y, (13 + y * 0.42 + noise(seed + y) * 5) * m, 3);
+    ring(0, 0, 28, 10, 2.5, { pal: FIRE, from: p.age * 12, to: p.age * 12 + 4 });
+    if (!drawVfx("arcane_fire", 0, 8, { t: p.age * 2.4, loop: true, sx: 0.82, sy: 0.86, alpha: 0.94, bloom: 0.52 })) {
+      for (const [col, m] of [[FIRE[0], 1.15], [FIRE[1], 0.9], [FIRE[2], 0.5], [FIRE[3], 0.2]]) {
+        ctx.fillStyle = col;
+        for (let y = 0; y < 90; y += 3) block(Math.sin(p.age * 13 + y * 0.09) * (2 + y * 0.08), -y, (13 + y * 0.42 + noise(seed + y) * 5) * m, 3);
+      }
     }
-    for (let i = 0; i < 6; i++) { const y = 8 + i * 15, a = p.age * 17 + i; ring(Math.sin(p.age * 13 + y * 0.09) * (2 + y * 0.08), -y, 9 + y * 0.27, 3 + y * 0.05, 2, { pal: GOLD, from: a, to: a + 1.9 }); }
   },
   blizzard: (p) => {
     ring(0, 0, 62, 22, 2, { pal: ICE }); ring(0, 0, 50, 17, 2, { pal: STAR, from: p.age * 3, to: p.age * 3 + 4 });
@@ -277,13 +300,18 @@ const ORBS = {
   singularity: (p, seed) => {
     const grow = Math.min(1, p.age * 5) * (p.left < 0.18 ? p.left / 0.18 : 1);
     ring(0, 0, 70 * grow, 24 * grow, 2, { pal: VOID, from: -p.age * 5, to: -p.age * 5 + 4.6 });
-    for (let i = 0; i < 26; i++) { // everything spirals in
-      const k = (p.age * 1.5 + i * 0.171) % 1, a = i * 2.4 + k * 5, r = (1 - k) * 74;
-      ctx.fillStyle = VOID[1 + i % 3]; block(Math.cos(a) * r, -38 + Math.sin(a) * r * 0.42, 1 + (1 - k) * 4, 2);
+    if (!drawVfx("void_singularity", 0, -38, {
+      t: p.age * 2.4, loop: true,
+      sx: grow * 0.96, sy: grow * 0.96,
+      rot: -p.age * 1.5,
+      alpha: 0.96, bloom: 0.55,
+    })) {
+      for (let i = 0; i < 26; i++) {
+        const k = (p.age * 1.5 + i * 0.171) % 1, a = i * 2.4 + k * 5, r = (1 - k) * 74;
+        ctx.fillStyle = VOID[1 + i % 3]; block(Math.cos(a) * r, -38 + Math.sin(a) * r * 0.42, 1 + (1 - k) * 4, 2);
+      }
+      disc(0, -38, 21 * grow, [VOID[1], VOID[2], VOID[0], "#04010a"], [1.22, 1.08, 0.98, 0.86]);
     }
-    ring(0, -38, 34 * grow, 11 * grow, 4, { pal: VIOLET, from: Math.PI, to: Math.PI * 2 });
-    disc(0, -38, 21 * grow, [VOID[1], VOID[2], VOID[0], "#04010a"], [1.22, 1.08, 0.98, 0.86]);
-    ring(0, -38, 34 * grow, 11 * grow, 4, { pal: VIOLET, from: 0, to: Math.PI });
     star(noise(seed) * 26, -38 + noise(seed + 4) * 12, 4, GOLD);
   },
   // Drawn in two halves so the stars pass behind and in front of the witch
@@ -410,13 +438,23 @@ export function renderMeteor(p, x, y) {
     disc(mx, my, 14, FIRE); star(mx, my, 9, GOLD);
   } else {
     const t = p.age / p.dur, left = 1 - t, seed = Math.floor(p.age * 24) + Math.round(p.x);
-    ctx.globalAlpha = Math.min(1, left * 1.9);
+    const fade = Math.min(1, left * 2.2);
     ctx.translate(x, y);
-    ring(0, 0, 18 + t * 44, 7 + t * 16, 5 * left + 1, { pal: FIRE, gone: t * 0.75 });
-    ring(0, 0, 12 + t * 30, 4 + t * 11, 3 * left + 1, { pal: VIOLET, gone: t * 0.65 });
-    flameColumn(Math.min(1, 0.4 + t * 6) * 128 * left, 44 * left + 6, seed);
-    for (let i = 0; i < 7; i++) { const a = -0.3 - i * 0.42, r = 16 + t * 74; star(Math.cos(a) * r, Math.sin(a) * r * 0.8, 6 * left, i % 2 ? GOLD : VIOLET); }
-    if (t < 0.25) disc(0, -10, 22 * (1 - t * 3), FIRE);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.48 * fade;
+    ctx.fillStyle = radialGrad(0, 0, 6, 0, 0, 78, [
+      [0, "#ffd347"], [0.45, "rgba(164, 92, 255, 0.45)"], [1, "rgba(0,0,0,0)"],
+    ], "#a45cff");
+    ctx.beginPath(); ctx.ellipse(0, 0, 78, 28, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    if (!drawVfx("meteor_blast", 0, 10, { t, sx: 1.05, sy: 1.08, alpha: fade, bloom: 0.65 })) {
+      ctx.globalAlpha = Math.min(1, left * 1.9);
+      flameColumn(Math.min(1, 0.4 + t * 6) * 128 * left, 44 * left + 6, seed);
+    }
+    ring(0, 0, 18 + t * 52, 7 + t * 18, 4 * left + 0.6, { pal: FIRE, gone: t * 0.78 });
+    for (let i = 0; i < 6; i++) { const a = -0.3 - i * 0.48, r = 18 + t * 76; star(Math.cos(a) * r, Math.sin(a) * r * 0.8, 5.5 * left, i % 2 ? GOLD : VIOLET); }
   }
   ctx.restore();
 }

@@ -115,7 +115,7 @@ export const CLASSES = {
       spark: "#7ee8ff", charge: ["#fff0a8", "#a46bff"], shock: ["#ffffff", "#6ee7ff", "#a45cff", "#fff0a8"],
       ghost: "coldTint", gait: "witch", dodgeFx: "blinkFlash", meteors: true,
       // Where the moon of the staff is per sprite, as [ahead, up] from the feet
-      staff: { idle0: [33, 55], idle1: [33, 55], atk1: [33, 55], atk2: [36, 54], windup: [23, 77], upper: [32, 75], slam: [23, 15], jump: [31, 54], dash: [35, 32], run1: [32, 38] },
+      staff: { idle0: [34, 60], idle1: [34, 60], idle2: [34, 59], idle3: [34, 57], atk1: [33, 55], atk2: [36, 54], windup: [23, 77], upper: [32, 75], slam: [23, 15], jump: [31, 54], dash: [35, 32], run0: [36, 32], run1: [36, 32], run2: [36, 31], run3: [36, 32] },
     },
     slots: { launcher: "mag_ice_spike", talent: "mag_missiles", awaken: "mag_meteor" },
     loadout: { weapon: "apprentice_staff", relic: "shadow_cloak", armor: null, ring: null },

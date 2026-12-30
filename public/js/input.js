@@ -11,7 +11,7 @@ import { canvas } from "./screen.js";
 import { settings } from "./settings.js";
 import { game } from "./state.js";
 import { voice } from "./voice.js";
-import { continueFromOverlay, flipVictoryCard, nearAnvil, nearSeria, selectClass, startRun } from "./world.js";
+import { continueFromOverlay, flipVictoryCard, nearAnvil, nearNorton, nearSeria, selectClass, startRun } from "./world.js";
 
 const isOverlay = () => ["title", "revive", "victory", "gameover"].includes(game.mode);
 export const isRotatedLandscape = () => document.body.classList.contains("rotated-landscape");
@@ -83,6 +83,7 @@ const ACTION_MAP_WASD = {
   KeyI: "relic", KeyE: "relic",
   KeyO: "awaken", KeyR: "awaken",
   KeyL: "dodge", KeyV: "dodge",
+  KeyG: "grab",
   KeyF: "interact",
   Digit1: "use_hp", Digit2: "use_mp",
 };
@@ -99,13 +100,14 @@ const ACTION_MAP_DNF = {
   KeyF: "weapon2", KeyR: "weapon2",
   KeyG: "relic", KeyT: "relic",
   KeyH: "awaken", KeyY: "awaken",
+  KeyZ: "grab",
   Enter: "interact",
   Digit1: "use_hp", Digit2: "use_mp",
 };
 
 function actionForCode(code) {
   if (settings.keyScheme === "dnf") {
-    if (code === "KeyF" && game.mode === "play" && (nearAnvil() || nearSeria())) return "interact";
+    if (code === "KeyF" && game.mode === "play" && (nearAnvil() || nearSeria() || nearNorton())) return "interact";
     return ACTION_MAP_DNF[code] || null;
   }
   return ACTION_MAP_WASD[code] || null;
@@ -118,6 +120,7 @@ export const BUFFER_WINDOW = {
   use_hp: 0.20,
   use_mp: 0.20,
   dodge: 0.22,
+  grab: 0.26,
   launcher: 0.26,
   talent: 0.28,
   weapon: 0.28,

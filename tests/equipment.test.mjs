@@ -319,6 +319,7 @@ test("装备界面：打开即暂停，安全区可换装，战斗区只能看",
   down("ArrowDown"); down("Enter"); assert.equal(h.loadout.weapon, "rusty_greatsword");
   down("KeyB"); assert.equal(game.mode, "play"); step(5); assert.equal(h.vx, 0);
   world.loadRoom(roomIndex("camp"));
+  game.progress.unlocked.push("gale_rapier", "bone_horn");
   down("KeyB"); down("ArrowDown"); down("Enter"); assert.equal(h.loadout.weapon, "gale_rapier"); assert.equal(h.slots.weapon, "swd_stabs");
   down("ArrowRight"); down("ArrowDown"); down("Enter"); assert.equal(h.loadout.relic, "bone_horn");
   down("KeyB"); world.startRun(); assert.equal(game.hero.loadout.relic, "bone_horn"); // the build survives

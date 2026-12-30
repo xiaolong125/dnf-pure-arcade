@@ -1,8 +1,8 @@
-// How the ranger's guns look: fire at the muzzle, bullets with weight, a burst where they land. Drawing only.
-// Light stays small and close to its source, and every bullet on screen is one that can hit.
+// How the ranger's guns look: hand-painted 4-frame VFX + razor muzzle fire & crisp bullets.
 import { BLUE, EMBER, GOLD, ROSE, VIOLET, block, noise, ring } from "./pixels.js";
 import { ctx } from "./screen.js";
 import { game } from "./state.js";
+import { drawVfx } from "./vfx.js";
 
 // ---- light and volume, baked once
 const GLOW = 64;
@@ -112,17 +112,32 @@ export const GUNFIRE = {
   spark: (t) => {
     for (const a of [0.4, 1.9, 3.4, 5.0]) lance(Math.cos(a) * 14 * (0.6 + t), Math.sin(a) * 12 * (0.6 + t), 0, 0, 4 * (1 - t) + 1, GOLD);
   },
-  // The round goes straight through: splinters leave on the far side
+  // The round goes straight through (穿甲狙击): 4-frame hand-painted rose-magenta piercing burst!
   pierced: (t) => {
-    glow("rose", 4, 0, 20, 14, 0.4 * (1 - t));
-    for (const a of [-0.3, 0, 0.3]) {
-      const far = 16 + 26 * Math.min(1, t * 2.2) * (a ? 0.75 : 1);
-      lance(Math.cos(a) * far, Math.sin(a) * far, Math.cos(a) * far * t * 0.9, Math.sin(a) * far * t * 0.9, 5 * (1 - t) + 1, ROSE);
+    const fade = Math.min(1, (1 - t) * 2.2);
+    glow("rose", 8, 0, 24, 16, 0.42 * (1 - t));
+    if (!drawVfx("gun_pierce", -6, 0, { t, sx: 0.78 + 0.16 * t, sy: 0.78 + 0.10 * t, alpha: fade, bloom: 0.58 })) {
+      for (const a of [-0.3, 0, 0.3]) {
+        const far = 16 + 26 * Math.min(1, t * 2.2) * (a ? 0.75 : 1);
+        lance(Math.cos(a) * far, Math.sin(a) * far, Math.cos(a) * far * t * 0.9, Math.sin(a) * far * t * 0.9, 5 * (1 - t) + 1, ROSE);
+      }
+      ring(2 + t * 8, 0, 3 + t * 4, 9 + t * 11, 3 * (1 - t) + 1, { pal: ROSE, gone: t * 0.8 });
     }
-    ring(2 + t * 8, 0, 3 + t * 4, 9 + t * 11, 3 * (1 - t) + 1, { pal: ROSE, gone: t * 0.8 });
   },
-  blast: (t) => explosion(t, 17, EMBER, "ember"),
-  bigBlast: (t) => { explosion(t, 26, EMBER, "ember"); },
+  blast: (t) => {
+    const fade = Math.min(1, (1 - t) * 2.4);
+    glow("ember", 0, 0, 28, 28, 0.42 * (1 - t));
+    if (!drawVfx("gun_blast", 0, 0, { t, sx: 0.62 + 0.18 * t, sy: 0.62 + 0.18 * t, alpha: fade, bloom: 0.52 })) {
+      explosion(t, 17, EMBER, "ember");
+    }
+  },
+  bigBlast: (t) => {
+    const fade = Math.min(1, (1 - t) * 2.4);
+    glow("ember", 0, 0, 42, 42, 0.48 * (1 - t));
+    if (!drawVfx("gun_blast", 0, 0, { t, sx: 0.92 + 0.24 * t, sy: 0.92 + 0.24 * t, alpha: fade, bloom: 0.58 })) {
+      explosion(t, 26, EMBER, "ember");
+    }
+  },
 
   // ---- skills
   // Fire left on the floor by an explosion
@@ -136,17 +151,27 @@ export const GUNFIRE = {
     }
   },
 
-  // Awakening, behind the shooter: the drum turns one chamber per volley, spent chambers glow and cool down
+  // Awakening (死亡左轮转轮): 4-frame hand-painted glowing Death Revolver cylinder halo spinning behind the shooter!
   drum: (t, seed, sl) => {
     const age = sl.maxLife - sl.life, fired = volleys(age), u = fired ? Math.min(1, (age - FIRST - (fired - 1) * VOLLEY) / VOLLEY) : 0;
-    const size = Math.round(DRUM * Math.min(1, age / 0.1)), cy = -38, frame = Math.floor(Math.min(0.999, u * 1.6) * 6);
-    ctx.save();
-    ctx.globalAlpha *= 0.6;
-    ctx.drawImage(drumFrames[frame], -Math.round(size / 2), cy - Math.round(size / 2), size, size);
-    ctx.restore();
-    for (let i = 0; i < fired; i++) {
-      const a = -Math.PI * 2 / 3 + frame * Math.PI / 18 + (fired - 1 - i) * Math.PI / 3, last = i === fired - 1;
-      disc(Math.cos(a) * 41, cy + Math.sin(a) * 41, last ? 8 - u * 3 : 4, last ? GOLD[1] : GOLD[0]);
+    const grow = Math.min(1, age / 0.11);
+    const cy = -38;
+    const fade = t < 0.82 ? 0.92 : Math.max(0, 0.92 * (1 - (t - 0.82) / 0.18));
+    if (!drawVfx("death_revolver", 0, cy, {
+      t: (fired * 0.25 + u * 0.25), loop: true,
+      sx: grow * 0.96, sy: grow * 0.96,
+      rot: age * 1.15,
+      alpha: fade, bloom: 0.52,
+    })) {
+      const size = Math.round(DRUM * grow), frame = Math.floor(Math.min(0.999, u * 1.6) * 6);
+      ctx.save();
+      ctx.globalAlpha *= 0.6;
+      ctx.drawImage(drumFrames[frame], -Math.round(size / 2), cy - Math.round(size / 2), size, size);
+      ctx.restore();
+      for (let i = 0; i < fired; i++) {
+        const a = -Math.PI * 2 / 3 + frame * Math.PI / 18 + (fired - 1 - i) * Math.PI / 3, last = i === fired - 1;
+        disc(Math.cos(a) * 41, cy + Math.sin(a) * 41, last ? 8 - u * 3 : 4, last ? GOLD[1] : GOLD[0]);
+      }
     }
   },
   twirl: (t) => {

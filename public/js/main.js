@@ -4,13 +4,14 @@ import { bgm } from "./bgm.js";
 import { H, STEP, W } from "./config.js";
 import { DIFFICULTIES, currentDifficulty } from "./data/difficulty.js";
 import { ROOMS } from "./data/rooms.js";
+import { applyLoadout } from "./equipment.js";
 import { buffer, resetJoy, syncTouchUI, updateBgmBtn, updateMuteBtn } from "./input.js";
 import { closeMenu, openMenu, toggleMenu } from "./menu.js";
 import { render } from "./render.js";
 import { currentClassId, loadSave, writeSave } from "./save.js";
 import { syncScreen } from "./screen.js";
 import { game } from "./state.js";
-import { createHero, loadRoom, nearAnvil, nearSeria, openCharacterSelect, startRun, tick } from "./world.js";
+import { createHero, loadRoom, nearAnvil, nearNorton, nearSeria, openCharacterSelect, startRun, tick } from "./world.js";
 
 let lastTs = 0, acc = 0;
 
@@ -53,9 +54,11 @@ function loop(ts) {
   syncTouchUI();
   const atAnvil = game.mode === "play" && nearAnvil();
   const atSeria = game.mode === "play" && nearSeria() && !atAnvil;
-  interactBtn.hidden = !(atAnvil || atSeria);
-  if (atSeria) interactBtn.innerHTML = "<kbd>F</kbd> 赛丽亚商店 / 冒险任务";
-  else if (atAnvil) interactBtn.innerHTML = "<kbd>F</kbd> 凯丽强化 / 装备";
+  const atNorton = game.mode === "play" && nearNorton() && !atAnvil && !atSeria;
+  interactBtn.hidden = !(atAnvil || atSeria || atNorton);
+  if (atSeria) interactBtn.innerHTML = "<kbd>F</kbd> 赛丽亚 · 商店 / 任务";
+  else if (atNorton) interactBtn.innerHTML = "<kbd>F</kbd> 诺顿 · 装备分解机";
+  else if (atAnvil) interactBtn.innerHTML = "<kbd>F</kbd> 凯丽 · 武器强化台";
   if (diffPillEl && game.progress) {
     const d = currentDifficulty(game.progress);
     const label = `难度: ${d.name}`;
@@ -264,6 +267,30 @@ if (URL_PARAMS.get("debug") === "1") {
     }),
     jumpRoom: (idx) => { if (game.mode === "play" && ROOMS[idx]) loadRoom(idx); },
     toggleHitbox: (flag) => { game.debugHitbox = flag ?? !game.debugHitbox; },
+    grantGold: (n) => { if (game.progress) { game.progress.gold += n; writeSave(); } },
+    killAll: () => { for (const e of game.enemies) if (e.hp > 1) e.hp = 1; },
+    demoHell: () => {
+      game.hellMode = true; game.hellCleared = false;
+      loadRoom(2);
+      game.enemies = []; game.waveIdx = 99;
+      game.hellPillarSpawned = true; game.hellPillarBroken = true; game.hellSquadSpawned = false;
+    },
+    demoEquipSet: () => {
+      if (!game.hero || !game.progress) return;
+      for (const id of ["crimson_sword", "blood_grail", "thorn_mail", "desperate_ring"]) {
+        if (!game.progress.unlocked.includes(id)) game.progress.unlocked.push(id);
+      }
+      game.hero.loadout = { weapon: "crimson_sword", relic: "blood_grail", armor: "thorn_mail", ring: "desperate_ring" };
+      game.progress.loadout = { ...game.hero.loadout };
+      game.progress.sp = { ...(game.progress.sp || {}), skill_mastery: 3, awaken_mastery: 3 };
+      applyLoadout(game.hero);
+    },
+    clearRoom: () => { game.enemies = []; game.waveIdx = 99; },
+    triggerBossPhase: (idx, frac) => {
+      loadRoom(idx);
+      const b = game.enemies.find((e) => e.type === "boss" || e.type === "frost_boss");
+      if (b) { b.hp = Math.round(b.maxHp * frac); b.state = "idle"; }
+    },
   };
 }
 

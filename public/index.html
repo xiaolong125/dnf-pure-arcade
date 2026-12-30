@@ -29,23 +29,83 @@
     overscroll-behavior: none;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
   }
+  /* Native-game chrome: unobtrusive floating diegetic capsule (never overlaps HUD/minimap) */
   #topbar {
-    width: min(97vw, 1340px, calc((100dvh - 58px) * 16 / 9));
-    min-width: min(96vw, 760px);
-    display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    padding: 5px 11px; margin-bottom: 6px;
-    background: linear-gradient(180deg, rgba(28, 22, 42, 0.94), rgba(14, 11, 24, 0.94));
-    border: 1px solid #6b5638;
-    border-radius: 8px;
-    font-size: 12px;
-    box-shadow: 0 6px 24px rgba(0,0,0,0.55), 0 1px 0 rgba(255, 220, 130, 0.14) inset;
+    position: fixed;
+    top: 8px; right: 10px; z-index: 42;
+    width: auto; min-width: 0;
+    display: flex; align-items: center; gap: 4px;
+    padding: 3px 6px; margin: 0;
+    background: rgba(12, 9, 22, 0.78);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(212, 166, 74, 0.42);
+    border-radius: 999px;
+    font-size: 11px;
+    opacity: 0.76;
+    transition: opacity 0.16s, background 0.16s, border-color 0.16s;
+    box-shadow: 0 4px 18px rgba(0,0,0,0.52);
   }
+  #topbar:hover, #topbar:focus-within {
+    opacity: 1;
+    background: rgba(18, 14, 30, 0.96);
+    border-color: rgba(255, 211, 71, 0.72);
+  }
+  #topbar .brand { display: none; }
+  #topbar .top-btns { gap: 3px; align-items: center; }
+  #topbar .top-btns > :not(#btn-full):not(#btn-equip):not(#btn-dungeon):not(#btn-mute) {
+    display: none;
+  }
+  #topbar:hover .top-btns > *, #topbar:focus-within .top-btns > * {
+    display: inline-flex;
+  }
+  #topbar .btn {
+    padding: 3px 7px; font-size: 11px; border-radius: 999px;
+    background: rgba(34, 28, 52, 0.82); border-color: rgba(126, 110, 164, 0.42);
+  }
+  #topbar .btn.primary { border-radius: 999px; }
   #btn-diff {
-    font-weight: 700; font-size: 11px; padding: 2px 8px; border-radius: 999px;
+    font-weight: 700; font-size: 10.5px; padding: 2px 7px; border-radius: 999px;
     background: rgba(14, 10, 24, 0.85); border: 1px solid #8a78a8; color: #c8d0e8;
     cursor: pointer; white-space: nowrap;
   }
   #btn-diff:hover { filter: brightness(1.18); }
+  #menu .ctx-badge {
+    font-size: 11px; font-weight: 800; color: #ffd347; letter-spacing: 0.4px;
+    background: linear-gradient(135deg, rgba(168, 28, 40, 0.38), rgba(212, 166, 74, 0.18));
+    border: 1px solid rgba(255, 211, 71, 0.52); border-radius: 6px;
+    padding: 4px 9px; white-space: nowrap; flex-shrink: 0;
+  }
+  /* Ceremonial Forge / Disassembler / Pot Roulette Animation Banner */
+  #menu .cer-banner {
+    background: linear-gradient(135deg, rgba(26, 18, 44, 0.96), rgba(14, 10, 26, 0.98));
+    border: 1.5px solid var(--cer, #ffd347);
+    border-radius: 8px; padding: 9px 12px;
+    box-shadow: 0 0 22px color-mix(in srgb, var(--cer, #ffd347) 32%, transparent), inset 0 0 18px color-mix(in srgb, var(--cer, #ffd347) 14%, transparent);
+    display: flex; flex-direction: column; gap: 5px; flex-shrink: 0;
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  #menu .cer-banner.done {
+    background: linear-gradient(135deg, rgba(46, 32, 18, 0.96), rgba(20, 14, 34, 0.98));
+    box-shadow: 0 0 34px color-mix(in srgb, var(--cer, #ffd347) 58%, transparent), inset 0 0 26px color-mix(in srgb, var(--cer, #ffd347) 24%, transparent);
+  }
+  #menu .cer-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--cer, #ffd347); }
+  #menu .cer-head span { font-size: 11px; color: #dcd2f2; font-variant-numeric: tabular-nums; }
+  #menu .cer-reel {
+    text-align: center; font-size: 14px; font-weight: 800; color: #fff6cf;
+    background: rgba(8, 6, 18, 0.85); border: 1px solid rgba(255, 211, 71, 0.45);
+    border-radius: 6px; padding: 4px 8px; letter-spacing: 0.6px;
+  }
+  #menu .cer-bar {
+    height: 8px; background: #100c1d; border-radius: 999px; overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+  }
+  #menu .cer-bar i {
+    display: block; height: 100%; border-radius: 999px;
+    background: linear-gradient(90deg, var(--cer, #ffd347), #ffffff);
+    box-shadow: 0 0 12px var(--cer, #ffd347);
+    transition: width 0.06s linear;
+  }
+  #menu .cer-sub { font-size: 11.5px; color: #e2daf5; }
   #help-modal {
     position: fixed; inset: 0; z-index: 70;
     background: rgba(5, 4, 12, 0.78); backdrop-filter: blur(4px);
@@ -118,12 +178,12 @@
 
   #stage-wrap {
     position: relative;
-    width: min(97vw, 1340px, calc((100dvh - 58px) * 16 / 9));
+    width: min(99vw, 1540px, calc(98dvh * 16 / 9));
     aspect-ratio: 16 / 9;
     background: #000;
-    border: 2px solid #7c623a;
-    border-radius: 8px;
-    box-shadow: 0 22px 68px rgba(0, 0, 0, 0.82), 0 0 24px rgba(212, 166, 74, 0.14), 0 0 0 1px rgba(255,230,150,0.12) inset;
+    border: 1.5px solid rgba(148, 116, 62, 0.72);
+    border-radius: 10px;
+    box-shadow: 0 26px 80px rgba(0, 0, 0, 0.9), 0 0 28px rgba(212, 166, 74, 0.14), 0 0 0 1px rgba(255,230,150,0.12) inset;
     overflow: hidden;
   }
   canvas#game {
@@ -796,26 +856,6 @@
 </style>
 </head>
 <body>
-  <div id="topbar">
-    <div class="brand">
-      <span class="badge">纯正 DNF</span>
-      <span>暗影地下城</span>
-      <button id="btn-diff" title="城镇中可切换副本难度（普通/冒险/王者/深渊）">难度: 普通</button>
-    </div>
-    <div class="top-btns">
-      <button class="btn" id="btn-dungeon" title="打开地下城世界地图、深渊派对与绝望之塔">🗺 地下城</button>
-      <button class="btn" id="btn-equip" title="打开人物面板与装备背包 (B)">🎒 人物/背包</button>
-      <button class="btn" id="btn-shop" title="赛丽亚商店、开罐子与冒险任务">🛒 商店/任务</button>
-      <button class="btn" id="btn-select" title="返回选择角色">换角色</button>
-      <button class="btn" id="btn-help" title="查看操作按键与玩法指南">❓ 指南</button>
-      <button class="btn" id="btn-bgm" title="背景音乐开关 (N)">🎵</button>
-      <button class="btn" id="btn-mute" title="音效开关 (M)">🔊</button>
-      <button class="btn" id="btn-touch" title="显示/隐藏虚拟触屏手柄">触屏</button>
-      <button class="btn" id="btn-restart" title="返回赛丽亚旅馆">↻</button>
-      <button class="btn primary" id="btn-full" title="横屏全屏游玩">⛶ 全屏</button>
-    </div>
-  </div>
-
   <div id="viewport-root">
     <div id="fs-bar">
       <button class="btn" id="fs-dungeon" title="地下城选图 / 深渊派对 / 绝望之塔">🗺 地下城</button>
@@ -830,6 +870,25 @@
     </div>
 
     <div id="stage-wrap">
+      <div id="topbar">
+        <div class="brand">
+          <span class="badge">纯正 DNF</span>
+          <span>暗影地下城</span>
+        </div>
+        <div class="top-btns">
+          <button id="btn-diff" title="城镇中可切换副本难度（普通/冒险/王者/深渊）">难度: 普通</button>
+          <button class="btn" id="btn-dungeon" title="打开地下城世界地图、深渊派对与绝望之塔">🗺 选图</button>
+          <button class="btn" id="btn-equip" title="人物面板与装备背包 (B)">🎒 背包</button>
+          <button class="btn" id="btn-shop" title="赛丽亚商店与冒险任务">📜 任务</button>
+          <button class="btn" id="btn-select" title="切换角色">换人</button>
+          <button class="btn" id="btn-help" title="查看操作指南">❓</button>
+          <button class="btn" id="btn-bgm" title="背景音乐开关 (N)">🎵</button>
+          <button class="btn" id="btn-mute" title="音效开关 (M)">🔊</button>
+          <button class="btn" id="btn-touch" title="虚拟触屏手柄">🎮</button>
+          <button class="btn" id="btn-restart" title="返回城镇">↻</button>
+          <button class="btn primary" id="btn-full" title="全屏游玩">⛶</button>
+        </div>
+      </div>
       <canvas id="game" width="1440" height="810"></canvas>
     </div>
     <button id="mobile-land-btn" class="btn primary" type="button">⛶ 点击进入横屏全屏游玩</button>
@@ -884,47 +943,51 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/allies.js": "./js/allies.js?v=20261229b19",
-    "./js/arcane.js": "./js/arcane.js?v=20261229b19",
-    "./js/assets.js": "./js/assets.js?v=20261229b19",
-    "./js/audio.js": "./js/audio.js?v=20261229b19",
-    "./js/bgm.js": "./js/bgm.js?v=20261229b19",
-    "./js/blade.js": "./js/blade.js?v=20261229b19",
-    "./js/combat.js": "./js/combat.js?v=20261229b19",
-    "./js/config.js": "./js/config.js?v=20261229b19",
-    "./js/data/classes.js": "./js/data/classes.js?v=20261229b19",
-    "./js/data/difficulty.js": "./js/data/difficulty.js?v=20261229b19",
-    "./js/data/items.js": "./js/data/items.js?v=20261229b19",
-    "./js/data/progression.js": "./js/data/progression.js?v=20261229b19",
-    "./js/data/rooms.js": "./js/data/rooms.js?v=20261229b19",
-    "./js/data/skills.js": "./js/data/skills.js?v=20261229b19",
-    "./js/data/sprites.js": "./js/data/sprites.js?v=20261229b19",
-    "./js/enemies.js": "./js/enemies.js?v=20261229b19",
-    "./js/equipment.js": "./js/equipment.js?v=20261229b19",
-    "./js/fx.js": "./js/fx.js?v=20261229b19",
-    "./js/gunfire.js": "./js/gunfire.js?v=20261229b19",
-    "./js/hero.js": "./js/hero.js?v=20261229b19",
-    "./js/hints.js": "./js/hints.js?v=20261229b19",
-    "./js/hud.js": "./js/hud.js?v=20261229b19",
-    "./js/input.js": "./js/input.js?v=20261229b19",
-    "./js/loot.js": "./js/loot.js?v=20261229b19",
-    "./js/main.js": "./js/main.js?v=20261229b19",
-    "./js/menu.js": "./js/menu.js?v=20261229b19",
-    "./js/pixels.js": "./js/pixels.js?v=20261229b19",
-    "./js/progress.js": "./js/progress.js?v=20261229b19",
-    "./js/projectiles.js": "./js/projectiles.js?v=20261229b19",
-    "./js/quests.js": "./js/quests.js?v=20261229b19",
-    "./js/render.js": "./js/render.js?v=20261229b19",
-    "./js/save.js": "./js/save.js?v=20261229b19",
-    "./js/screen.js": "./js/screen.js?v=20261229b19",
-    "./js/settings.js": "./js/settings.js?v=20261229b19",
-    "./js/state.js": "./js/state.js?v=20261229b19",
-    "./js/strikes.js": "./js/strikes.js?v=20261229b19",
-    "./js/voice.js": "./js/voice.js?v=20261229b19",
-    "./js/world.js": "./js/world.js?v=20261229b19"
+    "./js/allies.js": "./js/allies.js?v=20261229c1",
+    "./js/arcane.js": "./js/arcane.js?v=20261229c1",
+    "./js/assets.js": "./js/assets.js?v=20261229c1",
+    "./js/audio.js": "./js/audio.js?v=20261229c1",
+    "./js/bgm.js": "./js/bgm.js?v=20261229c1",
+    "./js/blade.js": "./js/blade.js?v=20261229c1",
+    "./js/combat.js": "./js/combat.js?v=20261229c1",
+    "./js/config.js": "./js/config.js?v=20261229c1",
+    "./js/data/classes.js": "./js/data/classes.js?v=20261229c1",
+    "./js/data/difficulty.js": "./js/data/difficulty.js?v=20261229c1",
+    "./js/data/items.js": "./js/data/items.js?v=20261229c1",
+    "./js/data/lighting.js": "./js/data/lighting.js?v=20261229c1",
+    "./js/data/progression.js": "./js/data/progression.js?v=20261229c1",
+    "./js/data/rooms.js": "./js/data/rooms.js?v=20261229c1",
+    "./js/data/skills.js": "./js/data/skills.js?v=20261229c1",
+    "./js/data/sprites.js": "./js/data/sprites.js?v=20261229c1",
+    "./js/debris.js": "./js/debris.js?v=20261229c1",
+    "./js/enemies.js": "./js/enemies.js?v=20261229c1",
+    "./js/equipment.js": "./js/equipment.js?v=20261229c1",
+    "./js/fx.js": "./js/fx.js?v=20261229c1",
+    "./js/gunfire.js": "./js/gunfire.js?v=20261229c1",
+    "./js/hero.js": "./js/hero.js?v=20261229c1",
+    "./js/hints.js": "./js/hints.js?v=20261229c1",
+    "./js/hud.js": "./js/hud.js?v=20261229c1",
+    "./js/input.js": "./js/input.js?v=20261229c1",
+    "./js/lighting.js": "./js/lighting.js?v=20261229c1",
+    "./js/loot.js": "./js/loot.js?v=20261229c1",
+    "./js/main.js": "./js/main.js?v=20261229c1",
+    "./js/menu.js": "./js/menu.js?v=20261229c1",
+    "./js/pixels.js": "./js/pixels.js?v=20261229c1",
+    "./js/progress.js": "./js/progress.js?v=20261229c1",
+    "./js/projectiles.js": "./js/projectiles.js?v=20261229c1",
+    "./js/quests.js": "./js/quests.js?v=20261229c1",
+    "./js/render.js": "./js/render.js?v=20261229c1",
+    "./js/save.js": "./js/save.js?v=20261229c1",
+    "./js/screen.js": "./js/screen.js?v=20261229c1",
+    "./js/settings.js": "./js/settings.js?v=20261229c1",
+    "./js/state.js": "./js/state.js?v=20261229c1",
+    "./js/strikes.js": "./js/strikes.js?v=20261229c1",
+    "./js/vfx.js": "./js/vfx.js?v=20261229c1",
+    "./js/voice.js": "./js/voice.js?v=20261229c1",
+    "./js/world.js": "./js/world.js?v=20261229c1"
   }
 }
 </script>
-<script type="module" src="js/main.js?v=20261229b19"></script>
+<script type="module" src="js/main.js?v=20261229c1"></script>
 </body>
 </html>

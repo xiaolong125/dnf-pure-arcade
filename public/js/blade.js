@@ -1,35 +1,13 @@
 // Authentic AAA Hand-Painted DNF Berserker (狂战士 · 狱血魔神) VFX Renderer.
-// Renders custom hand-painted HD RGBA sprites (IMG.vfx.*) with smooth dynamic scale/rotation/bloom.
+// Renders custom 4-frame hand-painted HD RGBA VFX strips (IMG.vfx.*) with smooth dynamic bloom.
 // 100% deterministic (zero Math.random) so combat RNG & replay determinism stay intact.
-import { IMG } from "./assets.js";
 import { EMBER, block, bolt, noise, ring } from "./pixels.js";
 import { ctx, radialGrad, setSmooth } from "./screen.js";
 import { game } from "./state.js";
+import { drawVfx } from "./vfx.js";
 
 const CRIMSON = ["#4a0616", "#d9163a", "#ff7a92", "#fff2e6"];
 const MAGMA = ["#38040e", "#ff1e3c", "#ff7a45", "#fff4cc"];
-
-// Helper: draw an HD hand-painted VFX sprite with transform, opacity, and optional additive bloom pass
-function drawVfx(name, x, y, { sx = 1, sy = 1, rot = 0, alpha = 1, bloom = 0.45, additiveOnly = false } = {}) {
-  const sp = IMG.vfx?.[name];
-  if (!sp?.img || alpha <= 0.01) return false;
-  ctx.save();
-  setSmooth(true);
-  ctx.translate(x, y);
-  if (rot) ctx.rotate(rot);
-  if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
-  if (!additiveOnly) {
-    ctx.globalAlpha = Math.min(1, alpha);
-    ctx.drawImage(sp.img, -sp.ax, -sp.ay, sp.w, sp.h);
-  }
-  if (bloom > 0 || additiveOnly) {
-    ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = Math.min(1, alpha * (additiveOnly ? 1 : bloom));
-    ctx.drawImage(sp.img, -sp.ax, -sp.ay, sp.w, sp.h);
-  }
-  ctx.restore();
-  return true;
-}
 
 // Flying giant hand-painted Crimson Gore Cross wave projectile (launched by 十字斩!)
 export function renderBloodCrossWave(p) {
@@ -40,7 +18,6 @@ export function renderBloodCrossWave(p) {
   ctx.save();
   ctx.translate(sx, sy);
   if (p.dir < 0) ctx.scale(-1, 1);
-  // Subtle crimson air-bloom trail behind the flying cross
   ctx.save();
   ctx.globalCompositeOperation = "lighter";
   ctx.globalAlpha = 0.36 * fade;
@@ -50,8 +27,9 @@ export function renderBloodCrossWave(p) {
   ctx.beginPath(); ctx.arc(-10, 0, 42, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 
-  // Upright/tilted hand-painted DNF Gore Cross blade flying forward!
+  // Hold between blazing peak frames (F1/F2) for fierce flying crimson cross wave
   drawVfx("gore_cross", 0, 0, {
+    frame: Math.floor(p.age * 14) % 2 === 0 ? 1 : 2,
     sx: 0.78 * pulse, sy: 0.84 * pulse,
     rot: Math.PI * 0.25 + Math.sin(p.age * 16) * 0.06,
     alpha: fade, bloom: 0.65,
@@ -83,19 +61,19 @@ const DRAW = {
     ctx.beginPath(); ctx.arc(cx, cy, 56 * scale, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
 
-    // Rotate 45° so the jagged painted X renders as a razor-sharp DNF 「十 / ✕」 Gore Cross!
-    drawVfx("gore_cross", cx, cy, { sx: scale * 1.08, sy: scale * 1.04, rot: Math.PI * 0.22, alpha: fade, bloom: 0.7 });
+    // 4-frame hand-painted DNF Gore Cross sequence (Ignite -> Cross Impact -> Peak -> Dissipate)
+    drawVfx("gore_cross", cx, cy, { t, sx: scale * 1.08, sy: scale * 1.04, rot: Math.PI * 0.22, alpha: fade, bloom: 0.7 });
     ring(cx, 0, 16 + t * 44, 5 + t * 14, 2.2 * fade + 0.4, { pal: CRIMSON, gone: t * 0.88 });
   },
 
-  // 崩山击 (True DNF Mountainous Wheel): Hand-painted shattering blood-lava crater & splashing blood wave!
+  // 崩山击 (True DNF Mountainous Wheel): 4-frame hand-painted shattering blood-lava crater & splash wave!
   bloodMountain: (t) => {
     const ox = 38;
     const pop = Math.min(1, t / 0.15);
     const ease = 1 - (1 - pop) * (1 - pop);
-    const sx = 0.55 + 0.62 * ease + t * 0.16;
-    const sy = (0.35 + 0.85 * ease) * (t < 0.55 ? 1 : Math.max(0.45, 1 - (t - 0.55) * 0.75));
-    const fade = t < 0.62 ? 1 : Math.max(0, 1 - (t - 0.62) / 0.38);
+    const sx = 0.72 + 0.44 * ease + t * 0.12;
+    const sy = 0.68 + 0.46 * ease;
+    const fade = t < 0.72 ? 1 : Math.max(0, 1 - (t - 0.72) / 0.28);
 
     // Ground fiery impact glow
     ctx.save();
@@ -107,21 +85,19 @@ const DRAW = {
     ctx.beginPath(); ctx.ellipse(ox, 0, 108 * sx, 34 * sx, 0, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
 
-    drawVfx("blood_mountain", ox, 2, { sx, sy, alpha: fade, bloom: 0.5 });
+    drawVfx("blood_mountain", ox, 2, { t, sx, sy, alpha: fade, bloom: 0.5 });
     ring(ox, 0, 26 + t * 88, 9 + t * 28, 3.5 * fade + 0.5, { pal: MAGMA, gone: t * 0.88 });
   },
 
-  // 怒气爆发 (True DNF Outrage Break — 红眼灵魂技!): Massive pulsing hand-painted volcanic blood eruption!
+  // 怒气爆发 (True DNF Outrage Break — 红眼灵魂技!): 4-frame boiling volcanic blood eruption!
   outrageBreak: (t) => {
     const pop = Math.min(1, t / 0.14);
     const ease = 1 - (1 - pop) * (1 - pop);
-    // 4-beat boiling surge matching the 4 multi-hit Outrage Break ticks!
-    const pulse = 1 + 0.09 * Math.sin(t * 28);
-    const sx = (0.68 + 0.44 * ease) * (0.96 + 0.06 * pulse);
-    const sy = (0.45 + 0.76 * ease) * pulse * (t < 0.72 ? 1 : Math.max(0.5, 1 - (t - 0.72) * 0.9));
-    const fade = t < 0.74 ? 1 : Math.max(0, 1 - (t - 0.74) / 0.26);
+    const pulse = 1 + 0.08 * Math.sin(t * 28);
+    const sx = (0.78 + 0.34 * ease) * (0.97 + 0.05 * pulse);
+    const sy = (0.72 + 0.42 * ease) * pulse;
+    const fade = t < 0.78 ? 1 : Math.max(0, 1 - (t - 0.78) / 0.22);
 
-    // Wide molten lava floor glow
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
     ctx.globalAlpha = 0.46 * fade;
@@ -131,34 +107,33 @@ const DRAW = {
     ctx.beginPath(); ctx.ellipse(0, 0, 112 * sx, 38 * sx, 0, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
 
-    // Layer 1: Wide outer blood-splash base
-    drawVfx("blood_mountain", 0, 4, { sx: sx * 0.95, sy: sy * 0.85, alpha: fade * 0.85, bloom: 0.35 });
-    // Layer 2: Towering boiling volcanic blood eruption center!
-    drawVfx("outrage_break", 0, 6, { sx: sx * 1.06, sy: sy * 1.08, alpha: fade, bloom: 0.55 });
-    // Layer 3: Subtle mirrored additive flicker for living volcanic motion
+    drawVfx("blood_mountain", 0, 4, { t, sx: sx * 0.95, sy: sy * 0.85, alpha: fade * 0.85, bloom: 0.35 });
+    drawVfx("outrage_break", 0, 6, { t, sx: sx * 1.06, sy: sy * 1.08, alpha: fade, bloom: 0.55 });
     drawVfx("outrage_break", 0, 4, {
-      sx: -sx * 0.82, sy: sy * (0.92 + 0.14 * Math.cos(t * 32)),
-      alpha: fade * 0.45, additiveOnly: true,
+      t: Math.min(0.99, t * 1.15),
+      sx: -sx * 0.82, sy: sy * (0.92 + 0.12 * Math.cos(t * 32)),
+      alpha: fade * 0.4, additiveOnly: true,
     });
 
     const waveR = 24 + ((t * 2.4) % 1) * 86;
     ring(0, 0, waveR, waveR * 0.34, 3.2 * fade + 0.5, { pal: MAGMA, gone: ((t * 2.4) % 1) * 0.88 });
   },
 
-  // 崩山裂地斩 (大崩): Rolling forward crimson blood-lava canyon eruption!
+  // 崩山裂地斩 (大崩): Rolling forward 4-frame crimson blood-lava canyon eruption!
   bloodRupture: (t) => {
-    const fade = t < 0.68 ? 1 : Math.max(0, 1 - (t - 0.68) / 0.32);
+    const fade = t < 0.72 ? 1 : Math.max(0, 1 - (t - 0.72) / 0.28);
     const p1 = Math.min(1, t / 0.18);
-    drawVfx("blood_mountain", 44, 4, { sx: 0.7 + 0.55 * p1, sy: 0.6 + 0.6 * p1, alpha: fade, bloom: 0.45 });
-    drawVfx("outrage_break", 44, 6, { sx: 0.75 + 0.35 * p1, sy: 0.6 + 0.55 * p1, alpha: fade * 0.9, bloom: 0.45 });
+    drawVfx("blood_mountain", 44, 4, { t, sx: 0.78 + 0.42 * p1, sy: 0.72 + 0.42 * p1, alpha: fade, bloom: 0.45 });
+    drawVfx("outrage_break", 44, 6, { t, sx: 0.82 + 0.28 * p1, sy: 0.74 + 0.38 * p1, alpha: fade * 0.9, bloom: 0.45 });
     if (t > 0.14) {
-      const p2 = Math.min(1, (t - 0.14) / 0.18);
-      drawVfx("outrage_break", 104, 4, { sx: -(0.72 + 0.42 * p2), sy: 0.55 + 0.68 * p2, alpha: fade, bloom: 0.55 });
+      const t2 = (t - 0.14) / 0.86;
+      const p2 = Math.min(1, t2 / 0.22);
+      drawVfx("outrage_break", 104, 4, { t: t2, sx: -(0.78 + 0.36 * p2), sy: 0.70 + 0.48 * p2, alpha: fade, bloom: 0.55 });
     }
     ring(64, 0, 28 + t * 96, 10 + t * 32, 3.8 * fade + 0.5, { pal: MAGMA, gone: t * 0.85 });
   },
 
-  // 嗜魂封魔斩 (True DNF 大吸 / Bloody Twister): Spinning hand-painted demonic blood tornado -> Razor Gore Cross explosion!
+  // 嗜魂封魔斩 (True DNF 大吸 / Bloody Twister): 4-frame spinning blood vortex -> 4-frame Gore Cross blast!
   bloodVortex: (t) => {
     const cx = 58, cy = -34;
     if (t < 0.70) {
@@ -167,7 +142,6 @@ const DRAW = {
       const shrink = u > 0.86 ? Math.max(0.25, 1 - (u - 0.86) / 0.14) : 1;
       const s = (0.35 + 0.78 * grow) * shrink;
 
-      // Dark obsidian-crimson suction bloom behind the spinning tornado
       ctx.save();
       ctx.globalAlpha = 0.65 * grow * shrink;
       ctx.fillStyle = radialGrad(cx, cy, 4, cx, cy, 62 * s, [
@@ -176,52 +150,47 @@ const DRAW = {
       ctx.beginPath(); ctx.arc(cx, cy, 62 * s, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
 
-      // Main spinning hand-painted blood vortex (large, dramatic DNF 大吸!)
-      drawVfx("blood_vortex", cx, cy, { sx: s * 1.32, sy: s * 1.14, rot: -t * 14, alpha: 0.96, bloom: 0.5 });
-      // Faster inner additive vortex layer for fierce swirling suction feel
-      drawVfx("blood_vortex", cx, cy, { sx: s * 0.86, sy: s * 0.78, rot: -t * 22 + 1.1, alpha: 0.65, additiveOnly: true });
+      drawVfx("blood_vortex", cx, cy, { t: u * 4.5, loop: true, sx: s * 1.32, sy: s * 1.14, rot: -t * 10, alpha: 0.96, bloom: 0.5 });
+      drawVfx("blood_vortex", cx, cy, { t: u * 6.0 + 0.25, loop: true, sx: s * 0.86, sy: s * 0.78, rot: -t * 16 + 1.1, alpha: 0.62, additiveOnly: true });
 
-      // Subtle contracting suction shockwave on the floor
       const pullR = 86 * (1 - ((t * 2.6) % 1)) + 14;
       ring(cx, 0, pullR, pullR * 0.32, 1.6, { pal: CRIMSON, gone: 0.45 });
     } else {
-      // Finale: EXPLOSIVE hand-painted Gore Cross + Blood Mountain blast!
       const b = (t - 0.70) / 0.30;
       const fade = 1 - b;
       const pop = Math.min(1, b / 0.22);
-      drawVfx("blood_mountain", cx, 4, { sx: 0.65 + 0.65 * pop, sy: 0.6 + 0.6 * pop, alpha: fade, bloom: 0.5 });
-      drawVfx("gore_cross", cx, cy, { sx: 0.9 + 0.65 * b, sy: 0.75 + 0.45 * b, rot: Math.PI * 0.22, alpha: fade, bloom: 0.75 });
+      drawVfx("blood_mountain", cx, 4, { t: b, sx: 0.72 + 0.55 * pop, sy: 0.68 + 0.52 * pop, alpha: fade, bloom: 0.5 });
+      drawVfx("gore_cross", cx, cy, { t: b, sx: 0.9 + 0.65 * b, sy: 0.75 + 0.45 * b, rot: Math.PI * 0.22, alpha: fade, bloom: 0.75 });
       ring(cx, 0, 26 + b * 92, 9 + b * 30, 4 * fade + 0.5, { pal: MAGMA, gone: b * 0.85 });
     }
   },
 
-  // 血气之刃 (Blood Sword): Hand-painted colossal demonic Blood Greatsword thrusting straight forward + cross burst!
+  // 血气之刃 (Blood Sword): 4-frame demonic Blood Greatsword condensing, surging & detonating!
   bloodSwordThrust: (t) => {
     const ext = Math.min(1, t / 0.24);
     const ease = 1 - (1 - ext) * (1 - ext);
-    const fade = t < 0.60 ? 1 : Math.max(0, 1 - (t - 0.60) / 0.40);
-    const sx = 0.5 + 0.62 * ease;
+    const fade = t < 0.66 ? 1 : Math.max(0, 1 - (t - 0.66) / 0.34);
+    const sx = 0.55 + 0.58 * ease;
     const x = 14 + ease * 26;
-    drawVfx("blood_sword", x, -36, { sx, sy: 0.88 + 0.14 * ease, alpha: fade, bloom: 0.55 });
+    drawVfx("blood_sword", x, -36, { t, sx, sy: 0.90 + 0.12 * ease, alpha: fade, bloom: 0.55 });
     if (t > 0.24) {
       const b = (t - 0.24) / 0.76;
-      drawVfx("gore_cross", x + 108 * sx, -36, { sx: 0.55 + 0.45 * b, sy: 0.55 + 0.45 * b, rot: Math.PI * 0.25, alpha: (1 - b) * 0.85, additiveOnly: true });
+      drawVfx("gore_cross", x + 108 * sx, -36, { t: b, sx: 0.55 + 0.45 * b, sy: 0.55 + 0.45 * b, rot: Math.PI * 0.25, alpha: (1 - b) * 0.85, additiveOnly: true });
     }
   },
 
-  // 暴走 / 血之狂暴 (Frenzy Roar): Roaring volcanic blood aura erupting off the hero
+  // 暴走 / 血之狂暴 (Frenzy Roar): Roaring 4-frame volcanic blood aura erupting off the hero
   frenzyRoar: (t) => {
     const pop = Math.min(1, t / 0.22);
     const fade = 1 - t;
-    drawVfx("outrage_break", 0, 6, { sx: 0.62 + 0.36 * pop, sy: 0.65 + 0.45 * pop, alpha: fade * 0.92, bloom: 0.6 });
+    drawVfx("outrage_break", 0, 6, { t, sx: 0.68 + 0.32 * pop, sy: 0.72 + 0.38 * pop, alpha: fade * 0.92, bloom: 0.6 });
     ring(0, 0, 20 + t * 76, 7 + t * 24, 3.8 * fade + 0.5, { pal: MAGMA, gone: t * 0.85 });
   },
 
-  // 魔狱血刹 (True DNF Extreme Overkill — 狱血魔神一觉!): Colossal hand-painted Demon Blood Greatsword plunges into a volcanic Blood Sea!
+  // 魔狱血刹 (True DNF Extreme Overkill — 狱血魔神一觉!): Colossal 4-frame Demon Blood Greatsword plunges into volcanic Blood Sea!
   bloodAwaken: (t) => {
     const fade = t < 0.80 ? 1 : Math.max(0, 1 - (t - 0.80) / 0.20);
     const seaR = 148 * Math.min(1, t * 2.4);
-    // Blood Sea ground aura
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
     ctx.globalAlpha = 0.58 * fade;
@@ -231,7 +200,6 @@ const DRAW = {
     ctx.beginPath(); ctx.ellipse(86, 0, seaR, seaR * 0.34, 0, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
 
-    // Colossal hand-painted Demon Blood Greatsword condenses overhead (0..0.28), then PLUNGES diagonally into the floor as cut-in exits!
     const appear = Math.min(1, t / 0.16);
     const plunge = t < 0.26 ? 0 : Math.min(1, (t - 0.26) / 0.14);
     const pEase = plunge * plunge;
@@ -240,18 +208,17 @@ const DRAW = {
     const swordScale = (0.78 + 0.68 * appear) * (1 + pEase * 0.14);
     const swordAlpha = t < 0.78 ? Math.min(1, appear * 1.3) : Math.max(0, 1 - (t - 0.78) / 0.22);
 
-    // Impact eruption UNDER & AROUND the colossal plunged Demon Greatsword
     if (t >= 0.34) {
       const imp = (t - 0.34) / 0.66;
       const impPop = Math.min(1, imp / 0.18);
-      const impFade = imp < 0.68 ? 1 : Math.max(0, 1 - (imp - 0.68) / 0.32);
-      drawVfx("blood_mountain", 108, 6, { sx: 0.95 + 0.68 * impPop, sy: 0.82 + 0.68 * impPop, alpha: impFade, bloom: 0.55 });
-      drawVfx("outrage_break", 108, 8, { sx: 0.98 + 0.58 * impPop, sy: 0.88 + 0.68 * impPop, alpha: impFade, bloom: 0.65 });
+      const impFade = imp < 0.72 ? 1 : Math.max(0, 1 - (imp - 0.72) / 0.28);
+      drawVfx("blood_mountain", 108, 6, { t: imp, sx: 0.98 + 0.62 * impPop, sy: 0.86 + 0.62 * impPop, alpha: impFade, bloom: 0.55 });
+      drawVfx("outrage_break", 108, 8, { t: imp, sx: 1.02 + 0.52 * impPop, sy: 0.92 + 0.62 * impPop, alpha: impFade, bloom: 0.65 });
       ring(108, 0, 30 + imp * 136, 12 + imp * 44, 4.2 * impFade + 0.5, { pal: MAGMA, gone: imp * 0.85 });
     }
 
-    // Draw the colossal Demon Blood Greatsword (angled +45° plunging right-downward, lingering impaled in full view!)
     drawVfx("blood_sword", hiltX, hiltY, {
+      t: Math.min(0.99, t * 1.15),
       sx: swordScale, sy: swordScale * 1.14,
       rot: 0.78,
       alpha: swordAlpha, bloom: 0.65,

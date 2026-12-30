@@ -541,3 +541,240 @@ test("全模块 importmap 缓存刷新：index.html 覆盖 public/js 下全部 J
     assert.ok(map[key] && map[key].includes("?v="), `importmap 缺少模块版本映射: ${key}`);
   }
 });
+
+test("P0 成长钩子：新角色默认开启刷宝解锁模式并进入「幽暗密林 · 营救赛丽亚」序章", () => {
+  fresh({ classId: "swordsman" });
+  assert.equal(game.progress.lootMode, true, "新角色默认开启刷宝解锁模式");
+  assert.equal(game.progress.prologueDone, false);
+
+  world.openCharacterSelect();
+  world.continueFromOverlay();
+  assert.equal(game.mode, "play");
+  assert.equal(game.roomIdx, roomIndex("prologue"), "首次开局应进入幽暗密林序章");
+  assert.ok(game.bossSpeech?.name.includes("赛丽亚"), "进序章应弹出赛丽亚求救台词");
+  render();
+
+  // Clear Wave 1 & Wave 2 in prologue -> rescue Seria & receive Rare weapon gift!
+  game.enemies = [];
+  step(2); // triggers wave 2 (Goblin Chief)
+  assert.ok(game.enemies.some((e) => e.elite), "序章第二波应出现哥布林酋长首领");
+  render();
+  game.enemies = [];
+  step(2); // rescues Seria!
+  assert.equal(game.prologueRescued, true, "清怪后赛丽亚应获救");
+  assert.equal(game.progress.prologueDone, true);
+  assert.equal(game.roomCleared, true);
+  assert.ok(game.pickups.some((p) => p.kind === "loot" && p.rarity === "rare"), "救出赛丽亚应赠送稀有武器");
+  render();
+
+  // Stepping into the right portal enters Town (camp)
+  game.hero.x = 700;
+  step(2);
+  assert.equal(game.roomIdx, roomIndex("camp"), "走出序章传送门应进入赛丽亚旅馆");
+});
+
+test("P2-1 核心动作机制：抓取破霸体、倒地受身蹲伏无敌、扫地追击与浮空重力保护", async () => {
+  const { settings } = await import("../public/js/settings.js");
+  const prevScheme = settings.keyScheme;
+  settings.keyScheme = "dnf";
+  try {
+    // 1. Invincible Grab breaks Super Armor elite & heals Swordsman
+    const h = fresh({ classId: "swordsman", dx: 42 });
+    const foe = game.enemies[0];
+    foe.hp = 600; foe.maxHp = 600;
+    foe.superArmor = true;
+    h.hp = 120; h.mp = 100;
+    tap("KeyZ");
+    step(2);
+    assert.equal(h.state, "grab", "按 Z 应触发无敌抓取（嗜魂之手）");
+    assert.ok(h.invuln > 0.3, "抓取期间应拥有无敌帧");
+    assert.equal(foe.superArmor, false, "抓取应直接破除精英霸体");
+    assert.equal(foe.state, "grabbed", "被抓取敌人应进入受控状态");
+    render();
+    step(42);
+    assert.ok(foe.hp < 600, "抓取砸地应造成伤害");
+    assert.ok(h.hp > 120, "狂战士嗜魂之手应吸血回血");
+    assert.equal(h.state, "idle", "抓取结束应正常回到待机");
+
+    // 2. Heavy hit -> Knockdown -> Jump triggers Quick Rebound (受身蹲伏) with 0.85s invuln
+    const h2 = fresh({ classId: "swordsman" });
+    h2.hp = 260; h2.invuln = 0;
+    damageHero(50, h2.x + 20, 90, 140);
+    assert.equal(h2.willKnockdown, true, "重击浮空应标记击倒");
+    step(40);
+    assert.equal(h2.state, "knockdown", "重击落地后应进入倒地状态");
+    render();
+    tap("KeyC");
+    step(2);
+    assert.equal(h2.state, "rebound", "倒地按跳应触发受身蹲伏");
+    assert.ok(h2.invuln >= 0.8, "受身蹲伏应赋予 0.8s+ 无敌");
+    render();
+    step(45);
+    assert.equal(h2.state, "idle", "受身蹲伏结束应恢复待机");
+
+    // 3. OTG ground-sweep (扫地!) & Air Juggle Gravity Protection (浮空保护)
+    const h3 = fresh({ classId: "swordsman", dx: 36 });
+    const e3 = game.enemies[0];
+    e3.hp = 2000; e3.maxHp = 2000;
+    // Launch and hit >8 times in air to trigger gravity protection
+    for (let k = 0; k < 10; k++) {
+      e3.h = 30;
+      strikeEnemy(e3, { mult: 0.4, launch: 200 }, 1);
+    }
+    assert.ok(e3.airHits >= 9, "空中连击计数应累积");
+    assert.equal(e3.juggleWarned, true, "超过 8 次浮空受击应触发浮空保护");
+    // Now land enemy into downed state and hit OTG sweep
+    e3.h = 0; e3.vh = 0; e3.state = "hurt"; e3.downT = 0.55;
+    game.callouts = [];
+    strikeEnemy(e3, { mult: 0.6 }, 1);
+    assert.ok(game.callouts.some((c) => c.title.includes("OTG")), "击中倒地敌人应触发扫地追击提示");
+    render();
+  } finally {
+    settings.keyScheme = prevScheme;
+  }
+});
+
+test("P2-2 深度养成与深渊强敌：人形四职业深渊APC、三套2/3件装备套装特效与SP护石形态进化", async () => {
+  const { applyLoadout, computeStats } = await import("../public/js/equipment.js");
+  const { settings } = await import("../public/js/settings.js");
+  const prevScheme = settings.keyScheme;
+  settings.keyScheme = "dnf";
+  try {
+    // 1. Humanoid Abyss APCs in Hell Mode
+    fresh({ classId: "swordsman" });
+    game.progress.hellTickets = 3;
+    world.launchDungeon(1, true);
+    world.loadRoom(roomIndex("sanctum"));
+    game.enemies = [];
+    game.waveIdx = (game.activeWaves || ROOMS[game.roomIdx].waves).length;
+    step(2); // spawns Hell Pillar
+    const pillar = game.props.find((p) => p.kind === "hell_pillar");
+    assert.ok(pillar, "深渊派对第 2 房应召唤恶魔柱");
+    game.hellPillarBroken = true;
+    pillar.alive = false;
+    step(2); // spawns 3 Humanoid Abyss APCs!
+    assert.equal(game.enemies.length, 3, "击碎深渊柱应召唤 3 名人形深渊 APC");
+    assert.ok(game.enemies.every((e) => e.apc && e.apcSprite), "深渊强敌应全部为人形职业 APC");
+    step(40); // tick APC AI & projectiles
+    render();
+
+    // 2. Equipment Sets (2pc / 3pc) procs & stats
+    const h = fresh({ classId: "swordsman", dx: 45 });
+    h.loadout = { weapon: "crimson_sword", relic: "blood_grail", armor: "thorn_mail", ring: "desperate_ring" };
+    applyLoadout(h);
+    assert.ok((h.sets.blood_demon || 0) >= 3, "血狱魔神套应正确识别 3+ 件");
+    assert.ok(h.mods.allDmg >= 0.12, "血狱魔神 3 件应赋予 +12% 全伤害");
+    h.critNext = 3; h.setCd = 0; h.hp = 150;
+    const foe = game.enemies[0];
+    foe.hp = 800; foe.maxHp = 800;
+    strikeEnemy(foe, { mult: 1.0 }, 1);
+    assert.ok(game.callouts.some((c) => c.title.includes("BLOOD NOVA")), "血狱魔神 2 件暴击应触发血狱爆裂");
+    assert.ok(h.hp > 150, "血狱魔神 3 件暴击应触发吸血回复");
+
+    // 天雷逐空套 2pc: 5th hit drops Sky Thunder
+    h.loadout = { weapon: "gale_rapier", relic: "bone_horn", armor: "leather_vest", ring: "sky_ring" };
+    applyLoadout(h);
+    assert.ok((h.sets.thunder_sky || 0) >= 3);
+    h.setHitCount = 4;
+    game.callouts = [];
+    strikeEnemy(foe, { mult: 0.5 }, 1);
+    assert.ok(game.callouts.some((c) => c.title.includes("SKY THUNDER")), "天雷逐空 2 件第 5 击应降下落雷追击");
+
+    // 3. SP Skill Tree LV.3 Rune/TP Skill Evolutions
+    game.progress.sp = { skill_mastery: 3, awaken_mastery: 3, haste_mastery: 3, vitality: 3, mana_flow: 3, crit_mastery: 3 };
+    const st = computeStats("swordsman", h.loadout, game.progress);
+    assert.equal(st.runes.aftershock, true, "战技精通 LV.3 应激活裂地余震护石");
+    assert.equal(st.runes.megaAwaken, true, "觉醒强化 LV.3 应激活终极觉醒护石");
+    assert.ok(st.pillars >= 7, "终极觉醒护石应额外增加 +2 道觉醒柱");
+    applyLoadout(h);
+    h.mp = 150;
+    const shocksBefore = game.shocks.length;
+    tap("KeyD");
+    step(2);
+    assert.ok(game.shocks.length > shocksBefore, "裂地余震护石施放武器战技应产生额外余震冲击波");
+    render();
+  } finally {
+    settings.keyScheme = prevScheme;
+  }
+});
+
+test("P2-3 关卡与Boss机制：3x3分支网格地牢、精灵圣泉与地形陷阱、熔核水晶破防与冰柱掩体躲避", async () => {
+  const { ROOMS } = await import("../public/js/data/rooms.js");
+  // 1. 3x3 Branching Grid Dungeon (N/S side room detour + return preserving cleared state)
+  fresh({ classId: "swordsman" });
+  world.loadRoom(roomIndex("corridor"));
+  assert.ok(ROOMS[game.roomIdx].grid?.exits?.N === "shadow_treasury", "幽暗石廊应存在北向宝藏密室入口");
+  // Activate Fairy Sanctuary Shrine by walking close
+  const shrine = game.props.find((p) => p.kind === "shrine_fairy");
+  assert.ok(shrine, "幽暗石廊应存在精灵圣泉");
+  game.hero.hp = 100; game.hero.mp = 20;
+  game.hero.x = shrine.x; game.hero.z = shrine.z;
+  step(2);
+  assert.equal(shrine.alive, false, "靠近精灵圣泉应自动激活祝福");
+  assert.ok(game.hero.hp > 100 && game.hero.mp > 20 && game.hero.buffs.haste > 5, "精灵圣泉应恢复血蓝并赋予急速");
+
+  // Clear corridor and step through North door into shadow_treasury
+  game.enemies = []; game.waveIdx = 99;
+  step(2);
+  assert.equal(game.roomCleared, true);
+  assert.ok(game.clearedRooms.has("corridor"));
+  game.hero.x = Math.round(ROOMS[game.roomIdx].width * 0.5);
+  game.hero.z = 166;
+  down("ArrowUp"); step(2); up("ArrowUp");
+  assert.equal(ROOMS[game.roomIdx].key, "shadow_treasury", "从北门进入应到达暗影宝藏密室");
+  render();
+
+  // Clear side room & walk South back to corridor (remains cleared!)
+  game.enemies = []; game.waveIdx = 99;
+  step(2);
+  game.hero.x = Math.round(ROOMS[game.roomIdx].width * 0.5);
+  game.hero.z = 248;
+  down("ArrowDown"); step(2); up("ArrowDown");
+  assert.equal(ROOMS[game.roomIdx].key, "corridor", "从南门应返回幽暗石廊");
+  assert.equal(game.roomCleared, true, "返回已清空主房应保持清空状态");
+
+  // 2. Room Terrain Hazards (Lava Vents in sanctum)
+  world.loadRoom(roomIndex("sanctum"));
+  assert.ok(game.hazards.length >= 2, "祭坛前厅应刷新熔岩喷口陷阱");
+  game.hazards[0].timer = game.hazards[0].cycle - 0.5;
+  render();
+
+  // 3. Area 1 Boss Balthazar: Core Ritual -> smash 2 boss_core crystals -> instant MECHANIC BREAK!
+  world.loadRoom(roomIndex("throne"));
+  const boss1 = game.enemies.find((e) => e.type === "boss");
+  boss1.hp = Math.round(boss1.maxHp * 0.58);
+  step(3);
+  assert.equal(boss1.state, "core_ritual", "巴尔萨泽血量 <=62% 应启动熔核仪式");
+  const cores = game.props.filter((p) => p.kind === "boss_core" && p.alive);
+  assert.equal(cores.length, 2, "熔核仪式应召唤 2 颗熔核水晶");
+  render();
+  // Smash both cores
+  for (const c of cores) {
+    game.hero.x = c.x - 16; game.hero.z = c.z; game.hero.facing = 1;
+    for (let k = 0; k < 4 && c.alive; k++) {
+      game.hero.hitIds.clear();
+      c.hp = 1;
+      tap("KeyJ"); step(8);
+    }
+  }
+  assert.equal(boss1.state, "staggered", "击碎两颗熔核水晶应立刻触发机制强制破防");
+  assert.ok(boss1.staggeredT >= 3.0, "机制破防应给予 3~4s 长时间易伤破防");
+
+  // 4. Area 2 Frost Boss: Zero Blizzard -> stand behind Ice Shelter -> MECHANIC BREAK!
+  world.loadRoom(roomIndex("frost_throne"));
+  const boss2 = game.enemies.find((e) => e.type === "frost_boss");
+  boss2.hp = Math.round(boss2.maxHp * 0.50);
+  step(3);
+  assert.equal(boss2.state, "zero_blizzard", "霜骸领主血量 <=55% 应触发绝对零度暴风雪");
+  const shelters = game.props.filter((p) => p.kind === "ice_shelter" && p.alive);
+  assert.equal(shelters.length, 2, "绝对零度应升起 2 根寒冰掩体柱");
+  render();
+  // Stand safely next to Shelter #1 until Blizzard resolves
+  const hpBefore = game.hero.hp;
+  game.hero.x = shelters[0].x; game.hero.z = shelters[0].z;
+  boss2.stateTime = 4.18;
+  step(4);
+  assert.equal(game.hero.hp, hpBefore, "躲在寒冰掩体柱旁应无伤规避全屏暴风雪");
+  assert.equal(boss2.state, "staggered", "成功规避绝对零度后领主应陷入虚弱破防");
+  render();
+});

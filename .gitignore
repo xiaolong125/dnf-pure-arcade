@@ -1,5 +1,6 @@
 node_modules/
 .cloudflare/
+.forge/
 .DS_Store
 .env*
 public/assets/bgm/*.mp3

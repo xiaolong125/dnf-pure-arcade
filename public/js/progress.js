@@ -23,7 +23,8 @@ export function newProgress(classId) {
     clears: 0,
     difficulty: "normal",
     unlocked: starterItems(classId),
-    lootMode: false, // false = all gear open for free play; true = DNF drop-to-unlock mode
+    lootMode: true, // true = authentic DNF drop-to-unlock progression; toggleable in Settings
+    prologueDone: false, // false = brand-new character opens in Elven Forest to rescue Seria!
     lootPity: 0,
     hints: [],
     claimedQuests: [],
@@ -201,7 +202,8 @@ export function sanitizeProgress(classId, raw) {
   const validIds = new Set(allClassItems(classId).map((x) => x.id));
   const rawUnlocked = Array.isArray(raw.unlocked) ? raw.unlocked.filter((id) => typeof id === "string" && validIds.has(id)) : [];
   p.unlocked = [...new Set([...starterItems(classId), ...rawUnlocked])];
-  p.lootMode = !!raw.lootMode;
+  p.lootMode = raw.lootMode !== undefined ? !!raw.lootMode : true;
+  p.prologueDone = !!raw.prologueDone;
   p.lootPity = int(raw.lootPity, 10);
   if (typeof raw.difficulty === "string" && Object.hasOwn(DIFFICULTIES, raw.difficulty)) p.difficulty = raw.difficulty;
   if (Array.isArray(raw.hints)) p.hints = [...new Set(raw.hints.filter((x) => typeof x === "string"))];

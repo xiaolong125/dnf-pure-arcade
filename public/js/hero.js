@@ -7,7 +7,7 @@ import { CHAINS, CLASSES } from "./data/classes.js";
 import { ROOMS } from "./data/rooms.js";
 import { ACTIONS, ATTACKS, SKILLS } from "./data/skills.js";
 import { LINK_WINDOW, activeSlot, hasteOf, skillCooldown, skillCost } from "./equipment.js";
-import { addPopup, addShake, burstParticles, pushParticle, spawnShock, spawnSlash } from "./fx.js";
+import { addCallout, addPopup, addShake, burstParticles, pushParticle, spawnShock, spawnSlash } from "./fx.js";
 import { buffer, consumeBuffer, held, keys, touchStick } from "./input.js";
 import { openMenu } from "./menu.js";
 import { getHeroSprite, heroPose } from "./render.js";
@@ -16,9 +16,77 @@ import { settings } from "./settings.js";
 import { spawnProjectile } from "./projectiles.js";
 import { game } from "./state.js";
 import { voice } from "./voice.js";
-import { loadRoom, nearAnvil, nearSeria, restAtTown } from "./world.js";
+import { loadRoom, nearAnvil, nearNorton, nearSeria, restAtTown } from "./world.js";
 
 const DODGE_BASE_CD = 0.45; // Pure DNF Backstep (后跳) short CD (no stamina bar! Perfect Backstep resets it instantly)
+const GRAB_BASE_CD = 5.0;
+const GRAB_MP_COST = 10;
+export const GRAB_INFO = {
+  swordsman: { name: "嗜魂之手", short: "嗜魂", color: "#ff3858", healPct: 0.08, mult: 1.55, shockPal: ["#fff0d8", "#ff3b5c", "#c81434", "#ffd347"] },
+  striker:   { name: "旋风背摔", short: "背摔", color: "#ffd347", healPct: 0,    mult: 1.72, shockPal: ["#ffffff", "#ffd347", "#ff9b24", "#7ee8ff"] },
+  ranger:    { name: "致命踏射", short: "踏射", color: "#ff6b35", healPct: 0,    mult: 1.68, shockPal: ["#fff4d6", "#ff6b35", "#ff2e4c", "#ffd347"] },
+  mage:      { name: "暗影斗篷", short: "斗篷", color: "#c084fc", healPct: 0,    mult: 1.62, shockPal: ["#ffffff", "#c084fc", "#7c3aed", "#7ee8ff"] },
+};
+
+function tryGrab(ix) {
+  const h = game.hero;
+  if (h.h > 4 || !(buffer.grab > 0)) return false;
+  if (h.grabCd > 0 && h.grabCd <= buffer.grab) return false;
+  buffer.grab = 0;
+  if (h.grabCd > 0) { addPopup(h.x, h.z - 58, "抓取冷却中", "#b8aecf", 0.85); return false; }
+  if (h.mp < GRAB_MP_COST) { addPopup(h.x, h.z - 58, "MP 不足", "#58b8ff", 0.9); return false; }
+  if (ix !== 0) h.facing = Math.sign(ix);
+  const info = GRAB_INFO[h.classId] || GRAB_INFO.swordsman;
+  let target = null, bestD = Infinity;
+  for (const e of game.enemies) {
+    if (e.hp <= 0 || e.state === "dead" || e.h > 52) continue;
+    const dx = (e.x - h.x) * h.facing;
+    const dz = Math.abs(e.z - h.z);
+    if (dx >= -22 && dx <= 72 && dz <= 32) {
+      const d = Math.abs(dx) + dz * 1.4;
+      if (d < bestD) { bestD = d; target = e; }
+    }
+  }
+  if (!target) {
+    h.grabCd = 1.1;
+    h.vx = h.facing * 90;
+    sfx.swing(1.05);
+    addPopup(h.x, h.z - 54, `${info.short}落空`, "#a69bbd", 0.82);
+    return false;
+  }
+  h.mp -= GRAB_MP_COST;
+  const cdFactor = Math.max(0.45, 1 - (h.mods?.allCd || 0) - (h.runes?.flashStep ? 0.20 : 0));
+  h.grabCd = GRAB_BASE_CD * cdFactor;
+  if (h.runes?.manaSurge) {
+    h.mp = Math.min(h.maxMp, h.mp + 18);
+    addPopup(h.x, h.z - 76, "魔泉涌动 +18MP", "#7ca8ff", 0.92);
+  }
+  startHeroState("grab");
+  h.invuln = Math.max(h.invuln, 0.58);
+  h.grabTarget = target;
+  h.grabPhase = 0;
+  h.grabWasArmor = !!target.superArmor;
+  h.vx = 0; h.vz = 0;
+  const isBoss = target.type === "boss" || target.type === "frost_boss";
+  if (!isBoss) {
+    target.state = "grabbed";
+    target.stateTime = 0;
+    target.superArmor = false;
+    target.telegraph = null;
+    target.vx = 0; target.vz = 0;
+  } else if (target.superArmor) {
+    target.superArmor = false;
+    target.telegraph = null;
+  }
+  sfx.grab();
+  voice.playSkill(h.classId, "grab", { audioCtx: sfx.ctx, audioOut: sfx.out });
+  burstParticles(target.x, target.z, 28, 16, info.color, 125, 90);
+  addPopup(h.x, h.z - 64, `${info.name}!`, info.color, 1.18);
+  if (h.grabWasArmor) {
+    addCallout("GRAB BREAK!", "无敌抓取 · 破除霸体!", "#ffd347");
+  }
+  return true;
+}
 
 const EFFECTS = {
   sfx: (h, name, ...args) => sfx[name](...args),
@@ -158,6 +226,30 @@ function consumeSkill(slot, ix) {
   if (ix !== 0) h.facing = Math.sign(ix);
   else if (cast !== slot) faceFoe(h);
   startAction(id);
+
+  // P2-2 Set & SP Rune LV.3 skill-morph triggers
+  if (cast === "relic") {
+    if ((h.sets?.astral_arcane || 0) >= 2) {
+      const lid = h.slots?.launcher;
+      if (lid) h.cds[lid] = 0;
+      h.mp = Math.min(h.maxMp, h.mp + 15);
+      addPopup(h.x, h.z - 76, "奥术超载! 刷新一技", "#7ee8ff", 1.0);
+      addCallout("ARCANE SURGE!", "星辉奥术 2件 · +15MP", "#7ee8ff");
+    }
+    if (h.runes?.manaSurge) {
+      h.mp = Math.min(h.maxMp, h.mp + 18);
+      burstParticles(h.x, h.z, 26, 12, "#7ca8ff", 95, -60);
+      addPopup(h.x, h.z - 64, "魔泉涌动 +18MP", "#7ca8ff", 0.92);
+    }
+  } else if ((cast === "weapon" || cast === "weapon2") && h.runes?.aftershock) {
+    const sx = h.x + h.facing * 42;
+    spawnShock(sx, h.z, 54, ["#ffffff", "#ff785a", "#ff3c4d", "#ffd347"]);
+    applyZoneHit(sx, h.z, 58, 32, { mult: 0.65, kbX: 70, skill: true, fromProc: true }, h.facing, new Set());
+    addPopup(sx, h.z - 54, "护石 · 裂地余震!", "#ff9b70", 0.94);
+  } else if (cast === "awaken" && h.runes?.megaAwaken) {
+    h.buffs.haste = Math.max(h.buffs.haste || 0, 2.5);
+    addCallout("ULTIMATE RUNE!", "护石 · 终极觉醒 (+2柱 & 急速)", "#d66bff");
+  }
   return true;
 }
 
@@ -351,6 +443,7 @@ function updateAction(h, act, dt, ix, iz, wantAttack) {
     }
   }
   if (act.cancelAt && t >= act.cancelAt) {
+    if (tryGrab(ix)) return;
     if (tryStartSkill(ix)) return;
     if (act.chain && wantAttack()) { startAttack(h.comboNext, ix); return; }
   }
@@ -371,6 +464,8 @@ export function updateHero(dt) {
   if (h.landT > 0) h.landT = Math.max(0, h.landT - dt);
   if (h.comboGrace > 0) h.comboGrace = Math.max(0, h.comboGrace - dt);
   if (h.dodgeCd > 0) h.dodgeCd = Math.max(0, h.dodgeCd - dt);
+  if (h.grabCd > 0) h.grabCd = Math.max(0, h.grabCd - dt);
+  if (h.setCd > 0) h.setCd = Math.max(0, h.setCd - dt);
   for (const k in h.buffs) h.buffs[k] = Math.max(0, h.buffs[k] - dt);
   if (h.buffs.lifesteal > 0 && Math.random() < 0.3) burstParticles(h.x, h.z, 20, 1, "#ff2e4c", 40, -120);
 
@@ -423,17 +518,100 @@ export function updateHero(dt) {
   if (h.state === "hurt") {
     for (const s in h.links) h.links[s] = 0;
     h.vx *= Math.pow(0.06, dt);
-    if (h.stateTime >= 0.30 && h.h <= 0) startHeroState("idle");
+    if (h.h <= 0 && h.willKnockdown) {
+      h.willKnockdown = false;
+      startHeroState("knockdown");
+      h.downT = 0.85;
+      h.invuln = Math.max(h.invuln, 0.16);
+      burstParticles(h.x, h.z, 4, 8, "#a69bbd", 60, 140);
+    } else if (h.stateTime >= 0.30 && h.h <= 0) {
+      startHeroState("idle");
+    }
+  }
+  else if (h.state === "knockdown") {
+    h.vx *= Math.pow(0.05, dt);
+    h.vz = 0;
+    h.downT = Math.max(0, (h.downT || 0) - dt);
+    if (consumeBuffer("jump")) {
+      startHeroState("rebound");
+      h.invuln = Math.max(h.invuln, 0.85);
+      h.vx = 0; h.vz = 0;
+      sfx.jump();
+      spawnShock(h.x, h.z, 34, ["#ffffff", "#ffd347", "#ffaa24", "#fff6d2"]);
+      burstParticles(h.x, h.z, 12, 16, "#ffd347", 115, 60);
+      addPopup(h.x, h.z - 54, "受身蹲伏! 无敌", "#ffd347", 1.15);
+      addCallout("QUICK REBOUND!", "受身蹲伏 · 无敌 0.85s", "#ffd347");
+      if (h.runes?.ironRebound) {
+        spawnShock(h.x, h.z, 74, ["#ffffff", "#7ef0a6", "#ffd347", "#fff6d2"]);
+        applyZoneHit(h.x, h.z, 78, 38, { mult: 0.85, kbX: 170, launch: 120, radial: true, heavy: true, fromProc: true }, h.facing, new Set());
+        addPopup(h.x, h.z - 70, "护石 · 钢铁反震!", "#7ef0a6", 1.05);
+      }
+    } else if (h.downT <= 0) {
+      h.invuln = Math.max(h.invuln, 0.25);
+      startHeroState("idle");
+    }
+  }
+  else if (h.state === "rebound") {
+    h.vx = 0; h.vz = 0;
+    if (h.stateTime >= 0.22 && (ix !== 0 || iz !== 0 || tryGrab(ix) || tryStartSkill(ix) || wantAttack())) {
+      if (h.state === "rebound") startHeroState("idle");
+    } else if (h.stateTime >= 0.65) {
+      startHeroState("idle");
+    }
+  }
+  else if (h.state === "grab") {
+    const info = GRAB_INFO[h.classId] || GRAB_INFO.swordsman;
+    const tgt = h.grabTarget;
+    const isBoss = tgt && (tgt.type === "boss" || tgt.type === "frost_boss");
+    h.vx = 0; h.vz = 0;
+    if (tgt && tgt.hp > 0 && !isBoss && h.grabPhase === 0) {
+      const lift = h.stateTime < 0.18 ? (h.stateTime / 0.18) * 32 : 32 - ((h.stateTime - 0.18) / 0.16) * 26;
+      tgt.x = Math.max(26, Math.min(r.width - 26, h.x + h.facing * (28 + (h.stateTime > 0.22 ? 12 : 0))));
+      tgt.z = h.z;
+      tgt.h = Math.max(4, lift);
+      tgt.facing = -h.facing;
+    }
+    const slamAt = isBoss ? 0.24 : 0.34;
+    if (h.grabPhase === 0 && h.stateTime >= slamAt) {
+      h.grabPhase = 1;
+      const sx = Math.max(28, Math.min(r.width - 28, h.x + h.facing * 42));
+      sfx.slam();
+      addShake(7.8);
+      spawnShock(sx, h.z, 62, info.shockPal);
+      burstParticles(sx, h.z, 18, 24, info.color, 155, 220);
+      if (tgt && tgt.hp > 0) {
+        if (!isBoss) { tgt.state = "hurt"; tgt.stateTime = 0; tgt.h = 4; }
+        const res = strikeEnemy(tgt, { mult: info.mult, kbX: 165, launch: 135, heavy: true, skill: true, breakArmor: true, hitStop: 0.085, shake: 7.5 }, h.facing);
+        impactFeedback([res], { heavy: true, hitStop: 0.085, shake: 7.5 }, h.facing);
+      }
+      // AoE shockwave hitting nearby surrounding enemies (35% wider with flashStep rune!)
+      const slamRad = h.runes?.flashStep ? 89 : 66;
+      const hitSet = new Set(tgt ? [tgt.id] : []);
+      applyZoneHit(sx, h.z, slamRad, h.runes?.flashStep ? 44 : 36, { mult: info.mult * 0.72, kbX: 140, launch: 110, heavy: true, skill: true, radial: true }, h.facing, hitSet);
+      if (info.healPct > 0) {
+        const heal = Math.round(h.maxHp * info.healPct);
+        h.hp = Math.min(h.maxHp, h.hp + heal);
+        addPopup(h.x, h.z - 46, `+${heal} HP`, "#ff5e6c", 0.96);
+      }
+      h.grabTarget = null;
+    }
+    if (h.stateTime >= (isBoss ? 0.42 : 0.50)) {
+      h.grabTarget = null;
+      startHeroState("idle");
+    }
   }
   else if (h.state === "idle" || h.state === "run") {
-    if ((nearAnvil() || nearSeria()) && consumeBuffer("interact")) {
+    if ((nearAnvil() || nearSeria() || nearNorton()) && consumeBuffer("interact")) {
       const atSeria = nearSeria() && !nearAnvil();
+      const atNorton = nearNorton() && !nearAnvil() && !atSeria;
       startHeroState("idle");
       h.vx = h.vz = 0;
       restAtTown();
-      openMenu(true, atSeria ? "shop" : "forge");
+      openMenu(true, atSeria ? "shop" : atNorton ? "dismantle" : "forge");
     } else if (tryDodge(ix, iz) || tryBackstepJump(ix, iz)) {
       // backstepping
+    } else if (tryGrab(ix)) {
+      // invincible grab started
     } else if (tryStartSkill(ix)) {
       // skill started
     } else if (consumeBuffer("jump")) {
@@ -458,11 +636,17 @@ export function updateHero(dt) {
       h.vz = iz * spdZ * moveMul;
       if (ix !== 0 || iz !== 0) {
         h.state = "run";
+        h.stepTimer = (h.stepTimer || 0) - dt;
+        if (h.stepTimer <= 0 && h.h <= 0 && h.classId !== "mage") {
+          h.stepTimer = h.sprinting ? 0.19 : 0.28;
+          sfx.footstep(h.sprinting);
+        }
         if (h.sprinting && Math.random() < 0.25) {
           burstParticles(h.x - h.facing * 12, h.z, 2, 1, cls.look?.spark || "#7b708e", 28, 60);
         }
       } else {
         h.state = "idle";
+        h.stepTimer = 0.08;
       }
     }
   }
@@ -544,11 +728,36 @@ export function updateHero(dt) {
   h.x = Math.max(24, Math.min(r.width - 24, h.x));
   h.z = Math.max(FLOOR_TOP, Math.min(FLOOR_BOT, h.z));
 
-  // Room transition via right portal (same area) or left rift portal (Area 1 <-> Area 2)
-  const nextSameArea = game.roomIdx < ROOMS.length - 1 && (ROOMS[game.roomIdx + 1]?.area || 1) === (r.area || 1);
-  if (game.roomCleared && nextSameArea && h.x >= r.width - 44) {
+  // Room transition via 4-way grid portals (N / S / E / W) or linear area progression
+  const exits = r.grid?.exits || {};
+  const doorX = Math.round(r.width * 0.5);
+  const nextIdx = r.nextRoomKey
+    ? ROOMS.findIndex((rm) => rm.key === r.nextRoomKey)
+    : exits.E
+      ? ROOMS.findIndex((rm) => rm.key === exits.E)
+      : (game.roomIdx < ROOMS.length - 1 && (ROOMS[game.roomIdx + 1]?.area || 1) === (r.area || 1) ? game.roomIdx + 1 : -1);
+
+  if (game.roomCleared && exits.N && iz < 0 && Math.abs(h.x - doorX) <= 40 && h.z <= FLOOR_TOP + 10) {
+    const dest = ROOMS.findIndex((rm) => rm.key === exits.N);
+    if (dest >= 0) {
+      sfx.portal();
+      loadRoom(dest);
+      game.hero.x = Math.round(ROOMS[dest].width * 0.5);
+      game.hero.z = FLOOR_BOT - 18;
+      writeSave();
+    }
+  } else if (game.roomCleared && exits.S && iz > 0 && Math.abs(h.x - doorX) <= 40 && h.z >= FLOOR_BOT - 10) {
+    const dest = ROOMS.findIndex((rm) => rm.key === exits.S);
+    if (dest >= 0) {
+      sfx.portal();
+      loadRoom(dest);
+      game.hero.x = Math.round(ROOMS[dest].width * 0.5);
+      game.hero.z = FLOOR_TOP + 22;
+      writeSave();
+    }
+  } else if (game.roomCleared && nextIdx >= 0 && h.x >= r.width - 44) {
     sfx.portal();
-    loadRoom(game.roomIdx + 1);
+    loadRoom(nextIdx);
     writeSave();
   } else if (r.leftPortal && game.roomCleared && h.x <= 30 && ix < 0) {
     const dest = ROOMS.findIndex((rm) => rm.key === r.leftPortal);

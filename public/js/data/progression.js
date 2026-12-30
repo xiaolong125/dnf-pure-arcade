@@ -8,6 +8,9 @@ export const SP_NODES = [
     maxLv: 5,
     color: "#ffd347",
     perLv: "+3% 暴击率",
+    evoLv: 3,
+    evoName: "护石 · 暴击斩杀",
+    evoDesc: "暴击对 35% 血以下敌人额外造成 +18% 处决伤害并迸发烈焰火花",
     desc: "永久提升普攻与全技能的暴击触发概率",
   },
   {
@@ -17,6 +20,9 @@ export const SP_NODES = [
     maxLv: 5,
     color: "#ff785a",
     perLv: "+6% 技能伤害",
+    evoLv: 3,
+    evoName: "护石 · 裂地余震",
+    evoDesc: "释放武器战技时，脚下额外引爆一道 65% 攻击的范围裂地余震波",
     desc: "永久提升所有主动技能、武器变招与遗物技的伤害倍率",
   },
   {
@@ -26,7 +32,10 @@ export const SP_NODES = [
     maxLv: 5,
     color: "#d66bff",
     perLv: "+10% 觉醒伤 · -4% 蓝耗",
-    desc: "大幅强化 O 键觉醒必杀威力并降低施放魔力消耗",
+    evoLv: 3,
+    evoName: "护石 · 终极觉醒",
+    evoDesc: "觉醒额外召出 +2 道血柱/雷柱/陨星，并在释放后获得 2.5 秒急速",
+    desc: "大幅强化觉醒必杀威力并降低施放魔力消耗",
   },
   {
     id: "haste_mastery",
@@ -35,6 +44,9 @@ export const SP_NODES = [
     maxLv: 5,
     color: "#58d5ff",
     perLv: "-3% 全技能CD · +2% 移速",
+    evoLv: 3,
+    evoName: "护石 · 残影连闪",
+    evoDesc: "后跳与抓取冷却再减 20%，抓取砸地冲击波范围扩大 35%",
     desc: "缩短全部技能冷却并提升行走与冲刺机动性",
   },
   {
@@ -44,6 +56,9 @@ export const SP_NODES = [
     maxLv: 5,
     color: "#7ef0a6",
     perLv: "+6% 最大生命 · -3% 受伤",
+    evoLv: 3,
+    evoName: "护石 · 钢铁反震",
+    evoDesc: "倒地触发「受身蹲伏」时释放黄金冲击波，震飞周围所有敌人",
     desc: "提升生命上限并直接减免怪物造成的伤害",
   },
   {
@@ -53,6 +68,9 @@ export const SP_NODES = [
     maxLv: 5,
     color: "#7ca8ff",
     perLv: "+12 魔力上限 · +15% 回蓝",
+    evoLv: 3,
+    evoName: "护石 · 魔泉涌动",
+    evoDesc: "每次成功抓取或施放遗物技时，立刻额外回复 18 点魔力",
     desc: "扩张魔力池并显著加快战斗中的自然回蓝速度",
   },
 ];

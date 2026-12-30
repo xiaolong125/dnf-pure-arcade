@@ -3,7 +3,7 @@ import { BGM_META, BGM_TRACKS, bgm } from "./bgm.js";
 import { awardExp } from "./combat.js";
 import { CLASSES } from "./data/classes.js";
 import { DIFFICULTIES, DIFFICULTY_ORDER, currentDifficulty } from "./data/difficulty.js";
-import { EQUIP_SLOTS, RARITY } from "./data/items.js";
+import { EQUIP_SLOTS, RARITY, SETS } from "./data/items.js";
 import { ENCHANT_CARDS, ENCHANT_CARD_IDS, SP_NODES, TITLES, TITLE_MAP, isTitleUnlocked } from "./data/progression.js";
 import { ROOMS } from "./data/rooms.js";
 import { SKILLS } from "./data/skills.js";
@@ -23,7 +23,43 @@ import { launchDungeon, startRun, startTower, travelTo } from "./world.js";
 
 const panel = document.getElementById("menu");
 const SLOT_IDS = Object.keys(EQUIP_SLOTS);
-const view = { atTown: false, page: "equip", slot: "weapon", index: 0, note: "" };
+const view = { atTown: false, context: "char", page: "equip", slot: "weapon", index: 0, note: "", ceremony: null };
+let ceremonyTimer = null;
+
+function isInteractiveBrowser() {
+  return typeof window !== "undefined" && typeof setTimeout === "function" && (window.innerWidth || 0) > 0;
+}
+
+function clearCeremony() {
+  if (ceremonyTimer) { clearInterval(ceremonyTimer); ceremonyTimer = null; }
+  view.ceremony = null;
+}
+
+function startCeremony(spec) {
+  if (!isInteractiveBrowser()) return;
+  clearCeremony();
+  view.ceremony = { ...spec, pct: 0, step: 0, done: false };
+  const totalSteps = spec.steps || 12;
+  const intervalMs = Math.max(35, Math.round((spec.durationMs || 840) / totalSteps));
+  ceremonyTimer = setInterval(() => {
+    if (!view.ceremony || game.mode !== "menu") { clearCeremony(); return; }
+    view.ceremony.step += 1;
+    view.ceremony.pct = Math.min(100, Math.round((view.ceremony.step / totalSteps) * 100));
+    if (view.ceremony.kind === "forge" && view.ceremony.step % 3 === 1 && view.ceremony.step < totalSteps) {
+      sfx.forgeTick(Math.floor(view.ceremony.step / 3));
+    } else if (view.ceremony.kind === "pot" && view.ceremony.step < totalSteps) {
+      sfx.cardFlip();
+    }
+    if (view.ceremony.step >= totalSteps) {
+      clearInterval(ceremonyTimer);
+      ceremonyTimer = null;
+      view.ceremony.done = true;
+      view.ceremony.pct = 100;
+      if (spec.onDoneSfx) spec.onDoneSfx();
+    }
+    draw();
+  }, intervalMs);
+}
 
 const PAGES = {
   equip: { name: "人物与背包", rows: equipRows, footer: equipFooter },
@@ -40,7 +76,24 @@ const PAGES = {
   voice: { name: "语音包", rows: voicePackRows, footer: voicePackFooter },
   save: { name: "设置与存档", rows: saveRows, footer: () => "支持调节音量/键盘方案/震屏/Z轴吸附，或一键复制存档码在手机与电脑间迁移。" },
 };
-const pageIds = () => (view.atTown ? Object.keys(PAGES) : ["equip", "skills", "titles", "quests", "save"]);
+// Context-focused DNF NPC & Character menus instead of one overflowing 13-tab admin dashboard!
+const CONTEXT_TABS = {
+  seria:   { title: "赛丽亚旅馆 · 服务台", tabs: ["shop", "quests", "equip"] },
+  kiri:    { title: "凯丽强化工坊",       tabs: ["forge", "titles", "equip"] },
+  norton:  { title: "诺顿炼金分解机",     tabs: ["dismantle", "equip"] },
+  dungeon: { title: "阿拉德 · 地下城地图", tabs: ["dungeon", "difficulty", "travel"] },
+  audio:   { title: "音频与语音自定义",   tabs: ["music", "voice", "save"] },
+  char:    { title: "冒险家档案",         tabs: ["equip", "skills", "titles", "quests", "save"] },
+};
+function contextForPage(p) {
+  if (p === "shop") return "seria";
+  if (p === "forge") return "kiri";
+  if (p === "dismantle") return "norton";
+  if (p === "dungeon" || p === "difficulty" || p === "travel") return "dungeon";
+  if (p === "music" || p === "voice") return "audio";
+  return "char";
+}
+const pageIds = () => (CONTEXT_TABS[view.context]?.tabs || CONTEXT_TABS.char.tabs);
 
 const plusOf = (id) => (game.progress.forged[id] ? ` +${game.progress.forged[id]}` : "");
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
@@ -169,8 +222,20 @@ function dismantleRows() {
       act: () => {
         const res = dismantleByRarities(p, ["common", "rare"]);
         if (!res.count) return "当前背包没有待分解的普通或稀有装备";
-        sfx.forgeSuccess();
-        return `分解成功！共分解 ${res.count} 件 → 无色小晶块 +${res.cubes}、史诗灵魂 +${res.souls}、金币 +${res.gold}${res.jackpots ? `（大成功 ×${res.jackpots}！）` : ""}`;
+        const msg = `分解成功！共分解 ${res.count} 件 → 无色小晶块 +${res.cubes}、史诗灵魂 +${res.souls}、金币 +${res.gold}${res.jackpots ? `（大成功 ×${res.jackpots}！）` : ""}`;
+        if (isInteractiveBrowser()) {
+          startCeremony({
+            kind: "dismantle", durationMs: 620, steps: 10,
+            color: res.jackpots ? "#ffd347" : "#7ef0a6",
+            title: "诺顿炼金分解机 · 运转中…",
+            doneTitle: res.jackpots ? `⚡ 分解大成功 ×${res.jackpots}!!` : "✦ 分解完成！",
+            sub: `无色小晶块 +${res.cubes} · 史诗灵魂 +${res.souls} · 金币 +${res.gold}`,
+            onDoneSfx: () => (res.jackpots ? sfx.epicBeam() : sfx.forgeSuccess()),
+          });
+        } else {
+          sfx.forgeSuccess();
+        }
+        return msg;
       },
     },
     {
@@ -220,7 +285,20 @@ function dismantleRows() {
         const pool = fresh.length ? fresh : epics;
         const pick = pool[Math.floor(Math.random() * pool.length)];
         const res = collectLoot(p, pick.id, { toBag: true });
-        sfx.epicBeam();
+        if (isInteractiveBrowser()) {
+          const reel = pool.map((x) => `[${RARITY[x.item.rarity].name}] ${x.item.name}`);
+          startCeremony({
+            kind: "pot", durationMs: 880, steps: 12,
+            color: res?.rarity?.color || "#ffd347",
+            reel,
+            title: "🏺 土罐袖珍罐 · 正在摇奖…",
+            doneTitle: `★ [${res?.rarity?.name || "稀有"}] ${res?.item?.name || ""} ★`,
+            sub: res?.isNew ? "全新装备已收入背包！" : res?.storedInBag ? "重复装备已放入诺顿待分解包" : `重复折算返还 +${res?.bonusGold || 0} 金币`,
+            onDoneSfx: () => sfx.epicBeam(),
+          });
+        } else {
+          sfx.epicBeam();
+        }
         return res?.isNew
           ? `★ 史诗跨界成功！解锁 [史诗] ${res.item.name}！`
           : `开出 [史诗] ${res.item.name}（已收入待分解背包）`;
@@ -259,16 +337,25 @@ function skillTreeRows() {
   const rows = SP_NODES.map((n) => {
     const cur = p.sp?.[n.id] || 0;
     const full = cur >= n.maxLv;
+    const evoOn = n.evoLv && cur >= n.evoLv;
     const dots = "◆".repeat(cur) + "◇".repeat(n.maxLv - cur);
+    const evoHtml = n.evoName
+      ? ` · <strong style="color:${evoOn ? "#ffd347" : "#8f85a8"}">${evoOn ? "★ 已激活" : `LV.${n.evoLv} 解锁`} ${esc(n.evoName)}：${esc(n.evoDesc)}</strong>`
+      : "";
     return {
       cls: full ? "worn" : avail <= 0 ? "off" : "",
-      html: `<b style="color:${n.color}">[${n.tag}] ${esc(n.name)} · LV.${cur}/${n.maxLv}</b><i style="color:${full ? "#7ef0a6" : avail > 0 ? "#ffd347" : "#8f88a3"}">${dots} · ${full ? "已满级" : avail > 0 ? "消耗 1 SP 升级" : "SP 不足"}</i><span>每级 ${esc(n.perLv)} · ${esc(n.desc)}</span>`,
+      html: `<b style="color:${n.color}">[${n.tag}] ${esc(n.name)} · LV.${cur}/${n.maxLv}</b><i style="color:${full ? "#7ef0a6" : avail > 0 ? "#ffd347" : "#8f88a3"}">${dots} · ${full ? "已满级" : avail > 0 ? "消耗 1 SP 升级" : "SP 不足"}</i><span>每级 ${esc(n.perLv)} · ${esc(n.desc)}${evoHtml}</span>`,
       act: () => {
         if (full) return `${n.name} 已强化至最高级`;
         if (!upgradeSp(p, n.id)) return "可用 SP 不足（每升 1 级获得 2 SP，每次通关获得 1 SP）";
         applyLoadout(h);
-        sfx.forgeSuccess();
-        return `习得「${n.name}」LV.${p.sp[n.id]}！`;
+        const nowLv = p.sp[n.id];
+        const unlockedEvo = n.evoLv && nowLv === n.evoLv;
+        if (unlockedEvo) sfx.epicBeam();
+        else sfx.forgeSuccess();
+        return unlockedEvo
+          ? `★ 护石觉醒！「${n.name}」达到 LV.${nowLv}，激活【${n.evoName}】！`
+          : `习得「${n.name}」LV.${nowLv}！`;
       },
     };
   });
@@ -363,8 +450,21 @@ function forgeRows() {
         if (full) return "这把武器已强化至满级";
         if (!buyForge(h.classId, p, id)) return `金币不足，还差 ${cost - p.gold}`;
         applyLoadout(h);
-        sfx.forgeSuccess();
-        return `强化成功！${item.name} 强化至 +${p.forged[id]}`;
+        const newLv = p.forged[id];
+        const tierCol = newLv >= 12 ? "#ffd347" : newLv >= 10 ? "#ff7ae6" : newLv >= 7 ? "#58d5ff" : "#8ce6ff";
+        if (isInteractiveBrowser()) {
+          startCeremony({
+            kind: "forge", durationMs: newLv >= 10 ? 1050 : 820, steps: 14,
+            color: tierCol,
+            title: `凯丽强化机 · 注入魔能 (${item.name} → +${newLv})`,
+            doneTitle: `★ 强化成功！${item.name} +${newLv} ★`,
+            sub: `面板攻击力提升 +${FORGE_ATK}（当前总攻 ${computeStats(h.classId, { ...h.loadout, weapon: id }, p).atk}）`,
+            onDoneSfx: () => (newLv >= 10 ? sfx.epicBeam() : sfx.forgeSuccess()),
+          });
+        } else {
+          sfx.forgeSuccess();
+        }
+        return `强化成功！${item.name} 强化至 +${newLv}`;
       },
     };
   });
@@ -482,7 +582,20 @@ function shopRows() {
         const src = fresh.length ? fresh : pool;
         const pick = src[Math.floor(Math.random() * src.length)];
         const res = collectLoot(p, pick.id, { toBag: true });
-        sfx.epicBeam();
+        if (isInteractiveBrowser()) {
+          const reel = pool.map((x) => `[${RARITY[x.item.rarity].name}] ${x.item.name}`);
+          startCeremony({
+            kind: "pot", durationMs: 880, steps: 12,
+            color: res?.rarity?.color || "#ffd347",
+            reel,
+            title: "🏺 土罐袖珍罐 · 正在摇奖…",
+            doneTitle: `★ [${res?.rarity?.name || "稀有"}] ${res?.item?.name || ""} ★`,
+            sub: res?.isNew ? "全新装备已收入背包！" : res?.storedInBag ? "重复装备已放入诺顿待分解包" : `重复折算返还 +${res?.bonusGold || 0} 金币`,
+            onDoneSfx: () => sfx.epicBeam(),
+          });
+        } else {
+          sfx.epicBeam();
+        }
         return res?.isNew
           ? `★ 欧皇开罐！获得 [${res.rarity.name}] ${res.item.name}（已收入背包）！`
           : res?.storedInBag
@@ -785,6 +898,14 @@ function saveRows() {
         }
       },
     },
+    {
+      html: `<b>🎼 管理自定义音乐包 & DNF 声优语音包</b><span>已内置 7 首立体声场景 BGM 与日配声优，也可导入本地 MP3 / OGG 替换</span>`,
+      act: () => {
+        view.context = "audio";
+        openPage("music");
+        return "";
+      },
+    },
     { html: `<b>装备获取模式：${p.lootMode ? "刷宝解锁模式" : "全装试玩模式"}</b><span>当前已收集图鉴 ${col.count}/${col.total}；点击切换为「${p.lootMode ? "全装试玩" : "刷宝解锁（未掉落装备锁定）"}」</span>`, act: () => {
       p.lootMode = !p.lootMode;
       if (p.lootMode) {
@@ -857,6 +978,7 @@ function useMenuPotion(kind) {
 }
 
 function openPage(page) {
+  clearCeremony();
   if (view.page === "music" && page !== "music") bgm.setPreview(null);
   view.page = page;
   view.note = "";
@@ -872,12 +994,16 @@ export function openMenu(atTown, startPage = null) {
   game.mode = "menu";
   view.atTown = atTown || canChangeGear();
   releaseInput();
-  openPage(startPage || (atTown ? "forge" : "equip"));
+  const target = startPage || (atTown ? "forge" : "equip");
+  view.context = contextForPage(target);
+  openPage(target);
+  sfx.uiClick();
   panel.hidden = false;
   draw();
 }
 
 export function closeMenu() {
+  clearCeremony();
   if (game.mode !== "menu") return;
   bgm.setPreview(null);
   game.mode = "play";
@@ -992,11 +1118,14 @@ function renderCharacterAndBag(rows) {
       ${modRow("击杀回蓝", `+${m.killMp} MP`, m.killMp > 0)}
     </div>
     <div class="skill-strip">
+      ${(curStats.activeSets || []).length
+        ? curStats.activeSets.map((st) => `<div style="color:${st.color}">★ <b>${esc(st.name)} (${st.count}件)</b>：${esc(st.count >= 3 ? `${st.bonus2} / ${st.bonus3}` : st.bonus2)}</div>`).join("")
+        : `<div style="color:#8f85a8">套装效果：装备 2/3 件同系列装备可激活【血狱魔神 / 天雷逐空 / 星辉奥术】套装特效</div>`}
       ${settings.keyScheme === "dnf"
-        ? `<div><kbd>A/Q</kbd> ${skillTag("launcher")}　<kbd>S/W</kbd> ${SKILLS[h.slots.talent].name}</div>
+        ? `<div><kbd>A/Q</kbd> ${skillTag("launcher")}　<kbd>S/W</kbd> ${SKILLS[h.slots.talent].name}　<kbd>Z</kbd> 破霸体抓取</div>
            <div><kbd>D/E</kbd> ${skillTag("weapon")}　<kbd>F/R</kbd> ${SKILLS[h.slots.weapon2].name}</div>
            <div><kbd>G/T</kbd> ${skillTag("relic")}　<kbd>H/Y</kbd> ${skillTag("awaken")}</div>`
-        : `<div><kbd>K</kbd> ${skillTag("launcher")} → ${SKILLS[h.slots.talent].name}</div>
+        : `<div><kbd>K</kbd> ${skillTag("launcher")} → ${SKILLS[h.slots.talent].name}　<kbd>G</kbd> 破霸体抓取</div>
            <div><kbd>U</kbd> ${skillTag("weapon")} → ${SKILLS[h.slots.weapon2].name}</div>
            <div><kbd>I</kbd> ${skillTag("relic")}　<kbd>O</kbd> ${skillTag("awaken")}</div>`}
     </div>
@@ -1058,6 +1187,7 @@ function renderCharacterAndBag(rows) {
         </div>
         ${sk1 ? `<div class="insp-skill"><kbd>${slotKey}</kbd> <b>${sk1.name}</b>：${sk1.desc}</div>` : ""}
         ${sk2 ? `<div class="insp-skill"><kbd>再按</kbd> <b>${sk2.name}</b>：${sk2.desc}</div>` : ""}
+        ${item.set && SETS[item.set] ? `<div class="insp-skill" style="border-color:${SETS[item.set].color}44"><b style="color:${SETS[item.set].color}">✦ 套装 · ${esc(SETS[item.set].name)} (${curStats.sets?.[item.set] || 0}/3)</b>：${esc(SETS[item.set].bonus2)}；${esc(SETS[item.set].bonus3)}</div>` : ""}
         <div class="insp-desc">${!selRow.unlocked ? "🔒 刷宝解锁模式：通过击杀怪物、开启宝箱或击败领主掉落解锁。" : esc(item.desc || "佩戴后立刻生效对应技能与属性。")}</div>
         <div class="insp-actions">
           ${canChangeGear() && selRow.unlocked && !isWorn ? `<button class="btn primary" data-i="${view.index}">装备此物品 (Enter)</button>` : ""}
@@ -1118,8 +1248,24 @@ function draw() {
       ? renderDungeonMap()
       : `<div class="list">${rows.map((r, i) => `<button class="item ${r.cls || ""}${i === view.index ? " cursor" : ""}" data-i="${i}">${r.html}</button>`).join("")}</div>`;
 
+  const ctxMeta = CONTEXT_TABS[view.context] || CONTEXT_TABS.char;
+  const ctxTitle = `<span class="ctx-badge">${esc(ctxMeta.title)}</span>`;
+  let ceremonyHtml = "";
+  if (view.ceremony) {
+    const c = view.ceremony;
+    const reelTxt = c.kind === "pot" && !c.done && c.reel?.length
+      ? `<div class="cer-reel">${esc(c.reel[c.step % c.reel.length])}</div>`
+      : "";
+    ceremonyHtml = `<div class="cer-banner${c.done ? " done" : ""}" style="--cer:${c.color || "#ffd347"}">
+      <div class="cer-head"><b>${esc(c.done ? c.doneTitle : c.title)}</b><span>${c.pct}%</span></div>
+      ${reelTxt}
+      <div class="cer-bar"><i style="width:${c.pct}%"></i></div>
+      <div class="cer-sub">${c.done ? esc(c.sub) : "魔能共振充能中，请稍候…"}</div>
+    </div>`;
+  }
   panel.innerHTML = `<div class="box">
-    <header><div class="tabs">${tabs}</div><button class="btn" data-close>关闭 (B)</button></header>
+    <header>${ctxTitle}<div class="tabs">${tabs}</div><button class="btn" data-close>关闭 (B)</button></header>
+    ${ceremonyHtml}
     ${body}
     <footer>${view.note || game.saveNotice ? `<strong></strong>` : ""}${page.footer()}<small>${pageIds().length > 1 ? "Tab 换页　" : ""}方向键选择　Enter 装备/确认　B 关闭</small></footer>
   </div>`;
@@ -1152,7 +1298,11 @@ panel.addEventListener("click", (e) => {
     closeMenu();
     startTower(+b.dataset.tower || 1);
   } else if (b.dataset.pot) { useMenuPotion(b.dataset.pot); draw(); }
-  else if (b.dataset.page) { openPage(b.dataset.page); draw(); }
-  else if (b.dataset.slot) { openSlot(b.dataset.slot); draw(); }
-  else if (b.dataset.i !== undefined) choose(+b.dataset.i);
+  else if (b.dataset.page) {
+    sfx.uiClick();
+    if (!pageIds().includes(b.dataset.page)) view.context = contextForPage(b.dataset.page);
+    openPage(b.dataset.page); draw();
+  }
+  else if (b.dataset.slot) { sfx.uiClick(); openSlot(b.dataset.slot); draw(); }
+  else if (b.dataset.i !== undefined) { sfx.uiClick(); choose(+b.dataset.i); }
 });

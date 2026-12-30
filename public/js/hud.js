@@ -74,6 +74,15 @@ function drawSkillIcon(slotKind, classId, cx, cy, col, ready) {
     // Swirling arcane cyclone / diamond emblem
     ctx.beginPath(); ctx.ellipse(0, 0, 7.5, 3.4, -0.35, 0, Math.PI * 1.65); ctx.lineWidth = 1.5; ctx.stroke();
     ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(3.5, 0); ctx.lineTo(0, 6); ctx.lineTo(-3.5, 0); ctx.closePath(); ctx.fill();
+  } else if (slotKind === "grab") {
+    // Grasping iron claw / grapple lock emblem
+    ctx.beginPath();
+    ctx.arc(0, 0, 5.8, Math.PI * 0.2, Math.PI * 1.8);
+    ctx.moveTo(-4, -4); ctx.lineTo(-1, -1);
+    ctx.moveTo(4, -4); ctx.lineTo(1, -1);
+    ctx.moveTo(0, 6); ctx.lineTo(0, 2);
+    ctx.lineWidth = 1.65; ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 1.8, 0, Math.PI * 2); ctx.fill();
   } else {
     // Awakening radiant 4-point star + outer halo
     ctx.beginPath(); ctx.arc(0, 0, 7.5, 0, Math.PI * 2); ctx.lineWidth = 0.9; ctx.stroke();
@@ -100,7 +109,7 @@ function drawDnfPanel(x, y, w, h, { r = 3, border = "#7a6340", fillTop = "rgba(2
 
 // Clipped circular HD portrait inside a metallic bronze-gold ring
 function drawPortraitCircle(key, cx, cy, radius, rimColor = "#d9ad4a", glowColor = null) {
-  const port = IMG.portraits?.[key]?.img;
+  const port = IMG.portraits?.[key]?.img || (key === "seria" ? IMG.props?.seria?.img : key === "goblin" ? IMG.goblin?.idle?.img : null);
   ctx.save();
   if (glowColor) {
     ctx.globalCompositeOperation = "lighter";
@@ -355,30 +364,77 @@ export function renderHUD() {
     ctx.restore();
   }
 
-  // Top-right Ornate Minimap (5 rooms of current area)
-  const area = r.area || 1;
-  const areaRooms = ROOMS.map((rm, idx) => ({ rm, idx })).filter(({ rm }) => (rm.area || 1) === area);
-  const mmW = areaRooms.length * 20 + 6;
-  const mx = W - 6 - mmW + 5, my = 8;
-  drawDnfPanel(W - 6 - mmW, 5, mmW, 19, { border: "#6b5785", r: 3 });
-  for (let i = 0; i < areaRooms.length; i++) {
-    const { rm, idx } = areaRooms[i];
-    const rx = mx + i * 20;
-    const isCur = idx === game.roomIdx;
-    roundRectPath(rx, my, 14, 12.5, 2);
-    ctx.fillStyle = idx < game.roomIdx ? "#2f7a52" : isCur ? (area === 2 ? "#2e7cf6" : "#d93446") : "#211c30";
-    ctx.fill();
-    ctx.lineWidth = isCur ? 1.0 : 0.6;
-    ctx.strokeStyle = isCur ? "#ffd347" : "#5e5078";
-    ctx.stroke();
-    ctx.fillStyle = isCur ? "#ffffff" : "#d9d0eb";
-    ctx.font = monoFont(7.2, true);
-    ctx.textAlign = "center";
-    ctx.fillText(rm.label, rx + 7, my + 9.0);
-    ctx.textAlign = "left";
-    if (i < areaRooms.length - 1) {
-      ctx.fillStyle = idx < game.roomIdx ? "#6ed69c" : "#6a5c87";
-      ctx.fillRect(rx + 14.5, my + 5.5, 5, 1.8);
+  // Top-right Authentic DNF 2D Grid Minimap (supports branching N/S/E/W side rooms!)
+  const area = r.area ?? 1;
+  const areaRooms = ROOMS.map((rm, idx) => ({ rm, idx })).filter(({ rm }) => (rm.area ?? 1) === area);
+  const hasGrid = areaRooms.length > 1 && areaRooms.every(({ rm }) => !!rm.grid);
+  let mmW = areaRooms.length * 20 + 6;
+  if (hasGrid) {
+    const maxGx = Math.max(...areaRooms.map(({ rm }) => rm.grid.gx));
+    const maxGy = Math.max(...areaRooms.map(({ rm }) => rm.grid.gy));
+    const cw = 13, ch = 11, sx = 18, sy = 15;
+    mmW = (maxGx + 1) * sx + 4;
+    const mmH = (maxGy + 1) * sy + 6;
+    const ox = W - 6 - mmW + 4, oy = 8;
+    drawDnfPanel(W - 6 - mmW, 5, mmW, mmH, { border: "#6b5785", r: 3 });
+    const byKey = new Map(areaRooms.map((item) => [item.rm.key, item]));
+    // Draw horizontal & vertical corridor connectors first
+    for (const { rm } of areaRooms) {
+      const rx = ox + rm.grid.gx * sx;
+      const ry = oy + rm.grid.gy * sy;
+      const cleared = game.clearedRooms?.has?.(rm.key) || rm.safe;
+      ctx.fillStyle = cleared ? "#6ed69c" : "#6a5c87";
+      if (rm.grid.exits?.E && byKey.has(rm.grid.exits.E)) ctx.fillRect(rx + cw, ry + ch * 0.5 - 1, sx - cw, 2);
+      if (rm.grid.exits?.S && byKey.has(rm.grid.exits.S)) ctx.fillRect(rx + cw * 0.5 - 1, ry + ch, 2, sy - ch);
+    }
+    // Draw grid room tiles
+    for (const { rm, idx } of areaRooms) {
+      const rx = ox + rm.grid.gx * sx;
+      const ry = oy + rm.grid.gy * sy;
+      const isCur = idx === game.roomIdx;
+      const cleared = game.clearedRooms?.has?.(rm.key) || (idx < game.roomIdx && !rm.sideRoom);
+      roundRectPath(rx, ry, cw, ch, 2);
+      ctx.fillStyle = isCur
+        ? (area === 2 ? "#2e7cf6" : "#d93446")
+        : cleared
+          ? "#2f7a52"
+          : rm.sideRoom === "treasure"
+            ? "#5c4318"
+            : rm.sideRoom === "elite"
+              ? "#4a1e5c"
+              : "#211c30";
+      ctx.fill();
+      ctx.lineWidth = isCur ? 1.05 : 0.6;
+      ctx.strokeStyle = isCur ? "#ffd347" : rm.sideRoom === "treasure" ? "#ffd347" : rm.sideRoom === "elite" ? "#e879f9" : "#5e5078";
+      ctx.stroke();
+      ctx.fillStyle = isCur ? "#ffffff" : rm.sideRoom === "treasure" ? "#ffe47a" : rm.sideRoom === "elite" ? "#f0abfc" : "#d9d0eb";
+      ctx.font = monoFont(6.6, true);
+      ctx.textAlign = "center";
+      ctx.fillText(rm.label, rx + cw * 0.5, ry + 8.1);
+      ctx.textAlign = "left";
+    }
+  } else {
+    const mx = W - 6 - mmW + 5, my = 8;
+    drawDnfPanel(W - 6 - mmW, 5, mmW, 19, { border: "#6b5785", r: 3 });
+    for (let i = 0; i < areaRooms.length; i++) {
+      const { rm, idx } = areaRooms[i];
+      const rx = mx + i * 20;
+      const isCur = idx === game.roomIdx;
+      roundRectPath(rx, my, 14, 12.5, 2);
+      ctx.fillStyle = idx < game.roomIdx ? "#2f7a52" : isCur ? (area === 2 ? "#2e7cf6" : "#d93446") : "#211c30";
+      ctx.fill();
+      ctx.lineWidth = isCur ? 1.0 : 0.6;
+      ctx.strokeStyle = isCur ? "#ffd347" : "#5e5078";
+      ctx.stroke();
+      ctx.fillStyle = isCur ? "#ffffff" : "#d9d0eb";
+      ctx.font = monoFont(7.2, true);
+      ctx.textAlign = "center";
+      ctx.fillText(rm.label, rx + 7, my + 9.0);
+      ctx.textAlign = "left";
+      if (i < areaRooms.length - 1) {
+        ctx.fillStyle = idx < game.roomIdx ? "#6ed69c" : "#6a5c87";
+        ctx.fillRect(rx + 14.5, my + 5.5, 5, 1.8);
+      }
     }
   }
 
@@ -447,6 +503,15 @@ export function renderHUD() {
     const badges = [];
     if (target.staggeredT > 0) badges.push([`破防 ${target.staggeredT.toFixed(1)}s`, "#ffd347"]);
     if (target.enraged) badges.push(["狂暴", "#ff4757"]);
+    if (targetIsBoss && Array.isArray(target.parts)) {
+      for (const pt of target.parts) {
+        if (pt.broken) badges.push([`${pt.short} 已破!`, "#ffd347"]);
+        else {
+          const pct = Math.max(0, Math.round((pt.hp / Math.max(1, pt.maxHp)) * 100));
+          badges.push([`${pt.short} ${pct}%`, target.type === "frost_boss" ? "#7ce8ff" : "#ff9b54"]);
+        }
+      }
+    }
     if (target.status?.freeze > 0) badges.push([`冻结 ${target.status.freeze.toFixed(1)}s`, "#8cf0ff"]);
     if (target.status?.root > 0) badges.push([`困住 ${target.status.root.toFixed(1)}s`, "#8fe08a"]);
     if (target.status?.burn > 0) badges.push([`灼烧 ${target.status.burn.toFixed(0)}s`, "#ff8c2e"]);
@@ -503,7 +568,7 @@ export function renderHUD() {
 
   // Stylized DNF Arcade Combo Counter & Style Rank (Top-Right below minimap)
   if (game.combo >= 2) {
-    const cx = W - 94, cy = 47;
+    const cx = W - 94, cy = hasGrid ? 62 : 47;
     const tier = game.combo >= 30 ? ["SSS", "UNSTOPPABLE!", "#ff3c5c"]
       : game.combo >= 18 ? ["SS", "SICK!!", "#d66bff"]
       : game.combo >= 10 ? ["S", "AWESOME!", "#ffd347"]
@@ -548,7 +613,7 @@ export function renderHUD() {
 
   // DNF Side-Screen Tactical Combat Callouts (COUNTER / BACK ATTACK / BREAK / PERFECT)
   if (Array.isArray(game.callouts) && game.callouts.length && !game.cutIn) {
-    const baseY = game.combo >= 2 ? 70 : 34;
+    const baseY = game.combo >= 2 ? (hasGrid ? 85 : 70) : (hasGrid ? 46 : 34);
     ctx.save();
     for (let i = 0; i < game.callouts.length; i++) {
       const co = game.callouts[i];
@@ -557,16 +622,17 @@ export function renderHUD() {
       const slide = (1 - enter) * 28;
       const y = baseY + i * 15;
       ctx.globalAlpha = enter * exit * 0.95;
-      const x = W - 102 + slide;
-      roundRectPath(x, y, 94, 12.5, 2.5);
+      const bw = Math.max(96, Math.min(132, (co.title.length * 4.4) + (co.sub ? co.sub.length * 6.4 : 0) + 14));
+      const x = W - 8 - bw + slide;
+      roundRectPath(x, y, bw, 12.5, 2.5);
       ctx.fillStyle = "rgba(12, 8, 22, 0.86)"; ctx.fill();
       ctx.strokeStyle = co.color; ctx.lineWidth = 0.7; ctx.stroke();
-      ctx.fillStyle = co.color; ctx.font = `italic ${monoFont(6.5, true)}`;
+      ctx.fillStyle = co.color; ctx.font = `italic ${monoFont(6.3, true)}`;
       ctx.fillText(co.title, x + 4, y + 8.6);
       if (co.sub) {
         ctx.textAlign = "right";
-        ctx.fillStyle = "#e6def6"; ctx.font = uiFont(5.8, false);
-        ctx.fillText(co.sub, x + 90, y + 8.5);
+        ctx.fillStyle = "#e6def6"; ctx.font = uiFont(5.7, false);
+        ctx.fillText(co.sub, x + bw - 4, y + 8.5);
         ctx.textAlign = "left";
       }
     }
@@ -574,7 +640,7 @@ export function renderHUD() {
   }
 
   // Animated GO NEXT sign in cleared combat rooms (positioned cleanly above the right portal nameplate)
-  const hasNextInArea = game.roomIdx < ROOMS.length - 1 && (ROOMS[game.roomIdx + 1]?.area || 1) === area;
+  const hasNextInArea = !!r.nextRoomKey || (game.roomIdx < ROOMS.length - 1 && (ROOMS[game.roomIdx + 1]?.area || 1) === area);
   if (game.roomCleared && hasNextInArea && !r.safe && game.bannerTimer <= 0 && !game.cutIn) {
     const pulse = 0.55 + 0.45 * Math.sin(game.time * 8);
     const nudge = Math.sin(game.time * 6) * 2.5;
@@ -665,8 +731,15 @@ export function renderHUD() {
   // Ornate Skill Hotkeys with Graphical ARPG Icons & Radial Cooldown Sweep (Center)
   const isDnf = settings.keyScheme === "dnf";
   const slots = [];
+  const GRAB_META = {
+    swordsman: { label: "嗜魂", col: "#ff3858" },
+    striker:   { label: "背摔", col: "#ffd347" },
+    ranger:    { label: "踏射", col: "#ff6b35" },
+    mage:      { label: "斗篷", col: "#c084fc" },
+  };
+  const gMeta = GRAB_META[h.classId] || GRAB_META.swordsman;
   if (isDnf) {
-    // Authentic DNF 6-skill quickbar: A S D F G H (also mapped to Q W E R T Y), X=Attack, C=Jump, Space=Backstep
+    // Authentic DNF 6-skill quickbar + Z Grab slot: A S D F G H Z
     for (const [slot, key, altKey] of [
       ["launcher", "A", "Q"],
       ["talent",   "S", "W"],
@@ -684,6 +757,7 @@ export function renderHUD() {
         isAwaken: slot === "awaken",
       });
     }
+    slots.push({ kind: "grab", label: gMeta.label, key: "Z", cd: h.grabCd || 0, maxCd: 5.0, mp: 10, col: gMeta.col, link: 0 });
   } else {
     slots.push({ kind: "attack", label: CLASSES[h.classId]?.atkIcon || "普攻", key: "J", cd: 0, maxCd: 1, mp: 0, col: CLASSES[h.classId]?.accent || "#f0e8ff" });
     for (const [slot, key] of [["launcher", "K"], ["weapon", "U"], ["relic", "I"], ["awaken", "O"]]) {
@@ -695,10 +769,11 @@ export function renderHUD() {
         isAwaken: slot === "awaken",
       });
     }
+    slots.push({ kind: "grab", label: gMeta.label, key: "G", cd: h.grabCd || 0, maxCd: 5.0, mp: 10, col: gMeta.col, link: 0 });
   }
-  const sx0 = isDnf ? 141 : 144;
-  const sw = isDnf ? 33 : 37;
-  const pitch = isDnf ? 35.5 : 42;
+  const sx0 = isDnf ? 139 : 141;
+  const sw = isDnf ? 29 : 33;
+  const pitch = isDnf ? 31 : 35.5;
   slots.forEach((s, idx) => {
     const x = sx0 + idx * pitch;
     const y = hy + 3.5;
@@ -847,8 +922,58 @@ export function renderHUD() {
     ctx.restore();
   }
 
-  // Awakening Cut-In rendered right on top of the HUD!
+  // Awakening Cut-In & Epic Shine Drop Banner rendered right on top of the HUD!
   renderAwakeningCutIn();
+  if (game.epicShine && !game.cutIn) {
+    const es = game.epicShine;
+    const enter = Math.min(1, es.age / 0.14);
+    const exit = es.age > es.dur - 0.35 ? Math.max(0, (es.dur - es.age) / 0.35) : 1;
+    const a = enter * exit;
+    const by = 64, bh = 54;
+    ctx.save();
+    ctx.globalAlpha = a;
+    // Radiant golden sky-beam backdrop across the screen
+    ctx.fillStyle = linearGrad(0, by, 0, by + bh, [
+      [0, "rgba(16, 10, 4, 0)"],
+      [0.16, "rgba(38, 22, 6, 0.90)"],
+      [0.84, "rgba(38, 22, 6, 0.90)"],
+      [1, "rgba(16, 10, 4, 0)"],
+    ], "rgba(34, 20, 6, 0.9)");
+    ctx.fillRect(0, by, W, bh);
+
+    // Sweeping additive golden rays (100% deterministic)
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = a * 0.45;
+    for (let i = 0; i < 8; i++) {
+      const rx = ((i * 78 + es.age * 190) % (W + 120)) - 60;
+      ctx.fillStyle = i % 2 === 0 ? "#ffd347" : "#fff4b8";
+      ctx.beginPath();
+      ctx.moveTo(rx, by + 4); ctx.lineTo(rx + 22, by + 4);
+      ctx.lineTo(rx + 4, by + bh - 4); ctx.lineTo(rx - 18, by + bh - 4);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+
+    // Blazing horizontal gold trims
+    ctx.fillStyle = linearGrad(0, 0, W, 0, [[0, "rgba(0,0,0,0)"], [0.18, "#ffd347"], [0.5, "#ffffff"], [0.82, "#ffd347"], [1, "rgba(0,0,0,0)"]], "#ffd347");
+    ctx.fillRect(0, by + 5, W, 1.5);
+    ctx.fillRect(0, by + bh - 6.5, W, 1.5);
+
+    ctx.textAlign = "center";
+    ctx.font = `italic ${monoFont(8.0, true)}`;
+    ctx.fillStyle = "#fff4b8";
+    ctx.fillText("★  EPIC SHINE · 史诗闪光  ★", W / 2, by + 18.5);
+    ctx.font = `italic ${uiFont(14.5, true)}`;
+    ctx.lineWidth = 2.4; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(18, 8, 4, 0.95)";
+    ctx.strokeText(es.title, W / 2, by + 35.5);
+    ctx.fillStyle = linearGrad(W / 2, by + 20, W / 2, by + 38, [[0, "#ffffff"], [0.45, "#ffe575"], [1, "#ff9924"]], "#ffd347");
+    ctx.fillText(es.title, W / 2, by + 35.5);
+    ctx.fillStyle = "#ffe8b3"; ctx.font = uiFont(7.2, false);
+    ctx.fillText(es.sub, W / 2, by + 46.5);
+    ctx.textAlign = "left";
+    ctx.restore();
+  }
 }
 
 export function renderOverlay() {
@@ -885,7 +1010,8 @@ export function renderOverlay() {
     ctx.fillStyle = linearGrad(W / 2, 18, W / 2, 36, [[0, "#ffffff"], [0.45, "#ffe47a"], [1, "#e89e24"]], "#ffd347");
     ctx.fillText("暗影地下城 · 纯正 DNF 街机版", W / 2, 34);
 
-    const frameKey = Math.floor(game.time * 4) % 2 === 0 ? "idle0" : "idle1";
+    const IDLE_PREVIEW_SEQ = ["idle0", "idle0", "idle1", "idle2", "idle2", "idle3"];
+    const frameKey = IDLE_PREVIEW_SEQ[Math.floor(game.time * 3.0) % IDLE_PREVIEW_SEQ.length];
     const statLabels = [["攻", "atk"], ["速", "spd"], ["距", "rng"]];
     for (let i = 0; i < TITLE_LAYOUT.cards.length; i++) {
       const card = TITLE_LAYOUT.cards[i];
@@ -1054,7 +1180,10 @@ export function renderOverlay() {
 
     ctx.fillStyle = "#aca3c2";
     ctx.font = uiFont(6.7, false);
-    ctx.fillText("←/→或1-4选职业 · WASD移动 · J攻 · Space跳 · L/↓+跳后跳 · K/U连按变招 · I/O技能 · F强化 · B装备 · N音乐", W / 2, 261.5);
+    const keyHint = settings.keyScheme === "dnf"
+      ? "←/→或1-4选职业 · 方向键移动 · X普攻 · C跳 · Space后跳 · ASDFGH放技能 · F找NPC · B背包 · N音乐"
+      : "←/→或1-4选职业 · WASD移动 · J攻 · Space跳 · L/↓+跳后跳 · K/U连按变招 · I/O技能 · F强化 · B装备 · N音乐";
+    ctx.fillText(keyHint, W / 2, 261.5);
     ctx.textAlign = "left";
   }
   else if (game.mode === "pause") {

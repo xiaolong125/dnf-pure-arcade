@@ -1,11 +1,20 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
-import { buffer, down, env, fresh, game, render, roomIndex, step, tap, up, world } from "./harness.mjs";
+import { buffer, cast, down, env, fresh, game, render, roomIndex, step, tap, up, world } from "./harness.mjs";
+import { IMG } from "../public/js/assets.js";
+import { bonusMul, strikeEnemy } from "../public/js/combat.js";
+import { PLATE_LIGHTING } from "../public/js/data/lighting.js";
 import { ROOMS } from "../public/js/data/rooms.js";
 import { SPRITES } from "../public/js/data/sprites.js";
+import { MAX_DEBRIS, spawnPropDebris } from "../public/js/debris.js";
 import { MAX_PARTICLES, burstParticles } from "../public/js/fx.js";
+import { collectDynamicLights, sampleLightAt } from "../public/js/lighting.js";
 import { heroFrame } from "../public/js/render.js";
 import { importSave, loadSave } from "../public/js/save.js";
+import { drawVfx } from "../public/js/vfx.js";
 
 test("输入缓冲：普攻保持 0.14s，技能/觉醒放宽至 0.26~0.30s", () => {
   fresh();
@@ -163,4 +172,207 @@ test("第二区域「寒霜古墓」：左传进出、霜魂射手冰箭、冰�
   });
   assert.ok(sawWave, "永冻霜骸领主应施放寒霜剑气");
   assert.ok(sawRain, "永冻霜骸领主应施放永冻冰阵");
+});
+
+test("阶段 A 呼吸待机与真 4 帧跑动：四职业与双 Boss 均具备独立 4 帧待机/跑动资产且零重复", () => {
+  const assetsRoot = new URL("../public/assets", import.meta.url).pathname;
+  const hashFile = (grp, name) => crypto.createHash("md5").update(fs.readFileSync(path.join(assetsRoot, grp, `${name}.png`))).digest("hex");
+
+  for (const cls of ["swordsman", "striker", "ranger", "mage"]) {
+    const idleHashes = new Set();
+    const runHashes = new Set();
+    for (let i = 0; i < 4; i++) {
+      assert.ok(SPRITES[cls][`idle${i}`], `${cls} 缺少 idle${i}`);
+      assert.ok(SPRITES[cls][`run${i}`], `${cls} 缺少 run${i}`);
+      idleHashes.add(hashFile(cls, `idle${i}`));
+      runHashes.add(hashFile(cls, `run${i}`));
+    }
+    assert.equal(idleHashes.size, 4, `${cls} 的 idle0..idle3 存在重复帧`);
+    assert.equal(runHashes.size, 4, `${cls} 的 run0..run3 存在重复帧`);
+
+    // Runtime heroFrame cycles through all 4 idle frames & all 4 walk/run frames without consuming RNG
+    const h = fresh({ classId: cls, dx: 220 });
+    const seenIdle = new Set();
+    step(150, () => {
+      seenIdle.add(heroFrame(h));
+      const b = env.randCount; render(); assert.equal(env.randCount, b);
+    });
+    for (let i = 0; i < 4; i++) assert.ok(seenIdle.has(`idle${i}`), `${cls} 待机未播到 idle${i}: ${[...seenIdle]}`);
+
+    const seenRun = new Set();
+    down("KeyD");
+    step(40, () => {
+      seenRun.add(heroFrame(h));
+      const b = env.randCount; render(); assert.equal(env.randCount, b);
+    });
+    up("KeyD");
+    for (let i = 0; i < 4; i++) assert.ok(seenRun.has(`run${i}`), `${cls} 移动未播到 run${i}: ${[...seenRun]}`);
+  }
+
+  for (const bGrp of ["boss", "frost_boss"]) {
+    const names = ["idle", "idle1", "idle2", "idle3"];
+    const hashes = new Set();
+    for (const n of names) {
+      assert.ok(SPRITES[bGrp][n], `${bGrp} 缺少 ${n}`);
+      hashes.add(hashFile(bGrp, n));
+    }
+    assert.equal(hashes.size, 4, `${bGrp} 的 4 帧呼吸待机存在重复帧`);
+  }
+});
+
+test("阶段 B 四职业 4 帧手绘技能特效：16 套横向 4 帧条带资产齐全、切片无异常且全职业施放零 RNG 消耗", () => {
+  const expectedVfx = [
+    // 狂战士 (5)
+    "gore_cross", "outrage_break", "blood_mountain", "blood_vortex", "blood_sword",
+    // 雷鸣拳皇 (4)
+    "thunder_dragon", "inch_blast", "cyclone_kick", "sky_bolt",
+    // 绯影枪侠 (3)
+    "gun_pierce", "gun_blast", "death_revolver",
+    // 星辉魔女 (4)
+    "ice_spikes", "arcane_fire", "void_singularity", "meteor_blast",
+  ];
+  const vfxDir = new URL("../public/assets/vfx", import.meta.url).pathname;
+
+  for (const name of expectedVfx) {
+    const meta = SPRITES.vfx[name];
+    assert.ok(meta, `SPRITES.vfx 缺少 ${name}`);
+    assert.equal(meta.frames, 4, `${name} 必须为 4 帧条带`);
+    assert.equal(meta.hd, true, `${name} 必须标记 hd: true`);
+
+    const pngPath = path.join(vfxDir, `${name}.png`);
+    assert.ok(fs.existsSync(pngPath), `缺少文件 ${pngPath}`);
+    const buf = fs.readFileSync(pngPath);
+    const w = buf.readUInt32BE(16);
+    const h = buf.readUInt32BE(20);
+    assert.equal(w % 4, 0, `${name}.png 宽度 ${w} 必须能被 4 整除`);
+    assert.ok(w >= 400 && h >= 100, `${name}.png 尺寸过小: ${w}x${h}`);
+
+    const loaded = IMG.vfx?.[name];
+    assert.ok(loaded?.img, `IMG.vfx.${name} 未加载`);
+    assert.equal(loaded.frames, 4, `IMG.vfx.${name}.frames 应为 4`);
+
+    // Exercise drawVfx across all 4 frames without consuming Math.random
+    const b = env.randCount;
+    for (const t of [0, 0.28, 0.56, 0.92]) {
+      assert.equal(drawVfx(name, 200, 140, { t, sx: 1, sy: 1, alpha: 0.9, bloom: 0.5 }), true);
+    }
+    assert.equal(drawVfx(name, 200, 140, { t: 2.35, loop: true, alpha: 0.85, additiveOnly: true }), true);
+    assert.equal(env.randCount, b, `drawVfx(${name}) 不应消耗 Math.random`);
+  }
+
+  // Exercise real skill casts for all 4 classes and verify rendering consumes zero RNG
+  const classSkills = [
+    ["swordsman", ["KeyK", "KeyH", "KeyU", "KeyY", "KeyI", "KeyO"]],
+    ["striker",   ["KeyK", "KeyH", "KeyU", "KeyY", "KeyI", "KeyO"]],
+    ["ranger",    ["KeyK", "KeyH", "KeyU", "KeyY", "KeyI", "KeyO"]],
+    ["mage",      ["KeyK", "KeyH", "KeyU", "KeyY", "KeyI", "KeyO"]],
+  ];
+  for (const [cls, keysToCast] of classSkills) {
+    const h = fresh({ classId: cls, dx: 70 });
+    for (const k of keysToCast) {
+      h.mp = h.maxMp;
+      h.hp = h.maxHp;
+      for (const s in h.cd) h.cd[s] = 0;
+      cast(k);
+      step(36, () => {
+        const b = env.randCount;
+        render();
+        assert.equal(env.randCount, b, `${cls} 施放 ${k} 后 render() 消耗了 Math.random`);
+      });
+    }
+  }
+});
+
+test("阶段 C 多层视差、2.5D 动态光影、Boss 部位破坏与场景残骸：资产齐全、物理落地与零 RNG 渲染", () => {
+  const assetsRoot = new URL("../public/assets", import.meta.url).pathname;
+
+  // 1. Hand-painted foreground parallax strips & curated plate lighting
+  for (const fg of ["fg_dungeon", "fg_frost", "fg_forest", "fg_town"]) {
+    assert.ok(SPRITES.scene[fg], `SPRITES.scene 缺少 ${fg}`);
+    assert.ok(IMG.scene?.[fg]?.img, `IMG.scene.${fg} 未加载`);
+    assert.ok(fs.existsSync(path.join(assetsRoot, "scene", `${fg}.png`)), `缺少 scene/${fg}.png`);
+  }
+  for (const pk of ["town_plate", "forest_plate", "plate", "throne_plate", "frost_plate"]) {
+    const cfg = PLATE_LIGHTING[pk];
+    assert.ok(cfg && cfg.lights.length >= 4, `${pk} 缺少光源配置`);
+    for (const l of cfg.lights) {
+      assert.ok(l.hz > 0 && l.hz <= 1.0, `${pk} 闪烁频率超标: ${l.hz}`);
+      assert.ok(l.depth >= 0 && l.depth <= 0.3, `${pk} 闪烁深度超标: ${l.depth}`);
+    }
+  }
+
+  // 2. All 9 debris & Boss breakable-part sprites + battle-damaged Boss sprite(s)
+  const expectedDebris = [
+    "boss_horn", "boss_pauldron", "frost_crown", "frost_pauldron",
+    "wood_plank", "barrel_hoop", "chest_lid", "obsidian_shard", "ice_shard",
+  ];
+  for (const dName of expectedDebris) {
+    assert.ok(SPRITES.debris[dName], `SPRITES.debris 缺少 ${dName}`);
+    assert.ok(IMG.debris?.[dName]?.img, `IMG.debris.${dName} 未加载`);
+    assert.ok(fs.existsSync(path.join(assetsRoot, "debris", `${dName}.png`)), `缺少 debris/${dName}.png`);
+  }
+  assert.ok(SPRITES.boss.idle_broken && IMG.boss?.idle_broken?.img, "Minotaur Boss 缺少破损待机 idle_broken");
+  assert.ok(SPRITES.frost_boss.idle_broken && IMG.frost_boss?.idle_broken?.img, "Frost Boss 缺少破损待机 idle_broken");
+
+  // 3. Prop shatter debris spawns, bounces, settles inside floor lane, respects MAX_DEBRIS, and renders without RNG
+  fresh();
+  world.loadRoom(roomIndex("corridor"));
+  const barrel = game.props.find((p) => p.kind === "barrel" && p.alive);
+  assert.ok(barrel, "corridor 应包含木桶道具");
+  game.hero.x = barrel.x - 24;
+  game.hero.z = barrel.z;
+  game.hero.facing = 1;
+  tap("KeyJ");
+  step(12);
+  assert.equal(barrel.alive, false, "攻击应击碎木桶");
+  assert.ok(game.debris.length >= 3, `击碎木桶应生成残骸，当前=${game.debris.length}`);
+  assert.ok(game.debris.some((d) => d.sprite === "wood_plank" || d.sprite === "barrel_hoop"));
+  step(110, () => {
+    const b = env.randCount;
+    render();
+    assert.equal(env.randCount, b, "残骸物理渲染不应消耗 Math.random");
+  });
+  assert.ok(game.debris.every((d) => d.resting), "残骸经弹跳后应稳定落定在地面");
+
+  // Cap check at MAX_DEBRIS
+  for (let i = 0; i < 20; i++) spawnPropDebris("barrel", 220, 210, 1);
+  assert.ok(game.debris.length <= MAX_DEBRIS, `残骸总数 ${game.debris.length} 不得超过 MAX_DEBRIS`);
+
+  // Dynamic light sampling stays finite & zero-RNG across biomes
+  const dyn = collectDynamicLights();
+  const b0 = env.randCount;
+  const sample = sampleLightAt(200, 210, ROOMS[game.roomIdx], dyn);
+  assert.equal(env.randCount, b0, "sampleLightAt 不应消耗 Math.random");
+  assert.ok(Number.isFinite(sample.intensity) && sample.intensity >= 0 && sample.intensity <= 1);
+  assert.ok(Number.isFinite(sample.dirX) && sample.dirX >= -1 && sample.dirX <= 1);
+
+  // 4. Both Bosses support 2 breakable parts -> physical debris drop, damage vulnerability bonus, zero-RNG render
+  for (const [roomKey, bossType, expectedSprites] of [
+    ["throne", "boss", ["boss_horn", "boss_pauldron"]],
+    ["frost_throne", "frost_boss", ["frost_crown", "frost_pauldron"]],
+  ]) {
+    fresh();
+    world.loadRoom(roomIndex(roomKey));
+    const b = game.enemies.find((e) => e.type === bossType);
+    assert.ok(b && Array.isArray(b.parts) && b.parts.length === 2, `${bossType} 应具备 2 个可破坏部位`);
+    const mulBefore = bonusMul(b, false, {});
+    game.hero.atk = 180;
+    // Strike repeatedly until both parts break (keeping Boss alive to observe both breaks)
+    for (let i = 0; i < 12; i++) {
+      b.hp = Math.max(b.hp, 600);
+      strikeEnemy(b, { mult: 1.4, heavy: true, skill: true }, 1);
+      if (b.parts.every((pt) => pt.broken)) break;
+    }
+    assert.ok(b.parts.every((pt) => pt.broken), `${bossType} 的两个部位应全部破坏`);
+    const mulAfter = bonusMul(b, false, {});
+    assert.ok(mulAfter > mulBefore, `${bossType} 部位破坏后应触发弱点易伤: ${mulBefore} -> ${mulAfter}`);
+    for (const spKey of expectedSprites) {
+      assert.ok(game.debris.some((d) => d.sprite === spKey && d.trophy), `${bossType} 破坏部位应飞出残件 ${spKey}`);
+    }
+    step(45, () => {
+      const r0 = env.randCount;
+      render();
+      assert.equal(env.randCount, r0, `${bossType} 破损形态与残骸渲染不应消耗 Math.random`);
+    });
+  }
 });

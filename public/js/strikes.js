@@ -1,8 +1,9 @@
-// How the striker's blows look: straight pressure and lightning instead of a sword's arc. Drawing only.
+// How the striker's blows look: hand-painted 4-frame thunder/wind VFX + crisp pressure accents.
 import { GUNFIRE } from "./gunfire.js";
 import { BLUE, GOLD, JADE, block, bolt, noise, ring } from "./pixels.js";
-import { ctx } from "./screen.js";
+import { ctx, radialGrad } from "./screen.js";
 import { game } from "./state.js";
+import { drawVfx } from "./vfx.js";
 
 // A blow travelling forward: speed lines that end in a pressure ring around the fist or foot
 function thrust(x, y, len, size, t, pal, seed) {
@@ -37,23 +38,30 @@ const DRAW = {
   },
   dropKick: (t, seed) => thrust(32, -23, 26, 20, t, BLUE, seed),
 
-  // Rising dragon: two strands wind up around the body
+  // Rising dragon (升龙勾拳): 4-frame hand-painted blue-gold thunder dragon rising from cracked lightning crater!
   dragon: (t, seed) => {
-    const top = 104 * Math.min(1, t * 2.2);
-    for (const [phase, pal] of [[0, GOLD], [Math.PI, BLUE]]) {
-      for (const [col, w] of [[pal[1], 6], [pal[2], 3]]) {
-        ctx.fillStyle = col;
-        for (let y = Math.max(0, (t - 0.45) * 190); y < top; y += 2) {
-          const a = y * 0.085 - t * 9 + phase, r = 9 + y * 0.14;
-          block(8 + Math.cos(a) * r, -y, w * (0.55 + 0.45 * Math.sin(a)) * (1 - t * 0.6) + 1);
+    const fade = t < 0.74 ? 1 : Math.max(0, 1 - (t - 0.74) / 0.26);
+    if (!drawVfx("thunder_dragon", 10, 4, {
+      t,
+      sx: 0.88 + 0.14 * Math.min(1, t * 2.2),
+      sy: 0.92 + 0.14 * Math.min(1, t * 2.2),
+      alpha: fade, bloom: 0.55,
+    })) {
+      const top = 104 * Math.min(1, t * 2.2);
+      for (const [phase, pal] of [[0, GOLD], [Math.PI, BLUE]]) {
+        for (const [col, w] of [[pal[1], 6], [pal[2], 3]]) {
+          ctx.fillStyle = col;
+          for (let y = Math.max(0, (t - 0.45) * 190); y < top; y += 2) {
+            const a = y * 0.085 - t * 9 + phase, r = 9 + y * 0.14;
+            block(8 + Math.cos(a) * r, -y, w * (0.55 + 0.45 * Math.sin(a)) * (1 - t * 0.6) + 1);
+          }
         }
       }
     }
-    bolt(14, -66, 18 + noise(seed) * 12, -118, { pal: GOLD, amp: 6, w: 4, seed });
-    ring(8, 0, 14 + t * 26, 5 + t * 8, 2, { pal: GOLD, gone: t });
+    ring(10, 0, 16 + t * 32, 6 + t * 10, 2.2 * fade + 0.4, { pal: GOLD, gone: t * 0.85 });
   },
 
-  // One-inch punch: power runs into the fist, then leaves it as three rings
+  // One-inch punch (崩雷寸拳): power gathers, then unleashes 4-frame hand-painted triple supersonic thunder blast!
   gather: (t, seed) => {
     for (let i = 0; i < 7; i++) {
       const a = i * 0.9 + noise(i) * 0.4, d = 44 * (1 - t) + 6;
@@ -62,28 +70,49 @@ const DRAW = {
     ctx.fillStyle = BLUE[3]; block(36, -45, 5 + t * 6);
   },
   inchBlast: (t, seed) => {
-    for (let i = 0; i < 3; i++) {
-      const u = Math.min(1, t * 1.5 - i * 0.18);
-      if (u > 0) ring(38 + i * 20 + u * 22, -42, 6 + u * 9, 18 + u * (24 - i * 5), 3 * (1 - u) + 1, { pal: i === 1 ? GOLD : BLUE, gone: u * 0.85 });
-    }
-    for (let i = 0; i < 4; i++) {
-      const a = -0.75 + i * 0.5;
-      bolt(38, -42, 38 + Math.cos(a) * (40 + t * 30), -42 + Math.sin(a) * (26 + t * 18), { pal: i % 2 ? GOLD : BLUE, w: 7 * (1 - t) + 2, seed: seed + i });
+    const fade = t < 0.72 ? 1 : Math.max(0, 1 - (t - 0.72) / 0.28);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.38 * fade;
+    ctx.fillStyle = radialGrad(42, -42, 4, 42, -42, 58, [
+      [0, "#fff4b8"], [0.45, "rgba(74, 163, 255, 0.45)"], [1, "rgba(0,0,0,0)"],
+    ], "#4aa3ff");
+    ctx.beginPath(); ctx.arc(42, -42, 58, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    if (!drawVfx("inch_blast", 24, -42, {
+      t,
+      sx: 0.92 + 0.24 * Math.min(1, t * 2.4),
+      sy: 0.90 + 0.14 * Math.min(1, t * 2.4),
+      alpha: fade, bloom: 0.58,
+    })) {
+      for (let i = 0; i < 3; i++) {
+        const u = Math.min(1, t * 1.5 - i * 0.18);
+        if (u > 0) ring(38 + i * 20 + u * 22, -42, 6 + u * 9, 18 + u * (24 - i * 5), 3 * (1 - u) + 1, { pal: i === 1 ? GOLD : BLUE, gone: u * 0.85 });
+      }
     }
   },
 
-  // Whirlwind that the spinning kicks carry along
+  // Whirlwind (旋风飞踢): 4-frame hand-painted spinning cyan-azure hurricane vortex!
   cyclone: (t) => {
-    const fade = Math.max(0, (t - 0.7) / 0.3);
-    ctx.globalAlpha *= 0.65; // the kicks inside have to stay readable
-    for (let i = 0; i < 5; i++) {
-      const a = t * 34 + i * 1.3, r = 17 + i * 5;
-      ring(Math.sin(t * 20 + i) * 3, -4 - i * 13, r, r * 0.3, 3, { pal: i % 3 === 2 ? BLUE : JADE, from: a, to: a + 3.6, gone: fade });
+    const fade = Math.max(0, (t - 0.75) / 0.25);
+    if (!drawVfx("cyclone_kick", 0, -34, {
+      t: t * 3.8, loop: true,
+      sx: 0.96, sy: 0.98,
+      alpha: 0.86 * (1 - fade), bloom: 0.45,
+    })) {
+      ctx.globalAlpha *= 0.65;
+      for (let i = 0; i < 5; i++) {
+        const a = t * 34 + i * 1.3, r = 17 + i * 5;
+        ring(Math.sin(t * 20 + i) * 3, -4 - i * 13, r, r * 0.3, 3, { pal: i % 3 === 2 ? BLUE : JADE, from: a, to: a + 3.6, gone: fade });
+      }
     }
   },
   kickBurst: (t, seed) => {
-    thrust(34, -30, 30, 20, t, JADE, seed);
-    ring(20, -30, 18 + t * 26, 18 + t * 20, 3 * (1 - t) + 1, { pal: JADE, from: -1.2, to: 1.2, gone: t * 0.8 });
+    const fade = t < 0.7 ? 1 : Math.max(0, 1 - (t - 0.7) / 0.3);
+    if (!drawVfx("inch_blast", 18, -32, { t, sx: 0.66, sy: 0.64, alpha: fade * 0.92, bloom: 0.48 })) {
+      thrust(34, -30, 30, 20, t, JADE, seed);
+    }
+    ring(20, -30, 18 + t * 26, 18 + t * 20, 2.5 * (1 - t) + 0.6, { pal: JADE, from: -1.2, to: 1.2, gone: t * 0.8 });
   },
   palm: (t, seed) => {
     ring(38, -36, 5 + t * 8, 12 + t * 14, 4 * (1 - t) + 1, { gone: t * 0.8 });
@@ -148,19 +177,31 @@ export function renderOrb(p, x, y) {
   ctx.restore();
 }
 
-// Lightning from the ceiling, in place of the swordsman's blood pillars
+// Lightning from the ceiling (雷鸣觉醒 · 天雷柱): 4-frame hand-painted heavenly thunder pillar!
 export function renderSkyBolt(p, x, y) {
   ctx.save();
   if (p.delay > 0) {
-    ctx.globalAlpha = 0.7;
-    ring(x, y, 20, 7, 2, { gone: 0.35 });
+    ctx.globalAlpha = 0.72;
+    ring(x, y, 22, 8, 2, { pal: GOLD, gone: 0.35 });
+    ring(x, y, 12, 4, 1.5, { pal: BLUE, gone: 0.25 });
   } else {
     const t = p.age / p.dur, left = 1 - t, seed = Math.floor(p.age * 22) + p.x;
-    ctx.globalAlpha = Math.min(1, left * 1.8);
-    bolt(x + noise(p.x) * 34, 0, x, y, { amp: 13, w: 9 * left + 1, seed });
-    for (const side of [-1, 1]) bolt(x, y - 6, x + side * (24 + t * 26), y - 16 + noise(seed + side) * 14, { amp: 6, w: 4 * left + 1, seed: seed + side });
-    ring(x, y, 14 + t * 24, 5 + t * 8, 3 * left + 1, { gone: t * 0.8 });
-    ring(x, y, 8 + t * 14, 3 + t * 5, 2, { pal: GOLD, gone: t });
+    const fade = Math.min(1, left * 2.1);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.42 * fade;
+    ctx.fillStyle = radialGrad(x, y, 4, x, y, 64, [
+      [0, "#fff4b8"], [0.45, "rgba(74, 163, 255, 0.48)"], [1, "rgba(0,0,0,0)"],
+    ], "#4aa3ff");
+    ctx.beginPath(); ctx.ellipse(x, y, 64, 22, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    if (!drawVfx("sky_bolt", x, y + 6, { t, sx: 0.96, sy: 1.06, alpha: fade, bloom: 0.62 })) {
+      ctx.globalAlpha = Math.min(1, left * 1.8);
+      bolt(x + noise(p.x) * 34, 0, x, y, { amp: 13, w: 9 * left + 1, seed });
+      for (const side of [-1, 1]) bolt(x, y - 6, x + side * (24 + t * 26), y - 16 + noise(seed + side) * 14, { amp: 6, w: 4 * left + 1, seed: seed + side });
+    }
+    ring(x, y, 16 + t * 34, 6 + t * 12, 2.5 * left + 0.5, { pal: GOLD, gone: t * 0.85 });
   }
   ctx.restore();
 }

@@ -95,9 +95,24 @@ export function spawnPickup(kind, x, z, value = 0, extra = null) {
     ...(extra || {}),
   };
   game.pickups.push(p);
-  if (kind === "epic" || (kind === "loot" && p.rarity !== "common")) {
+  if (kind === "epic" || (kind === "loot" && p.rarity === "epic")) {
     sfx.epicBeam();
-    addShake(kind === "epic" ? 6 : 3);
+    addShake(kind === "epic" ? 7 : 5);
+    game.screenFlash = Math.max(game.screenFlash, 0.52);
+    if (game.slowMoTimer <= 0) {
+      game.slowMoTimer = 0.52;
+      game.timeScale = 0.34;
+    }
+    game.bannerTimer = 0;
+    game.epicShine = {
+      title: p.label || "[史诗] 闪光装备",
+      sub: kind === "epic" ? "领主史诗战利品降临 · 走近拾取！" : "★ 史诗金光柱降临 · 走近拾取！",
+      age: 0,
+      dur: 1.9,
+    };
+  } else if (kind === "loot") {
+    sfx.lootDrop(false);
+    if (p.rarity === "rare") addShake(2.5);
   }
 }
 

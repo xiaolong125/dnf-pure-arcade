@@ -1,11 +1,12 @@
 import { updateAllies } from "./allies.js";
 import { sfx } from "./audio.js";
-import { awardExp, bonusMul, onDamageDealt, onEnemyKilled } from "./combat.js";
+import { awardExp, bonusMul, damageHero, onDamageDealt, onEnemyKilled } from "./combat.js";
 import { FLOOR_BOT, FLOOR_TOP, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
 import { currentDifficulty } from "./data/difficulty.js";
 import { EQUIP_SLOTS, RARITY } from "./data/items.js";
 import { ROOMS } from "./data/rooms.js";
+import { updateDebris } from "./debris.js";
 import { updateEnemies } from "./enemies.js";
 import { applyLoadout } from "./equipment.js";
 import { addCallout, addPopup, addShake, burstParticles, registerCombo, spawnImpact, spawnShock, updateFx } from "./fx.js";
@@ -15,7 +16,7 @@ import { tickBuffers } from "./input.js";
 import { classEpicWeapon, collectLoot, rollBossClearDrop, rollLoot } from "./loot.js";
 import { MAX_FORGE, MAX_POTS, MAX_TOKENS, START_POTS, START_TOKENS } from "./progress.js";
 import { updateProjectiles } from "./projectiles.js";
-import { currentClassId, switchClass, writeSave } from "./save.js";
+import { currentClassId, hasProgress, switchClass, writeSave } from "./save.js";
 import { game } from "./state.js";
 
 export function createHero(classId = currentClassId()) {
@@ -30,7 +31,10 @@ export function createHero(classId = currentClassId()) {
     hp: cls.hp, maxHp: cls.hp, lagHp: cls.hp,
     mp: cls.mp, maxMp: cls.mp,
     hpPots: START_POTS, mpPots: START_POTS,
-    dodgeCd: 0, critNext: 0, dodge: null,
+    dodgeCd: 0, grabCd: 0, grabTarget: null, grabPhase: 0,
+    setCd: 0, setHitCount: 0,
+    willKnockdown: false, downT: 0,
+    critNext: 0, dodge: null,
     buffs: { lifesteal: 0, stone: 0, haste: 0 },
     state: "idle",
     stateTime: 0,
@@ -67,11 +71,29 @@ export function spawnEnemy(spec) {
   const diff = currentDifficulty(game.progress);
   const hpMul = diff.hpMul * (spec.hpMul || 1);
   const atkMul = diff.atkMul * (spec.atkMul || 1);
-  if (hpMul !== 1) { e.hp = Math.round(e.hp * hpMul); e.maxHp = e.hp; }
+  if (hpMul !== 1) {
+    e.hp = Math.round(e.hp * hpMul);
+    e.maxHp = e.hp;
+    if (Array.isArray(e.parts)) {
+      for (const pt of e.parts) {
+        pt.hp = Math.max(40, Math.round(pt.hp * hpMul));
+        pt.maxHp = pt.hp;
+      }
+    }
+  }
   if (atkMul !== 1) e.atk = Math.round(e.atk * atkMul);
   if (spec.spdMul && spec.spdMul !== 1) e.speed = Math.round(e.speed * spec.spdMul);
   if (spec.customName) e.name = spec.customName;
+  if (spec.elite && !e.elite) {
+    e.elite = true;
+    e.bars = Math.max(e.bars || 1, 2);
+    e.maxStagger = Math.max(e.maxStagger || 0, 100);
+    e.stagger = 0; e.staggeredT = 0; e.staggerDelay = 0;
+  }
   if (spec.hellFoe) { e.hellFoe = true; e.foe = true; e.elite = true; }
+  e.airHits = 0;
+  e.downT = 0;
+  e.juggleWarned = false;
   return e;
 }
 
@@ -135,6 +157,27 @@ function _spawnEnemyBase(spec) {
       stagger: 0, maxStagger: elite ? 150 : 0, staggeredT: 0, staggerDelay: 0,
     };
   }
+  if (spec.type === "apc_berserker" || spec.type === "apc_striker" || spec.type === "apc_ranger" || spec.type === "apc_mage") {
+    const APC_CFG = {
+      apc_berserker: { name: "深渊狂战 · 巴恩幻影", sprite: "swordsman", hp: 310, atk: 34, speed: 78, rangeX: 56, rangeZ: 24, stagger: 140, color: "#ff3858" },
+      apc_striker:   { name: "深渊拳皇 · 凯撒幻影", sprite: "striker", hp: 290, atk: 36, speed: 88, rangeX: 52, rangeZ: 22, stagger: 130, color: "#ffd347" },
+      apc_ranger:    { name: "深渊枪侠 · 凯丽幻影", sprite: "ranger", hp: 255, atk: 28, speed: 76, rangeX: 220, rangeZ: 24, stagger: 110, color: "#ff7847" },
+      apc_mage:      { name: "深渊魔导 · 赫尔德影", sprite: "mage", hp: 265, atk: 30, speed: 72, rangeX: 225, rangeZ: 26, stagger: 110, color: "#c084fc" },
+    }[spec.type];
+    return {
+      id, type: spec.type, apc: true, apcSprite: APC_CFG.sprite, apcColor: APC_CFG.color,
+      name: spec.customName || APC_CFG.name,
+      elite: true,
+      x: spec.x, z: spec.z, h: 0, vx: 0, vz: 0, vh: 0,
+      facing: -1,
+      hp: APC_CFG.hp, maxHp: APC_CFG.hp, atk: APC_CFG.atk, speed: APC_CFG.speed,
+      rangeX: APC_CFG.rangeX, rangeZ: APC_CFG.rangeZ,
+      state: "idle", stateTime: 0, aiCd: 0.45 + Math.random() * 0.4,
+      flash: 0, shakeT: 0, superArmor: false,
+      bars: 2, didHit: false, deadTimer: 0, status: {},
+      stagger: 0, maxStagger: APC_CFG.stagger, staggeredT: 0, staggerDelay: 0,
+    };
+  }
   if (spec.type === "frost_boss") {
     return {
       id, type: "frost_boss", name: "永冻霜骸领主 · 弗罗斯特",
@@ -150,6 +193,10 @@ function _spawnEnemyBase(spec) {
       frostTargets: null,
       telegraph: null, status: {},
       stagger: 0, maxStagger: 380, staggeredT: 0, staggerDelay: 0,
+      parts: [
+        { key: "crown", label: "永冻冰冠", short: "冠", hp: 400, maxHp: 400, broken: false, sprite: "frost_crown", glow: "#7ce8ff", offX: 2, offY: 100, dmgBonus: 0.08, frostWeaken: 0.16 },
+        { key: "ice_pauldron", label: "寒晶肩铠", short: "甲", hp: 680, maxHp: 680, broken: false, sprite: "frost_pauldron", glow: "#58d5ff", offX: -22, offY: 74, staggerBonus: 0.18 },
+      ],
     };
   }
   // Area 1 Boss: Obsidian Minotaur Lord
@@ -167,6 +214,10 @@ function _spawnEnemyBase(spec) {
     leapTarget: null,
     telegraph: null, status: {},
     stagger: 0, maxStagger: 320, staggeredT: 0, staggerDelay: 0,
+    parts: [
+      { key: "horns", label: "熔岩巨角", short: "角", hp: 310, maxHp: 310, broken: false, sprite: "boss_horn", glow: "#ff6b2b", offX: 10, offY: 96, dmgBonus: 0.08, rushSlow: 0.18 },
+      { key: "pauldron", label: "铁棘护肩", short: "甲", hp: 540, maxHp: 540, broken: false, sprite: "boss_pauldron", glow: "#ff9b42", offX: -22, offY: 72, staggerBonus: 0.18 },
+    ],
   };
 }
 
@@ -174,18 +225,32 @@ export function loadRoom(idx) {
   game.roomIdx = idx;
   game.waveIdx = 0;
   const r = ROOMS[idx];
+  if (!(game.visitedRooms instanceof Set)) game.visitedRooms = new Set();
+  if (!(game.clearedRooms instanceof Set)) game.clearedRooms = new Set();
+  game.visitedRooms.add(r.key);
+  const alreadyCleared = !!r.safe || game.clearedRooms.has(r.key);
   game.activeWaves = r.waveVariants?.length ? r.waveVariants[Math.floor(Math.random() * r.waveVariants.length)] : r.waves;
-  game.roomCleared = !!r.safe;
+  game.roomCleared = alreadyCleared;
   game.enemies = [];
   game.enemyProjectiles = [];
+  game.hazards = (r.hazards || []).map((hz, i) => ({
+    id: 5000 + i,
+    kind: hz.kind,
+    x: hz.x, z: hz.z,
+    rx: hz.rx || 34, rz: hz.rz || 16,
+    timer: hz.phase || 0,
+    cycle: hz.kind === "ice_geyser" ? 4.8 : 4.6,
+    hitCd: 0,
+  }));
   game.props = r.props.map((p, i) => ({
     id: 10000 + idx * 100 + i,
     kind: p.kind,
     x: p.x, z: p.z,
     hp: p.kind === "chest" ? 2 : 1,
-    flash: 0, shakeT: 0, alive: true,
+    flash: 0, shakeT: 0, alive: !(alreadyCleared && (p.kind === "chest" || p.kind === "shrine_fairy")),
   }));
   game.allies = [];
+  game.debris = [];
   game.projectiles = [];
   game.pickups = [];
   game.slashes = [];
@@ -194,10 +259,12 @@ export function loadRoom(idx) {
   game.ghosts = [];
   game.pillars = [];
   game.cutIn = null;
+  game.epicShine = null;
   game.roomFade = 1;
   game.hellPillarSpawned = false;
   game.hellPillarBroken = false;
   game.hellSquadSpawned = false;
+  game.prologueRescued = false;
   if (!r.tower) game.tower = null;
   game.bossSpeech = r.boss ? {
     bossType: r.area === 2 ? "frost_boss" : "boss",
@@ -205,6 +272,12 @@ export function loadRoom(idx) {
     text: r.area === 2 ? "「踏入永冻王座者，唯有化作永恒的冰雕！」" : "「蝼蚁，在深渊熔核的烈焰前颤抖吧！」",
     color: r.area === 2 ? "#7ee8ff" : "#ff5263",
     age: 0, dur: 2.8,
+  } : r.prologue ? {
+    bossType: "seria",
+    name: "赛丽亚 · 克鲁敏",
+    text: "「冒险家，救救我！哥布林群突然围住了幽暗密林！」",
+    color: "#ffe275",
+    age: 0, dur: 3.6,
   } : null;
   game.victoryCards = null;
   game.callouts = [];
@@ -217,6 +290,7 @@ export function loadRoom(idx) {
   game.hero.stateTime = 0;
   game.camX = 0;
   game.camLead = 0;
+  game.camZoom = roomBaseZoom(r);
   game.hitboxFlashes = [];
   // Entering any safe room automatically restores HP/MP like a DNF town / fairy room
   if (r.safe) refill(game.hero);
@@ -224,7 +298,7 @@ export function loadRoom(idx) {
   game.bannerSub = r.sub;
   game.bannerTimer = 2.4;
   if (r.boss) sfx.bossRoar();
-  spawnWave(0);
+  if (!alreadyCleared) spawnWave(0);
 }
 
 export function spawnWave(wIdx) {
@@ -249,11 +323,18 @@ export function selectClass(classId) {
   return true;
 }
 
+export function roomBaseZoom(r) {
+  if (!r) return 0.88;
+  const desired = r.safe ? 0.88 : r.boss ? 0.86 : 0.83;
+  return Math.min(1, Math.max(W / Math.max(W, r.width || W), desired));
+}
+
 export function openCharacterSelect() {
   game.mode = "title";
   game.hero = createHero(currentClassId());
   game.roomIdx = 0;
   game.camX = 0;
+  game.camZoom = 0.88;
   game.enemies = [];
   game.enemyProjectiles = [];
   game.projectiles = [];
@@ -283,6 +364,9 @@ export function startRun(roomKey = "camp") {
     hellPillarSpawned: false,
     hellPillarBroken: false,
     hellSquadSpawned: false,
+    visitedRooms: new Set(),
+    clearedRooms: new Set(),
+    hazards: [],
     tower: null,
     victoryCards: null,
     callouts: [],
@@ -334,19 +418,31 @@ export function reviveHero() {
 }
 
 export function continueFromOverlay() {
-  if (game.mode === "title") startRun();
+  if (game.mode === "title") {
+    const needPrologue = !game.progress?.prologueDone && !hasProgress();
+    startRun(needPrologue ? "prologue" : "camp");
+  }
   else if (game.mode === "revive" && game.time - game.overlayAt > 0.35) reviveHero();
   else if ((game.mode === "victory" || game.mode === "gameover") && game.time - game.overlayAt > 0.6) startRun();
 }
 
 export function nearAnvil() {
-  const anvil = ROOMS[game.roomIdx].anvil, h = game.hero;
-  return !!anvil && h.h <= 0 && Math.abs(h.x - anvil.x) <= 46 && Math.abs(h.z - anvil.z) <= 34;
+  const r = ROOMS[game.roomIdx], h = game.hero;
+  const pt = r.anvil || r.kiri;
+  if (!pt || h.h > 0) return false;
+  const atAnvil = r.anvil && Math.abs(h.x - r.anvil.x) <= 46 && Math.abs(h.z - r.anvil.z) <= 34;
+  const atKiri = r.kiri && Math.abs(h.x - r.kiri.x) <= 44 && Math.abs(h.z - r.kiri.z) <= 34;
+  return !!(atAnvil || atKiri);
 }
 
 export function nearSeria() {
   const npc = ROOMS[game.roomIdx].npc, h = game.hero;
   return !!npc && h.h <= 0 && Math.abs(h.x - npc.x) <= 44 && Math.abs(h.z - npc.z) <= 34;
+}
+
+export function nearNorton() {
+  const n = ROOMS[game.roomIdx].norton, h = game.hero;
+  return !!n && h.h <= 0 && Math.abs(h.x - n.x) <= 46 && Math.abs(h.z - n.z) <= 34;
 }
 
 function buildVictoryCards(area) {
@@ -607,6 +703,45 @@ function updateWorldEffects(dt) {
   for (const p of game.props) {
     if (p.flash > 0) p.flash = Math.max(0, p.flash - dt);
     if (p.shakeT > 0) p.shakeT = Math.max(0, p.shakeT - dt);
+    if (p.alive && p.kind === "shrine_fairy" && Math.abs(h.x - p.x) <= 34 && Math.abs(h.z - p.z) <= 24) {
+      p.alive = false;
+      const healHp = Math.round(h.maxHp * 0.35);
+      const healMp = Math.round(h.maxMp * 0.45);
+      h.hp = Math.min(h.maxHp, h.hp + healHp);
+      h.lagHp = h.hp;
+      h.mp = Math.min(h.maxMp, h.mp + healMp);
+      h.buffs.haste = Math.max(h.buffs.haste || 0, 8.0);
+      sfx.questClear();
+      spawnShock(p.x, p.z, 54, ["#ffffff", "#7ef0a6", "#58d5ff", "#fff8c2"]);
+      burstParticles(p.x, p.z, 26, 24, "#7ef0a6", 125, -80);
+      addPopup(p.x, p.z - 58, `精灵圣泉祝福! +${healHp}HP +${healMp}MP`, "#7ef0a6", 1.12);
+      addCallout("FAIRY SHRINE!", "恢复血蓝 · 急速 8.0s", "#7ef0a6");
+    }
+  }
+
+  for (const hz of (game.hazards || [])) {
+    hz.timer = (hz.timer + dt) % hz.cycle;
+    if (hz.hitCd > 0) hz.hitCd = Math.max(0, hz.hitCd - dt);
+    const activeStart = hz.cycle - 1.15;
+    if (hz.timer >= activeStart && hz.hitCd <= 0) {
+      const isLava = hz.kind === "lava_vent";
+      if (Math.abs(h.x - hz.x) <= hz.rx && Math.abs(h.z - hz.z) <= hz.rz && h.h < 28 && h.invuln <= 0) {
+        hz.hitCd = 0.7;
+        damageHero(isLava ? 16 : 18, hz.x, 75, 105);
+        addPopup(hz.x, hz.z - 42, isLava ? "熔岩灼伤!" : "寒冰刺伤!", isLava ? "#ff7836" : "#7ee8ff", 0.96);
+      }
+      for (const e of game.enemies) {
+        if (e.hp <= 0 || e.type === "boss" || e.type === "frost_boss") continue;
+        if (Math.abs(e.x - hz.x) <= hz.rx && Math.abs(e.z - hz.z) <= hz.rz && e.h < 24) {
+          hz.hitCd = Math.max(hz.hitCd, 0.55);
+          const hd = isLava ? 18 : 16;
+          e.hp = Math.max(0, e.hp - hd);
+          e.flash = 0.06;
+          addPopup(e.x, e.z - 36, `${hd}`, isLava ? "#ff9b42" : "#7ee8ff", 0.85);
+          if (e.hp <= 0) onEnemyKilled(e);
+        }
+      }
+    }
   }
 
   for (let i = game.pickups.length - 1; i >= 0; i--) {
@@ -715,11 +850,17 @@ function updateWorldEffects(dt) {
     if (game.hitboxFlashes[i].life <= 0) game.hitboxFlashes.splice(i, 1);
   }
 
-  const wantLead = h.facing * (h.sprinting ? 40 : 24);
+  const baseZoom = roomBaseZoom(r);
+  const punchZoom = (game.dimAlpha > 0.1 || game.slowMoTimer > 0) ? 0.065 : 0;
+  const targetZoom = Math.min(1, baseZoom + punchZoom);
+  game.camZoom += (targetZoom - (game.camZoom || baseZoom)) * Math.min(1, dt * 5.2);
+  const visW = W / Math.max(0.7, game.camZoom || 1);
+
+  const wantLead = h.facing * (h.sprinting ? 44 : 26);
   game.camLead += (wantLead - game.camLead) * Math.min(1, dt * 4.5);
-  const maxCam = Math.max(0, r.width - W);
-  const targetCam = Math.max(0, Math.min(maxCam, h.x + game.camLead - W * 0.48));
-  if (Math.abs(targetCam - game.camX) > 4 || targetCam === 0 || targetCam === maxCam) {
+  const maxCam = Math.max(0, r.width - visW);
+  const targetCam = Math.max(0, Math.min(maxCam, h.x + game.camLead - visW * 0.48));
+  if (Math.abs(targetCam - game.camX) > 3 || targetCam === 0 || targetCam === maxCam) {
     game.camX += (targetCam - game.camX) * Math.min(1, dt * 8.5);
   }
 }
@@ -763,6 +904,10 @@ export function tick(dt) {
     game.cutIn.age += dt;
     if (game.cutIn.age >= game.cutIn.dur) game.cutIn = null;
   }
+  if (game.epicShine) {
+    game.epicShine.age += dt;
+    if (game.epicShine.age >= game.epicShine.dur) game.epicShine = null;
+  }
   if (game.tower?.active && game.tower.nextTimer > 0) {
     game.tower.nextTimer -= dt;
     if (game.tower.nextTimer <= 0) {
@@ -782,6 +927,7 @@ export function tick(dt) {
   updateEnemies(sdt);
   updateAllies(sdt);
   updateProjectiles(sdt);
+  updateDebris(sdt, ROOMS[game.roomIdx]);
   updateWorldEffects(sdt);
   updateFx(sdt);
   updateHints();
