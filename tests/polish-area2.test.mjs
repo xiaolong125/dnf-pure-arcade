@@ -380,63 +380,66 @@ test("阶段 C 多层视差、2.5D 动态光影、Boss 部位破坏与场景残�
   }
 });
 
-test("鬼剑士原版 DNF 紧凑尺度与丝滑连招：技能范围收紧且支持 上挑→普攻→十字→崩山→怒气→跳斩 不断连", () => {
-  // 1. Tight classic DNF proportions (never half-screen bloat)
-  assert.ok(SPRITES.vfx.gore_cross.w <= 76, `gore_cross.w=${SPRITES.vfx.gore_cross.w}`);
-  assert.ok(SPRITES.vfx.blood_mountain.w <= 136, `blood_mountain.w=${SPRITES.vfx.blood_mountain.w}`);
-  assert.ok(SPRITES.vfx.outrage_break.w <= 124, `outrage_break.w=${SPRITES.vfx.outrage_break.w}`);
-  assert.ok(SKILLS.slam.land.hit.reach <= 80 && SKILLS.slam.land.hit.zTol <= 32, "崩山击判定应收紧");
-  assert.ok(SKILLS.swd_sweep.hits[3].reach <= 70 && SKILLS.swd_sweep.hits[3].kbX <= 55, "怒气爆发应紧凑且垂直浮空");
+test("绯刃剑豪 60fps 连贯技能体系：全技能流畅衔接 聚阵→升龙→普攻→瞬影拔刀→陨月跃斩→绯刃乱舞→跳斩→空取消→锁刃瞬斩", () => {
+  // 1. Tight combo-friendly hitboxes (never blows enemies off-screen)
+  assert.ok(SKILLS.slam.land.hit.reach <= 82 && SKILLS.slam.land.hit.zTol <= 34, "陨月跃斩判定应紧凑");
+  assert.ok(SKILLS.swd_sweep.hits[3].reach <= 74 && SKILLS.swd_sweep.hits[3].kbX <= 50, "绯刃乱舞应紧凑且垂直浮空");
 
-  // 2. Real-time continuous DNF combo: X → X → 上挑 → X(attackCancel) → 十字斩 → 崩山击 → 怒气爆发 → 跳X!
-  const h = fresh({ classId: "swordsman", dx: 40 });
+  // 2. Real-time continuous 7-stage Sword-Flow combo without dropping!
+  const h = fresh({ classId: "swordsman", dx: 44 });
   const e = game.enemies[0];
-  e.hp = e.maxHp = 5000;
-  h.mp = h.maxMp = 300;
+  e.hp = e.maxHp = 8000;
+  h.mp = h.maxMp = 400;
   game.combo = 0;
 
-  // X -> X -> 上挑 (KeyK)
+  // Stage 1: X -> X -> 升龙破空斩 (KeyK)
+  tap("KeyJ"); step(8);
   tap("KeyJ"); step(9);
-  tap("KeyJ"); step(10);
-  tap("KeyK"); step(14);
+  tap("KeyK"); step(12);
   assert.equal(h.state, "upper");
-  assert.ok(e.h > 8, `上挑应将敌人原地挑空，当前 h=${e.h}`);
+  assert.ok(e.h > 8, `升龙破空斩应原地挑空，当前 h=${e.h}`);
 
-  // Skill -> Normal Attack cancel (上挑收招直接按 X 接浮空普攻!)
+  // Stage 2: Skill -> Normal Attack cancel (升龙秒接 X 浮空追斩!)
   tap("KeyJ"); step(4);
-  assert.equal(h.state, "atk1", `上挑应支持 attackCancel 秒接普攻，当前 state=${h.state}`);
-  step(8);
+  assert.equal(h.state, "atk1", `升龙应支持 attackCancel 秒接普攻，当前 state=${h.state}`);
+  step(7);
 
-  // 强制取消进 十字斩 (KeyH)
-  cast("KeyH"); step(16);
-  assert.ok(Math.abs(e.x - h.x) < 110, `十字斩不应把怪吹太远，dx=${Math.abs(e.x - h.x)}`);
+  // Stage 3: 瞬影拔刀斩 (KeyH) — dashes through, auto-turns (faceNear) & pops enemy cleanly!
+  cast("KeyH"); step(15);
+  assert.ok(Math.abs(e.x - h.x) < 110, `瞬影拔刀斩应紧贴目标不吹远，dx=${Math.abs(e.x - h.x)}`);
 
-  // 衔接 崩山击 (KeyU) -> 落地接 怒气爆发 (KeyY) -> 跳起(KeyC)接空斩!
-  tap("KeyU"); step(28);
+  // Stage 4: 陨月跃斩 (KeyU) -> 落地秒接 绯刃乱舞 (KeyY) -> 跳起(KeyC)接空斩 -> 空中取消接剑风聚阵(KeyI)!
+  tap("KeyU"); step(26);
   cast("KeyY");
-  for (let i = 0; i < 60 && !(h.state === "swd_sweep" && h.stateTime >= 0.35); i++) step(1);
+  for (let i = 0; i < 60 && !(h.state === "swd_sweep" && h.stateTime >= 0.34); i++) step(1);
   assert.equal(h.state, "swd_sweep");
-  assert.ok(e.h > 6, `怒气爆发应把怪顶在空中，h=${e.h}`);
+  assert.ok(e.h > 6, `绯刃乱舞应把目标维持在空中，h=${e.h}`);
   tap("KeyC"); step(6);
-  assert.equal(h.state, "jump", `怒气爆发末段应支持 jumpCancel 追击，当前 state=${h.state}`);
-  tap("KeyJ"); step(10);
+  assert.equal(h.state, "jump", `绯刃乱舞末段应支持 jumpCancel 追击，当前 state=${h.state}`);
+  tap("KeyJ"); step(9);
+  assert.equal(h.state, "air_atk", "跳跃后应能立刻衔接空中斩");
+  // Air-attack cancel directly into Air 瞬影拔刀斩 (airOk: true)!
+  h.cds.swd_rush = 0;
+  cast("KeyH"); step(3);
+  assert.equal(h.state, "swd_rush", `空中斩应支持取消衔接空中瞬影拔刀斩，当前 state=${h.state}`);
+  step(18);
 
-  assert.ok(game.combo >= 8, `完整连招应流畅不断连，当前 combo=${game.combo}`);
+  assert.ok(game.combo >= 12, `完整绯刃连招应流畅不断连，当前 combo=${game.combo}`);
   const r0 = env.randCount;
   render();
   assert.equal(env.randCount, r0);
 
-  // 3. 嗜魂之手 (抓头 KeyG in WASD harness / KeyZ in DNF): 必触发 bloodHand 手绘血手+喷血特效且零 RNG 渲染
+  // 3. 锁刃瞬斩 (KeyG in WASD harness / KeyZ in DNF): 触发 bladeLock 60fps 锁刃牢笼+居合斩且零 RNG 渲染
   const h2 = fresh({ classId: "swordsman", dx: 36 });
   h2.mp = h2.maxMp;
   tap("KeyG");
   step(2);
-  assert.equal(h2.state, "grab", `嗜魂之手应进入 grab 状态，当前=${h2.state}`);
-  assert.ok(game.slashes.some((sl) => sl.kind === "bloodHand"), "嗜魂之手应生成 bloodHand 血手特效");
+  assert.equal(h2.state, "grab", `锁刃瞬斩应进入 grab 状态，当前=${h2.state}`);
+  assert.ok(game.slashes.some((sl) => sl.kind === "bladeLock"), "锁刃瞬斩应生成 bladeLock 剑气特效");
   step(32, () => {
     const rb = env.randCount;
     render();
-    assert.equal(env.randCount, rb, "bloodHand 渲染不应消耗 Math.random");
+    assert.equal(env.randCount, rb, "bladeLock 渲染不应消耗 Math.random");
   });
 });
 

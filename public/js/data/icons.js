@@ -1,6 +1,6 @@
 // Hand-painted 4x4 DNF Skill Icon Atlas mapping covering 100% of all 4 classes'
 // core, grab, basic attack, weapon, and relic skills (5 x 512x512 atlases = 80 bespoke tiles).
-export const ICON_ASSET_VER = "20261229e1";
+export const ICON_ASSET_VER = "20261229f1";
 
 export const SKILL_ICON_ATLASES = [
   "skills_swordsman",

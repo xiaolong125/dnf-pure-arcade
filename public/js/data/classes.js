@@ -4,9 +4,9 @@ export const CHAINS = { launcher: "talent", weapon: "weapon2" };
 // Speeds are px/s as [x, z]. `slots` are the class-fixed skills; weapon and relic come from `loadout`.
 export const CLASSES = {
   swordsman: {
-    name: "狂战士",
-    role: "狱血魔神 · 崩山怒气血爆",
-    tip: "血气三段斩 · 崩山击/怒气爆发 · 魔狱血刹破阵",
+    name: "绯刃剑豪",
+    role: "瞬影拔刀 · 绯月连斩流",
+    tip: "升龙→瞬影拔刀→陨月跃斩→绯刃乱舞→空斩无缝循环",
     accent: "#ff4757",
     accentBg: "rgba(108, 22, 34, 0.58)",
     atkIcon: "斩",

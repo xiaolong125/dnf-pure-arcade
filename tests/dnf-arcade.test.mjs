@@ -341,29 +341,29 @@ test("第三批终局玩法：地下城选图、深渊派对恶魔柱必掉史�
   render();
 });
 
-test("狂战士技能重制与角色技能语音引擎", async () => {
+test("绯刃剑豪技能重制与角色技能语音引擎", async () => {
   const { CLASSES } = await import("../public/js/data/classes.js");
   const { SKILLS } = await import("../public/js/data/skills.js");
   const { voice } = await import("../public/js/voice.js");
 
-  assert.equal(CLASSES.swordsman.name, "狂战士");
-  assert.equal(SKILLS.upper.name, "上挑");
-  assert.equal(SKILLS.swd_rush.name, "十字斩");
-  assert.equal(SKILLS.slam.name, "崩山击");
-  assert.equal(SKILLS.swd_sweep.name, "怒气爆发");
-  assert.equal(SKILLS.dash3.name, "崩山裂地斩");
-  assert.equal(SKILLS.whirl.name, "嗜魂封魔斩");
+  assert.equal(CLASSES.swordsman.name, "绯刃剑豪");
+  assert.equal(SKILLS.upper.name, "升龙破空斩");
+  assert.equal(SKILLS.swd_rush.name, "瞬影拔刀斩");
+  assert.equal(SKILLS.slam.name, "陨月跃斩");
+  assert.equal(SKILLS.swd_sweep.name, "绯刃乱舞");
+  assert.equal(SKILLS.dash3.name, "瞬影三连斩");
+  assert.equal(SKILLS.whirl.name, "剑风聚阵");
   assert.equal(SKILLS.blood_oath.name, "暴走");
-  assert.equal(SKILLS.awaken.name, "魔狱血刹");
+  assert.equal(SKILLS.awaken.name, "终焉·绯月剑域");
 
   voice.lastSkillAt = 0;
   const clip = voice.playSkill("swordsman", "slam");
-  assert.equal(clip, "swordsman_heavy", "崩山击应触发狂战士重击战吼音频");
+  assert.equal(clip, "swordsman_heavy", "陨月跃斩应触发剑士重击战吼音频");
   voice.lastSkillAt = 0;
   const rageClip = voice.playSkill("swordsman", "swd_sweep");
-  assert.equal(rageClip, "swordsman_rage", "怒气爆发应触发狂战士狂暴咆哮音频");
+  assert.equal(rageClip, "swordsman_rage", "绯刃乱舞应触发剑士狂暴咆哮音频");
   const awkClip = voice.playSkill("swordsman", "awaken", { isAwaken: true });
-  assert.equal(awkClip, "swordsman_awaken", "魔狱血刹应触发觉醒魔神咆哮音频");
+  assert.equal(awkClip, "swordsman_awaken", "终焉·绯月剑域应触发觉醒奥义音频");
 });
 
 test("正统 DNF 电脑键位：方向键移动，X 普攻、C 跳跃、Space 后跳，ASDFGH / QWERTY 释放全部技能", async () => {

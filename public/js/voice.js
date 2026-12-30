@@ -10,10 +10,10 @@ export const VOICE_CLIPS = [
 ];
 
 export const VOICE_META = {
-  swordsman_light:  { cls: "swordsman", name: "狂战士 · 轻击 / 上挑 / 十字斩", hint: "对应 DNF 鬼剑士 sm_atk / sm_upper.ogg" },
-  swordsman_heavy:  { cls: "swordsman", name: "狂战士 · 崩山击 / 血气之刃 / 大吸", hint: "对应 DNF 狂战士 sm_gorecross / sm_mountain.ogg" },
-  swordsman_rage:   { cls: "swordsman", name: "狂战士 · 怒气爆发 / 暴走 / 大崩", hint: "对应 DNF 狂战士 sm_frenzy / sm_outrage.ogg" },
-  swordsman_awaken: { cls: "swordsman", name: "狂战士 · 觉醒「魔狱血刹」", hint: "对应 DNF 狱血魔神 sm_extreme_overkill.ogg" },
+  swordsman_light:  { cls: "swordsman", name: "绯刃剑豪 · 轻击 / 升龙 / 瞬影拔刀", hint: "对应剑士轻击与起手技能呐喊" },
+  swordsman_heavy:  { cls: "swordsman", name: "绯刃剑豪 · 陨月跃斩 / 绯刃剑气 / 剑风聚阵", hint: "对应剑士重斩与聚怪技能呐喊" },
+  swordsman_rage:   { cls: "swordsman", name: "绯刃剑豪 · 绯刃乱舞 / 暴走 / 瞬影三连斩", hint: "对应剑士连舞与爆发技能呐喊" },
+  swordsman_awaken: { cls: "swordsman", name: "绯刃剑豪 · 觉醒「终焉·绯月剑域」", hint: "对应剑士觉醒奥义呐喊" },
   striker_light:    { cls: "striker",   name: "雷鸣拳皇 · 轻击 / 上勾 / 旋风踢", hint: "对应 DNF 格斗家 ft_atk / ft_upper.ogg" },
   striker_heavy:    { cls: "striker",   name: "雷鸣拳皇 · 寸拳 / 霸体冲撞 / 闪电之舞", hint: "对应 DNF 散打 ft_oneinch / ft_lightning.ogg" },
   striker_awaken:   { cls: "striker",   name: "雷鸣拳皇 · 觉醒「雷鸣极意」", hint: "对应 DNF 武神/武极 觉醒大招语音" },

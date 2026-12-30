@@ -20,26 +20,26 @@ const BLOOD = ["#ffe8ef", "#d80a28", "#6a0416", "#ff1c3c"];
 
 export const ATTACKS = {
   atk1: {
-    sprite: { phases: [[0.035, "prep1"], [0.14, "atk1"], [1, "rec1"]] }, lunge: 48, drag: 0.02,
-    start: [["sfx", "swing", 1.0], ["slash", "atk1"]],
-    hits: [{ from: 0.035, to: 0.14, reach: 54, zTol: 24, mult: 1.0, kbX: 32, juggleLift: 162, hitStop: 0.045, mpGain: 5 }],
-    cancelAt: 0.09, chain: true, recoverAt: 0.16, end: 0.23,
+    sprite: { phases: [[0.03, "prep1"], [0.13, "atk1"], [1, "rec1"]] }, lunge: 54, drag: 0.02,
+    start: [["sfx", "swing", 1.04], ["slash", "atk1"]],
+    hits: [{ from: 0.03, to: 0.13, reach: 56, zTol: 25, mult: 1.0, kbX: 24, juggleLift: 165, hitStop: 0.042, mpGain: 5 }],
+    cancelAt: 0.08, chain: true, recoverAt: 0.15, end: 0.21,
   },
   atk2: {
-    sprite: { phases: [[0.04, "prep2"], [0.15, "atk2"], [1, "rec2"]] }, lunge: 58, drag: 0.02,
-    start: [["sfx", "swing", 1.12], ["slash", "atk2"]],
-    hits: [{ from: 0.04, to: 0.15, reach: 58, zTol: 25, mult: 1.18, kbX: 38, juggleLift: 172, hitStop: 0.055, mpGain: 5 }],
-    cancelAt: 0.11, chain: true, recoverAt: 0.18, end: 0.26,
+    sprite: { phases: [[0.035, "prep2"], [0.14, "atk2"], [1, "rec2"]] }, lunge: 62, drag: 0.02,
+    start: [["sfx", "swing", 1.16], ["slash", "atk2"]],
+    hits: [{ from: 0.035, to: 0.14, reach: 60, zTol: 25, mult: 1.18, kbX: 28, juggleLift: 175, hitStop: 0.05, mpGain: 5 }],
+    cancelAt: 0.10, chain: true, recoverAt: 0.17, end: 0.24,
   },
   atk3: {
-    sprite: { phases: [[0.11, "windup"], [0.22, "slam"], [1, "rec1"]] }, lunge: 74, drag: 0.03,
-    start: [["sfx", "swing", 0.82]],
-    events: [{ at: 0.11, fx: [
+    sprite: { phases: [[0.10, "windup"], [0.21, "slam"], [1, "rec1"]] }, lunge: 78, drag: 0.03,
+    start: [["sfx", "swing", 0.86]],
+    events: [{ at: 0.10, fx: [
       ["sfx", "heavySlash"], ["slash", "cleave"], ["shock", 34, 34],
-      ["burst", 34, 12, 12, "#ff1e3c", 115, 240],
+      ["burst", 34, 14, 10, "#ff2450", 105, 220],
     ] }],
-    hits: [{ from: 0.11, to: 0.22, reach: 64, zTol: 26, mult: 1.62, kbX: 82, launch: 175, heavy: true, hitStop: 0.09, shake: 5, mpGain: 8 }],
-    cancelAt: 0.18, recoverAt: 0.25, end: 0.34,
+    hits: [{ from: 0.10, to: 0.21, reach: 64, zTol: 26, mult: 1.62, kbX: 60, launch: 172, heavy: true, hitStop: 0.08, shake: 4.5, mpGain: 8 }],
+    cancelAt: 0.17, recoverAt: 0.24, end: 0.32,
   },
 
   // ---- 雷鸣拳皇 4段极速连拳
@@ -136,61 +136,61 @@ export const ATTACKS = {
 
 export const SKILLS = {
   upper: {
-    name: "上挑", short: "上挑", icon: "挑", desc: "鬼剑士核心起手技，近身利落挑高浮空，可秒接普攻/跳斩/技能连招", cd: 1.4, mp: 6, color: "#ff9b42",
+    name: "升龙破空斩", short: "升龙", icon: "升", desc: "疾步纵斩拉出修长绯红月弧挑空起手，可秒接普攻、跳斩或瞬影拔刀斩", cd: 1.4, mp: 6, color: "#ff3864",
     sprite: "upper", drag: 0.04,
-    start: [["push", 72], ["sfx", "launch"], ["slash", "upper"]],
-    hits: [{ from: 0.03, to: 0.15, reach: 54, zTol: 24, mult: 1.25, kbX: 26, launch: 255, heavy: false, hitStop: 0.05, shake: 3.2 }],
-    jumpCancelAt: 0.13, // follow the launched target into an air juggle
-    cancelAt: 0.15, attackCancel: true, recoverAt: 0.20, end: 0.25,
+    start: [["push", 92], ["sfx", "launch"], ["slash", "skywardFang", 0.26]],
+    hits: [{ from: 0.03, to: 0.15, reach: 58, zTol: 26, mult: 1.25, kbX: 18, launch: 260, heavy: false, hitStop: 0.048, shake: 3.2 }],
+    jumpCancelAt: 0.12,
+    cancelAt: 0.14, attackCancel: true, recoverAt: 0.18, end: 0.24,
   },
   slam: {
-    name: "崩山击", short: "崩山", icon: "崩", desc: "低空前跃重砸炸出紧凑血池并垂直弹起浮空，落地即可衔接连招", cd: 4.5, mp: 18, color: "#ff2a4d",
-    sprite: { rise: "windup", fall: "slam" }, armor: true, ghosts: true, steerZ: 35,
-    start: [["push", 142], ["leap", 165], ["sfx", "jump"], ["popup", 62, "崩山击!", "#ff425e", 1.12]],
+    name: "陨月跃斩", short: "陨月", icon: "月", desc: "旋身化作绯月剑轮低空突进，重劈震出三道地裂剑光挑空破霸体，落地无缝衔接连招", cd: 4.5, mp: 18, color: "#ff2450",
+    sprite: { rise: "windup", fall: "slam" }, armor: true, ghosts: true, steerZ: 40,
+    start: [["push", 155], ["leap", 155], ["sfx", "jump"], ["slash", "crescentVault", 0.32], ["popup", 62, "陨月跃斩!", "#ff3864", 1.12]],
     land: {
       fx: [
-        ["stop"], ["sfx", "bloodBoom"], ["shake", 7.5], ["touchdown"], ["slash", "bloodMountain", 0.48],
-        ["burst", 30, 10, 20, "#d80a28", 135, 290], ["burst", 30, 6, 12, "#6e0416", 115, 240],
+        ["stop"], ["sfx", "heavySlash"], ["sfx", "bloodBoom"], ["shake", 7.0], ["touchdown"], ["slash", "crescentSlam", 0.40],
+        ["burst", 32, 10, 16, "#ff2450", 130, 260], ["burst", 32, 8, 8, "#ffeef5", 110, 210],
       ],
-      hit: { reach: 76, back: 20, zTol: 30, mult: 2.9, kbX: 48, launch: 225, heavy: true, breakArmor: true, hitStop: 0.10, shake: 7.5, status: { burn: 2.5 } },
+      hit: { reach: 80, back: 24, zTol: 32, mult: 2.85, kbX: 36, launch: 225, heavy: true, breakArmor: true, hitStop: 0.09, shake: 7.0, status: { burn: 2.5 } },
     },
-    linkAt: 0, jumpCancelAt: 0.42, cancelAt: 0.43, attackCancel: true, recoverAt: 0.45, end: 0.50,
+    linkAt: 0, jumpCancelAt: 0.40, cancelAt: 0.41, attackCancel: true, recoverAt: 0.44, end: 0.48,
   },
   dash3: {
-    name: "崩山裂地斩", short: "大崩", icon: "裂", desc: "紧凑三段血气突进斩，终结劈裂地面挑起血浪", cd: 5.5, mp: 20, color: "#ff3c5c",
+    name: "瞬影三连斩", short: "瞬斩", icon: "瞬", desc: "三段残影疾步穿刺连斩，收刀震出绯红裂空斩波", cd: 5.2, mp: 20, color: "#ff3c5c",
     sprite: "dash", armor: true, ghosts: true, drag: 0.02,
-    dash: { until: 0.42, speed: 235, steerZ: 45, trail: { chance: 0.55, fx: ["burst", -10, 24, 2, "#ff1e3c", 55, 85] } },
-    start: [["sfx", "swing", 1.25], ["slash", "dash"], ["popup", 62, "崩山裂地斩!", "#ff5e6c", 1.12]],
+    dash: { until: 0.40, speed: 245, steerZ: 48, trail: { chance: 0.6, fx: ["burst", -10, 24, 2, "#ff2450", 55, 85] } },
+    start: [["sfx", "swing", 1.25], ["slash", "dash"], ["popup", 62, "瞬影三连斩!", "#ff5e7a", 1.12]],
     events: [
-      { at: 0.14, fx: [["rehit"], ["turn"], ["sfx", "swing", 1.22], ["slash", "bloodCross", 0.30]] },
-      { at: 0.28, fx: [["rehit"], ["turn"], ["sfx", "slam"], ["shake", 7], ["slash", "bloodRupture", 0.46], ["shock", 42, 62], ["burst", 42, 10, 18, "#ff1e3c", 145, 260]] },
+      { at: 0.13, fx: [["rehit"], ["turn"], ["sfx", "swing", 1.28], ["slash", "phantomIaido", 0.28]] },
+      { at: 0.27, fx: [["rehit"], ["turn"], ["sfx", "heavySlash"], ["shake", 6.5], ["slash", "bloodRupture", 0.42], ["shock", 42, 58], ["burst", 42, 10, 16, "#ff2450", 140, 240]] },
     ],
     hits: [
-      { from: 0, to: 0.28, reach: 58, back: 14, zTol: 26, mult: 0.95, kbX: 52, hitStop: 0.032 },
-      { from: 0.28, to: 0.42, reach: 74, back: 16, zTol: 30, mult: 1.5, kbX: 78, launch: 215, heavy: true, breakArmor: true, hitStop: 0.08, status: { burn: 3 } },
+      { from: 0, to: 0.26, reach: 60, back: 16, zTol: 26, mult: 0.96, kbX: 44, hitStop: 0.032 },
+      { from: 0.27, to: 0.40, reach: 74, back: 18, zTol: 30, mult: 1.54, kbX: 68, launch: 215, heavy: true, breakArmor: true, hitStop: 0.075, status: { burn: 3 } },
     ],
-    cancelAt: 0.44, attackCancel: true, recoverAt: 0.47, end: 0.52,
+    jumpCancelAt: 0.41, cancelAt: 0.42, attackCancel: true, recoverAt: 0.45, end: 0.50,
   },
   awaken: {
-    name: "魔狱血刹", short: "血刹", icon: "煞", desc: "狱血魔神觉醒！魔狱血魔巨剑贯落血海，冲天血柱连环喷发", cd: 12.0, mp: 35, color: "#ff1c3c",
-    sprite: { first: "windup", until: 0.24, then: "slam" }, armor: true, invuln: 0.92, drag: 0,
-    start: [["stop"], ["dim", 0.62], ["sfx", "awaken"], ["shake", 6.5], ["slash", "bloodAwaken", 1.15], ["popup", 68, "魔狱血刹!!", "#ff3858", 1.35]],
+    name: "终焉·绯月剑域", short: "绯月", icon: "终", desc: "绯刃剑豪终极奥义！绯月降临，十四道次元居合斩线织成剑域同时碎裂爆发", cd: 12.0, mp: 35, color: "#ff1e4a",
+    sprite: { first: "windup", until: 0.24, then: "dash" }, armor: true, invuln: 0.92, ghosts: true, drag: 0,
+    start: [["stop"], ["dim", 0.64], ["sfx", "awaken"], ["shake", 6.0], ["slash", "finalEclipse", 1.12], ["popup", 68, "终焉·绯月剑域!!", "#ff3864", 1.35]],
     chargeUntil: 0.22,
-    events: [{ at: 0.24, fx: [["sfx", "bloodBoom"], ["shake", 10], ["flash", 0.20], ["shock", 80, 86], ["burst", 80, 16, 26, "#ff1838", 165, 240], ["pillars"]] }],
-    cancelAt: 0.64, recoverAt: 0.68, end: 0.74,
+    events: [{ at: 0.24, fx: [["sfx", "heavySlash"], ["sfx", "bloodBoom"], ["shake", 9.5], ["flash", 0.18], ["shock", 76, 86], ["burst", 76, 20, 24, "#ff2450", 165, 220], ["pillars"]] }],
+    cancelAt: 0.62, recoverAt: 0.66, end: 0.72,
   },
 
-  // ---- weapon arts (Berserker)
+  // ---- weapon arts (Crimson Blade)
   fire_wave: {
-    name: "血气之刃", short: "血刃", icon: "刃", cd: 6, mp: 22, color: "#ff3c52", desc: "凝结血气之剑连续穿刺引爆三道炽炎血刃，附带出血灼烧",
-    sprite: { cycle: ["windup", "slam"], every: 0.07 }, armor: true, drag: 0.02,
-    start: [["popup", 62, "血气之刃!", "#ff5c72", 1.1]],
+    name: "绯刃剑气", short: "剑气", icon: "刃", cd: 5.8, mp: 22, color: "#ff3864", desc: "三连高速突刺挥出贯穿全线的绯红月牙剑气，衔接流畅不断连",
+    sprite: { cycle: ["atk1", "dash"], every: 0.07 }, armor: true, drag: 0.02,
+    start: [["popup", 62, "绯刃剑气!", "#ff5c7a", 1.1]],
     events: [
-      { at: 0.12, fx: [["sfx", "swing", 0.92], ["slash", "bloodSwordThrust", 0.24], ["burst", 36, 30, 8, "#ff2244", 95, 110], ["projectile", "fireWave", { mult: 0.95, kbX: 46, hitStop: 0.03, status: { burn: 3 } }]] },
-      { at: 0.26, fx: [["sfx", "swing", 1.05], ["slash", "bloodSwordThrust", 0.24], ["burst", 36, 30, 8, "#ff2244", 95, 110], ["projectile", "fireWave", { mult: 0.95, kbX: 46, hitStop: 0.03, status: { burn: 3 } }]] },
-      { at: 0.42, fx: [["sfx", "slam"], ["slash", "bloodCross", 0.30], ["shake", 5], ["burst", 40, 30, 14, "#ff1e3c", 125, 150], ["projectile", "fireWave", { mult: 1.35, kbX: 92, launch: 175, heavy: true, hitStop: 0.06, status: { burn: 3 } }]] },
+      { at: 0.10, fx: [["sfx", "swing", 0.96], ["slash", "bloodSwordThrust", 0.24], ["burst", 36, 30, 8, "#ff2450", 95, 110], ["projectile", "fireWave", { mult: 0.98, kbX: 40, hitStop: 0.03, status: { burn: 3 } }]] },
+      { at: 0.24, fx: [["sfx", "swing", 1.08], ["slash", "bloodSwordThrust", 0.24], ["burst", 36, 30, 8, "#ff2450", 95, 110], ["projectile", "fireWave", { mult: 0.98, kbX: 40, hitStop: 0.03, status: { burn: 3 } }]] },
+      { at: 0.38, fx: [["sfx", "heavySlash"], ["slash", "phantomIaido", 0.30], ["shake", 5], ["burst", 40, 30, 12, "#ff2450", 120, 140], ["projectile", "fireWave", { mult: 1.40, kbX: 82, launch: 175, heavy: true, hitStop: 0.06, status: { burn: 3 } }]] },
     ],
-    linkAt: 0.45, cancelAt: 0.48, attackCancel: true, recoverAt: 0.54, end: 0.60,
+    linkAt: 0.42, cancelAt: 0.44, attackCancel: true, recoverAt: 0.50, end: 0.56,
   },
 
   // ---- 雷鸣拳皇 专属技能
@@ -472,23 +472,22 @@ export const SKILLS = {
     end: 0.28,
   },
 
-  // ---- relic skills, berserker (狂战士)
+  // ---- relic skills, crimson blade (绯刃剑豪)
   whirl: {
-    name: "嗜魂封魔斩", short: "大吸", icon: "吸", cd: 5, mp: 18, color: "#ff2a4d", desc: "剑锋前展开紧凑血气旋风四段强吸聚怪，收剑利落挑飞接连招",
-    sprite: { first: "windup", until: 0.44, then: "atk1" }, armor: true, drag: 0,
-    start: [["stop"], ["sfx", "portal"], ["slash", "bloodVortex", 0.62], ["popup", 62, "嗜魂封魔斩!", "#ff425e", 1.12]],
+    name: "剑风聚阵", short: "聚阵", icon: "风", cd: 5.0, mp: 18, color: "#ff2450", desc: "挥剑卷起三层螺旋绯刃剑风将四周敌人聚至剑锋前，瞬接横斩整齐挑空起手连招",
+    sprite: { first: "atk1", until: 0.18, then: "atk2" }, spin: 0.09, armor: true, drag: 0,
+    start: [["stop"], ["sfx", "portal"], ["slash", "bladeGale", 0.54], ["popup", 62, "剑风聚阵!", "#ff4268", 1.12]],
     events: [
-      { at: 0.06, fx: [["sfx", "swing", 0.88], ["burst", 46, 28, 8, "#ff1838", 90, 55]] },
-      { at: 0.16, fx: [["rehit"], ["sfx", "swing", 1.0], ["burst", 46, 28, 8, "#ff1838", 90, 55]] },
-      { at: 0.26, fx: [["rehit"], ["sfx", "swing", 1.12], ["burst", 46, 28, 10, "#ff2a4d", 95, 55]] },
-      { at: 0.36, fx: [["rehit"], ["sfx", "swing", 1.24], ["burst", 46, 28, 10, "#ff2a4d", 95, 55]] },
-      { at: 0.46, fx: [["rehit"], ["sfx", "heavySlash"], ["sfx", "bloodBoom"], ["shake", 7.5], ["slash", "bloodCross", 0.30], ["shock", 46, 56], ["burst", 46, 20, 18, "#ff1838", 140, 200]] },
+      { at: 0.05, fx: [["sfx", "swing", 0.94], ["burst", 42, 26, 6, "#ff2450", 85, 50]] },
+      { at: 0.15, fx: [["rehit"], ["sfx", "swing", 1.06], ["burst", 42, 26, 6, "#ffe8f0", 85, 50]] },
+      { at: 0.25, fx: [["rehit"], ["sfx", "swing", 1.18], ["burst", 42, 26, 8, "#ff2450", 90, 50]] },
+      { at: 0.36, fx: [["rehit"], ["sfx", "heavySlash"], ["shake", 6.5], ["shock", 42, 54], ["burst", 42, 22, 16, "#ff2450", 135, 190]] },
     ],
     hits: [
-      { from: 0.06, to: 0.42, radial: true, reach: 84, back: 28, zTol: 34, mult: 0.38, pull: 195, juggleLift: 85, hitStop: 0.02 },
-      { from: 0.46, to: 0.56, radial: true, reach: 82, back: 24, zTol: 34, mult: 1.55, kbX: 68, launch: 205, heavy: true, breakArmor: true, hitStop: 0.085, status: { burn: 2.5 } },
+      { from: 0.05, to: 0.34, radial: true, reach: 92, back: 36, zTol: 36, mult: 0.44, pull: 225, juggleLift: 95, hitStop: 0.02 },
+      { from: 0.36, to: 0.46, radial: true, reach: 84, back: 28, zTol: 34, mult: 1.52, kbX: 46, launch: 205, heavy: true, breakArmor: true, hitStop: 0.075, status: { burn: 2.5 } },
     ],
-    jumpCancelAt: 0.55, cancelAt: 0.56, attackCancel: true, recoverAt: 0.60, end: 0.66,
+    jumpCancelAt: 0.45, cancelAt: 0.46, attackCancel: true, recoverAt: 0.50, end: 0.55,
   },
   summon_bones: {
     name: "血魔召唤", short: "血魔", icon: "魔", cd: 14, mp: 25, color: "#ff5e7a", desc: "召来血骸战士助战 8 秒，并替你吸引敌人",
@@ -648,23 +647,24 @@ export const SKILLS = {
     end: 0.36,
   },
 
-  // ---- class skills (H)
+  // ---- class skills (H / S)
   swd_rush: {
-    name: "十字斩", short: "十字", icon: "十", cd: 4.2, mp: 12, color: "#ff1e3c", desc: "贴身横竖二连画出血红十字并推出短距血气波，微挑定身便于衔接普攻与技能",
-    sprite: { first: "atk1", until: 0.11, then: "atk2" }, armor: true, drag: 0.02,
-    start: [["push", 65], ["sfx", "crossSlash"], ["slash", "bloodCross", 0.32], ["popup", 62, "十字斩!", "#ff2e4c", 1.12]],
+    name: "瞬影拔刀斩", short: "拔刀", icon: "瞬", cd: 3.8, mp: 12, color: "#ff2450", desc: "残影疾闪穿身划出银红居合切线（空中亦可施放），延时引爆十字裂斩并推出月牙剑气",
+    sprite: { first: "dash", until: 0.13, then: "atk2" }, armor: true, ghosts: true, airOk: true, drag: 0.02,
+    dash: { until: 0.11, speed: 320, steerZ: 40, trail: { chance: 0.7, fx: ["burst", -8, 28, 2, "#ff2450", 50, 60] } },
+    start: [["sfx", "crossSlash"], ["slash", "phantomIaido", 0.34], ["popup", 62, "瞬影拔刀斩!", "#ff3864", 1.12]],
     events: [
-      { at: 0.11, fx: [
-        ["rehit"], ["sfx", "heavySlash"], ["shake", 4.2],
-        ["burst", 34, 30, 12, "#ff1838", 110, 140],
-        ["projectile", "bloodCrossWave", { mult: 0.95, kbX: 38, launch: 120, heavy: true, hitStop: 0.045, status: { burn: 2.5 } }],
+      { at: 0.13, fx: [
+        ["rehit"], ["faceNear"], ["sfx", "heavySlash"], ["shake", 4.5],
+        ["burst", 36, 30, 12, "#ff2450", 115, 130],
+        ["projectile", "bloodCrossWave", { mult: 0.95, kbX: 28, launch: 145, heavy: true, hitStop: 0.045, status: { burn: 2.5 } }],
       ] },
     ],
     hits: [
-      { from: 0.02, to: 0.10, reach: 58, back: 12, zTol: 24, mult: 0.92, kbX: 14, juggleLift: 145, hitStop: 0.04 },
-      { from: 0.11, to: 0.21, reach: 64, back: 12, zTol: 26, mult: 0.92, kbX: 34, launch: 135, heavy: true, hitStop: 0.055, status: { burn: 2.5 } },
+      { from: 0.01, to: 0.11, reach: 78, back: 24, zTol: 28, mult: 0.88, kbX: 8, juggleLift: 165, hitStop: 0.036 },
+      { from: 0.13, to: 0.22, reach: 86, back: 30, zTol: 28, mult: 1.05, kbX: 24, launch: 168, heavy: true, hitStop: 0.052, status: { burn: 2.5 } },
     ],
-    jumpCancelAt: 0.21, cancelAt: 0.22, attackCancel: true, recoverAt: 0.26, end: 0.34,
+    jumpCancelAt: 0.20, cancelAt: 0.21, attackCancel: true, recoverAt: 0.25, end: 0.32,
   },
   str_dive: {
     name: "天雷坠", short: "雷坠", icon: "坠", cd: 5.5, mp: 14, color: "#9be0ff", desc: "升龙后直接从空中带着雷电踏落，震起落点周围的敌人",
@@ -686,24 +686,24 @@ export const SKILLS = {
     end: 0.48,
   },
 
-  // ---- second weapon skills (Y) and the newer weapons, berserker (狂战士)
+  // ---- second weapon skills (Y / F) and the newer weapons, crimson blade (绯刃剑豪)
   swd_sweep: {
-    name: "怒气爆发", short: "怒气", icon: "怒", cd: 5.5, mp: 16, color: "#ff1c3c", desc: "脚下炸出紧凑沸腾血柱四段垂直顶空并破霸体，收招秒接上挑/跳斩/抓头连招",
-    sprite: { first: "windup", until: 0.09, then: "upper" }, armor: true, drag: 0,
-    start: [["stop"], ["sfx", "awaken"], ["popup", 62, "怒气爆发!!", "#ff2a4d", 1.18]],
+    name: "绯刃乱舞", short: "乱舞", icon: "舞", cd: 5.0, mp: 16, color: "#ff1e4a", desc: "踏步连出四道纵横绯红剑舞定身浮空并破霸体，收招秒接跳斩/升龙/锁刃连招",
+    sprite: { phases: [[0.12, "atk1"], [0.22, "atk2"], [0.32, "dash"], [1, "upper"]] }, armor: true, ghosts: true, drag: 0.03,
+    start: [["push", 56], ["sfx", "swing", 1.15], ["slash", "crimsonTempest", 0.46], ["popup", 62, "绯刃乱舞!!", "#ff2a55", 1.18]],
     events: [
-      { at: 0.09, fx: [["sfx", "bloodBoom"], ["shake", 7.5], ["slash", "outrageBreak", 0.50], ["shock", 0, 58], ["burst", 0, 14, 18, "#d80a28", 135, 240]] },
-      { at: 0.17, fx: [["rehit"], ["sfx", "slam"], ["shake", 5], ["burst", 0, 24, 12, "#7a0418", 130, 220]] },
-      { at: 0.25, fx: [["rehit"], ["sfx", "slam"], ["shake", 5], ["burst", 0, 30, 12, "#e60e30", 135, 220]] },
-      { at: 0.33, fx: [["rehit"], ["sfx", "bloodBoom"], ["shake", 7], ["shock", 0, 64], ["burst", 0, 34, 18, "#9e0620", 145, 220]] },
+      { at: 0.04, fx: [["sfx", "swing", 1.25], ["shake", 3.5], ["burst", 26, 30, 8, "#ff2450", 110, 140]] },
+      { at: 0.13, fx: [["rehit"], ["push", 42], ["sfx", "swing", 1.38], ["shake", 4.0], ["burst", 28, 32, 8, "#ffe8f0", 115, 140]] },
+      { at: 0.22, fx: [["rehit"], ["push", 38], ["sfx", "swing", 1.12], ["shake", 4.5], ["burst", 22, 28, 10, "#ff2450", 125, 150]] },
+      { at: 0.31, fx: [["rehit"], ["sfx", "heavySlash"], ["sfx", "bloodBoom"], ["shake", 6.8], ["shock", 20, 62], ["burst", 24, 34, 16, "#ff2450", 145, 210]] },
     ],
     hits: [
-      { from: 0.09, to: 0.16, radial: true, reach: 62, back: 62, zTol: 32, mult: 0.72, kbX: 12, launch: 205, heavy: true, breakArmor: true, hitStop: 0.032, shake: 5 },
-      { from: 0.17, to: 0.24, radial: true, reach: 64, back: 64, zTol: 32, mult: 0.72, kbX: 12, juggleLift: 175, hitStop: 0.028, shake: 4 },
-      { from: 0.25, to: 0.32, radial: true, reach: 64, back: 64, zTol: 32, mult: 0.74, kbX: 14, juggleLift: 185, hitStop: 0.028, shake: 4 },
-      { from: 0.33, to: 0.41, radial: true, reach: 66, back: 66, zTol: 34, mult: 1.02, kbX: 46, launch: 235, heavy: true, breakArmor: true, hitStop: 0.075, shake: 7, status: { burn: 3 } },
+      { from: 0.04, to: 0.12, radial: true, reach: 68, back: 46, zTol: 32, mult: 0.68, kbX: 10, launch: 195, heavy: true, breakArmor: true, hitStop: 0.028, shake: 4 },
+      { from: 0.13, to: 0.21, radial: true, reach: 70, back: 48, zTol: 32, mult: 0.68, kbX: 10, juggleLift: 178, hitStop: 0.026, shake: 4 },
+      { from: 0.22, to: 0.30, radial: true, reach: 72, back: 50, zTol: 32, mult: 0.76, kbX: 14, juggleLift: 185, hitStop: 0.028, shake: 4.5 },
+      { from: 0.31, to: 0.39, radial: true, reach: 70, back: 52, zTol: 34, mult: 1.14, kbX: 38, launch: 235, heavy: true, breakArmor: true, hitStop: 0.07, shake: 6.5, status: { burn: 3 } },
     ],
-    jumpCancelAt: 0.38, cancelAt: 0.40, attackCancel: true, recoverAt: 0.43, end: 0.48,
+    jumpCancelAt: 0.37, cancelAt: 0.39, attackCancel: true, recoverAt: 0.43, end: 0.48,
   },
   swd_stabs: {
     name: "嗜血狂斩", short: "狂斩", icon: "斩", cd: 5.2, mp: 16, color: "#ff5c78", desc: "开启双刀血气紧凑六连斩，连贯衔接后续技能",
@@ -711,10 +711,10 @@ export const SKILLS = {
     start: [["push", 56], ["sfx", "swing", 1.4], ["slash", "dash", 0.12], ["popup", 62, "嗜血狂斩!", "#ff6b85", 1.05]],
     events: [0.08, 0.15, 0.22, 0.29, 0.36].map((at, i) => ({ at, fx: [["rehit"], ["sfx", "swing", 1.35 + i * 0.06], ["slash", i === 4 ? "cleave" : "dash", i === 4 ? 0.2 : 0.12]] })),
     hits: [
-      { from: 0.02, to: 0.36, reach: 72, zTol: 24, mult: 0.42, kbX: 12, juggleLift: 150, hitStop: 0.02 },
-      { from: 0.36, to: 0.45, reach: 74, zTol: 26, mult: 1.35, kbX: 74, launch: 175, heavy: true, hitStop: 0.065 },
+      { from: 0.02, to: 0.36, reach: 72, zTol: 24, mult: 0.50, kbX: 12, juggleLift: 150, hitStop: 0.02 },
+      { from: 0.36, to: 0.44, reach: 74, zTol: 26, mult: 1.52, kbX: 74, launch: 175, heavy: true, hitStop: 0.065 },
     ],
-    linkAt: 0.44, cancelAt: 0.45, attackCancel: true, recoverAt: 0.48, end: 0.52,
+    linkAt: 0.43, cancelAt: 0.44, attackCancel: true, recoverAt: 0.47, end: 0.50,
   },
   swd_blaze: {
     name: "鲜血暴掠", short: "血爆", icon: "爆", cd: 7, mp: 20, color: "#ff2a4d", desc: "插剑入地引爆两侧沸腾血气熔岩火山，灼烧敌人",
@@ -734,9 +734,9 @@ export const SKILLS = {
     name: "极冰血斩", short: "冰斩", icon: "冰", cd: 5.5, mp: 18, color: "#8fdcff", desc: "挥出两道贯穿的极寒血气斩，减速 4 秒",
     sprite: { cycle: ["windup", "slam"], every: 0.10 }, armor: true, drag: 0.02,
     start: [["popup", 62, "极冰血斩!", "#bfefff", 1.05]],
-    events: [0.10, 0.30].map((at, i) => ({ at, fx: [["sfx", i ? "slam" : "swing"], ["shake", 2 + i * 3],
-      ["projectile", "frostWave", { mult: 1.25 + i * 0.35, kbX: 60 + i * 80, heavy: !!i, hitStop: 0.04, status: { slow: 4 } }]] })),
-    end: 0.46,
+    events: [0.10, 0.28].map((at, i) => ({ at, fx: [["sfx", i ? "slam" : "swing"], ["shake", 2 + i * 3],
+      ["projectile", "frostWave", { mult: 1.38 + i * 0.38, kbX: 60 + i * 80, heavy: !!i, hitStop: 0.04, status: { slow: 4 } }]] })),
+    cancelAt: 0.36, attackCancel: true, recoverAt: 0.40, end: 0.44,
   },
   swd_icicle: {
     name: "寒血地裂", short: "地裂", icon: "裂", cd: 7, mp: 20, color: "#bfefff", desc: "寒霜血棘沿地面一路喷涌，挑空并减速 4 秒",

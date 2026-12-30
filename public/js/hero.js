@@ -22,7 +22,7 @@ const DODGE_BASE_CD = 0.45; // Pure DNF Backstep (后跳) short CD (no stamina b
 const GRAB_BASE_CD = 5.0;
 const GRAB_MP_COST = 10;
 export const GRAB_INFO = {
-  swordsman: { name: "嗜魂之手", short: "嗜魂", color: "#e60e30", healPct: 0.08, mult: 1.55, shockPal: ["#ff2a50", "#b80622", "#4a0312", "#e60e30"] },
+  swordsman: { name: "锁刃瞬斩", short: "锁刃", color: "#ff2450", healPct: 0.08, mult: 1.55, shockPal: ["#ff3864", "#c8082a", "#4a0312", "#ff2450"] },
   striker:   { name: "旋风背摔", short: "背摔", color: "#ffd347", healPct: 0,    mult: 1.72, shockPal: ["#ffffff", "#ffd347", "#ff9b24", "#7ee8ff"] },
   ranger:    { name: "致命踏射", short: "踏射", color: "#ff6b35", healPct: 0,    mult: 1.68, shockPal: ["#fff4d6", "#ff6b35", "#ff2e4c", "#ffd347"] },
   mage:      { name: "暗影斗篷", short: "斗篷", color: "#c084fc", healPct: 0,    mult: 1.62, shockPal: ["#ffffff", "#c084fc", "#7c3aed", "#7ee8ff"] },
@@ -80,7 +80,7 @@ function tryGrab(ix) {
   }
   sfx.grab();
   voice.playSkill(h.classId, "grab", { audioCtx: sfx.ctx, audioOut: sfx.out });
-  if (h.classId === "swordsman") spawnSlash(h, "bloodHand", isBoss ? 0.44 : 0.50);
+  if (h.classId === "swordsman") spawnSlash(h, "bladeLock", isBoss ? 0.44 : 0.50);
   burstParticles(target.x, target.z, 28, 16, info.color, 125, 90);
   addPopup(h.x, h.z - 64, `${info.name}!`, info.color, 1.18);
   if (h.grabWasArmor) {
@@ -104,6 +104,7 @@ const EFFECTS = {
   touchdown: () => landHero(),
   rehit: (h) => h.hitIds.clear(),
   turn: (h, ix) => { if (ix !== 0) { const s = Math.sign(ix); h.facing = s; h.vx = Math.abs(h.vx) * s; } },
+  faceNear: (h, ix) => { if (ix !== 0) h.facing = Math.sign(ix); else faceFoe(h); },
   pillars: (h) => spawnPillars(h.pillars),
   projectile: (h, kind, opts) => spawnProjectile(kind, opts, 1),
   backProjectile: (h, kind, opts) => spawnProjectile(kind, opts, -1),
@@ -134,7 +135,7 @@ const EFFECTS = {
 };
 
 function runFx(list, ix) {
-  for (const [name, ...args] of list) EFFECTS[name](game.hero, ...(name === "turn" ? [ix] : args));
+  for (const [name, ...args] of list) EFFECTS[name](game.hero, ...(name === "turn" || name === "faceNear" ? [ix] : args));
 }
 
 function startHeroState(st) {
@@ -149,7 +150,7 @@ function startHeroState(st) {
 }
 
 const AWAKEN_SUBS = {
-  swordsman: "EXTREME OVERKILL · 魔狱血刹",
+  swordsman: "FINAL ECLIPSE · 终焉绯月剑域",
   striker: "THUNDER EMPEROR AWAKENING",
   ranger: "CRIMSON REAPER AWAKENING",
   mage: "ASTRAL METEOR AWAKENING",
@@ -295,7 +296,10 @@ function landHero() {
 const SLOT_PRIORITY = ["awaken", "weapon", "weapon2", "relic", "launcher", "talent"];
 function tryStartSkill(ix) {
   const h = game.hero;
-  return SLOT_PRIORITY.some((slot) => (h.h <= 4 || ACTIONS[h.slots[activeSlot(h, slot)]].land) && consumeSkill(slot, ix));
+  return SLOT_PRIORITY.some((slot) => {
+    const act = ACTIONS[h.slots[activeSlot(h, slot)]];
+    return (h.h <= 4 || act?.land || act?.airOk) && consumeSkill(slot, ix);
+  });
 }
 
 function spawnPillars(count) {
@@ -674,8 +678,8 @@ export function updateHero(dt) {
     else h.vx *= Math.pow(0.25, dt);
     h.vz = iz * 60;
     if (h.state === "air_atk" && h.stateTime >= cls.air.dur) h.state = "jump";
-    if (h.state === "jump" && tryStartSkill(ix)) {
-      // air-capable follow-up skill
+    if ((h.state === "jump" || (h.state === "air_atk" && h.stateTime >= 0.10)) && tryStartSkill(ix)) {
+      // air-capable follow-up skill (can cancel directly out of mid-air slash!)
     } else if (h.state === "jump" && h.airSwings < cls.air.maxSwings && wantAttack()) {
       h.airSwings += 1;
       h.state = "air_atk";

@@ -775,7 +775,7 @@ export function renderHUD() {
   const isDnf = settings.keyScheme === "dnf";
   const slots = [];
   const GRAB_META = {
-    swordsman: { label: "嗜魂", col: "#ff3858" },
+    swordsman: { label: "锁刃", col: "#ff2450" },
     striker:   { label: "背摔", col: "#ffd347" },
     ranger:    { label: "踏射", col: "#ff6b35" },
     mage:      { label: "斗篷", col: "#c084fc" },
