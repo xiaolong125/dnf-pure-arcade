@@ -101,6 +101,34 @@ export function spawnBossPartDebris(sprite, x, z, h = 58, dir = 1, glow = "#ff78
   });
 }
 
+// Kick nearby resting or airborne debris pieces into the air when shocks/slams/awakenings explode nearby.
+// 100% deterministic (never calls Math.random).
+export function impulseDebris(x, z, radius = 84, power = 1.0) {
+  if (!Array.isArray(game.debris) || game.debris.length === 0) return 0;
+  const r = Math.max(20, radius);
+  const pwr = Math.max(0.25, Math.min(2.0, power));
+  let kicked = 0;
+  for (let i = 0; i < game.debris.length; i++) {
+    const d = game.debris[i];
+    const dx = d.x - x;
+    const dz = (d.z - z) * 1.45;
+    const dist = Math.hypot(dx, dz);
+    if (dist > r) continue;
+    const falloff = 1 - dist / r;
+    const dirX = dist > 2 ? dx / dist : ((i % 2 === 0) ? 1 : -1);
+    const dirZ = dist > 2 ? dz / dist : ((i % 3) - 1) * 0.35;
+    d.resting = false;
+    d.bounces = 0;
+    d.vx += dirX * (95 + 65 * falloff) * pwr;
+    d.vz += dirZ * 26 * falloff * pwr;
+    d.vh = Math.min(d.vh, -(115 + 105 * falloff) * pwr);
+    d.vrot = dirX * (7.5 + 5.5 * falloff) * pwr;
+    if (d.h < 2) d.h = 2;
+    kicked++;
+  }
+  return kicked;
+}
+
 export function updateDebris(dt, room) {
   if (!Array.isArray(game.debris) || game.debris.length === 0) return;
   const maxW = (room?.width || 560) - 18;

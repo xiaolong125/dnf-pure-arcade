@@ -2,12 +2,13 @@ import { loadAllAssets } from "./assets.js";
 import { sfx } from "./audio.js";
 import { bgm } from "./bgm.js";
 import { H, STEP, W } from "./config.js";
+import { joinCoopRoom, tickCoop } from "./coop.js";
 import { DIFFICULTIES, currentDifficulty } from "./data/difficulty.js";
 import { ROOMS } from "./data/rooms.js";
 import { applyLoadout } from "./equipment.js";
 import { buffer, resetJoy, syncTouchUI, updateBgmBtn, updateMuteBtn } from "./input.js";
 import { closeMenu, openMenu, toggleMenu } from "./menu.js";
-import { render } from "./render.js";
+import { heroFrame, render } from "./render.js";
 import { currentClassId, loadSave, writeSave } from "./save.js";
 import { syncScreen } from "./screen.js";
 import { game } from "./state.js";
@@ -47,6 +48,7 @@ function loop(ts) {
   acc += dt;
   while (acc >= STEP) {
     tick(STEP);
+    tickCoop(STEP, game.hero ? heroFrame(game.hero) : "idle0");
     acc -= STEP;
   }
   syncBgm();
@@ -233,6 +235,17 @@ window.addEventListener("error", () => { game.errorCount += 1; });
 
 const URL_PARAMS = new URLSearchParams(globalThis.location?.search || "");
 game.debugHitbox = URL_PARAMS.get("hitbox") === "1";
+
+// Register PWA Service Worker for instant cached reload & offline play (HTTP/HTTPS only)
+if (typeof location !== "undefined" && location?.protocol?.startsWith("http") && typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
+}
+
+// Auto-join P2P co-op room if opened from an invite link (?room=XXXX)
+const INVITE_ROOM = URL_PARAMS.get("room");
+if (INVITE_ROOM) {
+  joinCoopRoom(INVITE_ROOM).catch(() => {});
+}
 
 if (URL_PARAMS.get("debug") === "1") {
   window.__GAME_DEBUG__ = {

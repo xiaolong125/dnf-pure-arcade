@@ -7,6 +7,66 @@ import { ctx, linearGrad, radialGrad, setSmooth } from "./screen.js";
 import { game } from "./state.js";
 
 const MAX_DYNAMIC_LIGHTS = 14;
+const MIST_CELLS = 32;
+const mistVel = new Float32Array(MIST_CELLS);
+const mistLift = new Float32Array(MIST_CELLS);
+const mistNextVel = new Float32Array(MIST_CELLS);
+const mistNextLift = new Float32Array(MIST_CELLS);
+
+// Inject a localized combat/movement impulse into the 2.5D ground mist advection field (100% deterministic)
+export function disturbMist(wx, wz, vx = 0, power = 0.8) {
+  if (!Number.isFinite(wx)) return;
+  const sx = wx - (game.camX || 0);
+  const norm = sx / Math.max(1, W);
+  const center = norm * MIST_CELLS;
+  const p = Math.max(0.1, Math.min(2.2, power));
+  for (let i = 0; i < MIST_CELLS; i++) {
+    const d = (i + 0.5) - center;
+    const g = Math.exp(-(d * d) / 4.2);
+    if (g < 0.03) continue;
+    const pushDir = Math.abs(vx) > 8 ? Math.sign(vx) : (d >= 0 ? 1 : -1);
+    mistVel[i] = Math.max(-2.4, Math.min(2.4, mistVel[i] + pushDir * g * p * 0.95));
+    mistLift[i] = Math.max(-1.6, Math.min(2.2, mistLift[i] + g * p * 1.1));
+  }
+}
+
+// Semi-Lagrangian 1D advection + viscous damping so combat slashes, sprints & shockwaves part and swirl floor fog
+export function updateMist(dt) {
+  if (!Number.isFinite(dt) || dt <= 0) return;
+  const h = game.hero;
+  if (h && (h.state === "run" || h.state === "dodge") && h.h < 22) {
+    const speed = Math.abs(h.vx || 0);
+    if (h.sprinting || h.state === "dodge" || speed > 80) {
+      disturbMist(h.x, h.z, h.vx || h.facing * 90, (h.sprinting || h.state === "dodge") ? 0.28 : 0.12);
+    }
+  }
+  const damp = Math.pow(0.09, dt);
+  for (let i = 0; i < MIST_CELLS; i++) {
+    const prevIdx = Math.max(0, Math.min(MIST_CELLS - 1, i - mistVel[i] * dt * 5.5));
+    const i0 = Math.floor(prevIdx);
+    const i1 = Math.min(MIST_CELLS - 1, i0 + 1);
+    const frac = prevIdx - i0;
+    const advV = mistVel[i0] * (1 - frac) + mistVel[i1] * frac;
+    const advL = mistLift[i0] * (1 - frac) + mistLift[i1] * frac;
+    const leftV = mistVel[Math.max(0, i - 1)], rightV = mistVel[Math.min(MIST_CELLS - 1, i + 1)];
+    const leftL = mistLift[Math.max(0, i - 1)], rightL = mistLift[Math.min(MIST_CELLS - 1, i + 1)];
+    mistNextVel[i] = (advV * 0.72 + (leftV + rightV) * 0.14) * damp;
+    mistNextLift[i] = (advL * 0.72 + (leftL + rightL) * 0.14) * damp;
+  }
+  mistVel.set(mistNextVel);
+  mistLift.set(mistNextLift);
+}
+
+export function resetMist() {
+  mistVel.fill(0);
+  mistLift.fill(0);
+}
+
+export function mistEnergy() {
+  let e = 0;
+  for (let i = 0; i < MIST_CELLS; i++) e += Math.abs(mistVel[i]) + Math.abs(mistLift[i]);
+  return e;
+}
 
 function pushDyn(list, x, z, r, strength, color, tintKey = "gold") {
   if (list.length >= MAX_DYNAMIC_LIGHTS || strength <= 0.05) return;
@@ -157,32 +217,41 @@ export function renderCombatFloorLights(dynLights, visW = W) {
   ctx.restore();
 }
 
-// Deterministic slow-rolling translucent ground mist along the rear floor border (hd2d-presentation.md §6)
+// Deterministic interactive ground mist along the rear floor border (parts & swirls around sprints, slashes & blasts)
 export function renderGroundMist(room, plateKey, visW = W) {
   const cfg = PLATE_LIGHTING[plateKey] || PLATE_LIGHTING.plate;
   if (!cfg.mist) return;
   const { color, y, h, speed } = cfg.mist;
   const t = game.time;
   ctx.save();
-  // Two counter-drifting soft mist ribbons for organic depth without noise jitter
+  // Two counter-drifting soft mist ribbons coupled to the advected combat mist velocity field
   for (let layer = 0; layer < 2; layer++) {
     const parallax = layer === 0 ? 0.62 : 0.84;
     const drift = t * speed * (layer === 0 ? 1 : -0.72) - game.camX * parallax;
-    const span = 180;
+    const span = 140;
     const start = Math.floor((-drift - span) / span) * span;
     const ly = y + layer * 14;
     const lh = h + layer * 10;
     for (let wx = start; wx < -drift + visW + span; wx += span) {
-      const sx = wx + drift;
-      const pulse = 0.72 + 0.28 * Math.sin(t * 0.55 + wx * 0.02 + layer * 2.1);
+      const baseSx = wx + drift;
+      const cellIdx = Math.max(0, Math.min(MIST_CELLS - 1, Math.floor(((baseSx + span * 0.5) / Math.max(1, visW)) * MIST_CELLS)));
+      const vel = mistVel[cellIdx] || 0;
+      const lift = mistLift[cellIdx] || 0;
+      const sx = baseSx + vel * (layer === 0 ? 16 : 24);
+      const cy = ly + lh * 0.5 - lift * (layer === 0 ? 8 : 13);
+      const stretchX = 1 + Math.min(0.45, Math.abs(vel) * 0.22);
+      const stretchY = 1 + Math.min(0.45, Math.abs(lift) * 0.25);
+      const pulse = (0.72 + 0.28 * Math.sin(t * 0.55 + wx * 0.02 + layer * 2.1)) * Math.max(0.35, 1 - Math.abs(lift) * 0.22);
       ctx.globalAlpha = pulse;
-      ctx.fillStyle = radialGrad(sx + span * 0.5, ly + lh * 0.5, 4, sx + span * 0.5, ly + lh * 0.5, span * 0.68, [
+      const rx = span * 0.66 * stretchX;
+      const ry = lh * 0.54 * stretchY;
+      ctx.fillStyle = radialGrad(sx + span * 0.5, cy, 4, sx + span * 0.5, cy, rx, [
         [0, color],
         [0.65, color],
         [1, "rgba(0,0,0,0)"],
       ], color);
       ctx.beginPath();
-      ctx.ellipse(sx + span * 0.5, ly + lh * 0.5, span * 0.68, lh * 0.55, 0, 0, Math.PI * 2);
+      ctx.ellipse(sx + span * 0.5, cy, rx, ry, vel * 0.08, 0, Math.PI * 2);
       ctx.fill();
     }
   }

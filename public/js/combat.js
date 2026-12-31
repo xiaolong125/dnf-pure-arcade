@@ -1,5 +1,6 @@
 import { sfx } from "./audio.js";
 import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
+import { broadcastCoopHit } from "./coop.js";
 import { CLASSES } from "./data/classes.js";
 import { currentDifficulty } from "./data/difficulty.js";
 import { RARITY } from "./data/items.js";
@@ -8,6 +9,7 @@ import { spawnBossPartDebris, spawnPropDebris } from "./debris.js";
 import { applyLoadout } from "./equipment.js";
 import { addCallout, addPopup, addShake, burstParticles, registerCombo, spawnImpact, spawnPickup, spawnShock } from "./fx.js";
 import { allClassItems, rollLoot } from "./loot.js";
+import { triggerChromatic, triggerWorldShock } from "./postfx.js";
 import { gainExp, grantCard } from "./progress.js";
 import { writeSave } from "./save.js";
 import { game } from "./state.js";
@@ -81,8 +83,10 @@ export function strikeEnemy(e, opts, dir) {
       if (part.hp <= 0) {
         part.broken = true;
         spawnBossPartDebris(part.sprite, e.x + e.facing * part.offX, e.z, part.offY, dir, part.glow);
-        sfx.slam();
+        sfx.slam(e.x);
         addShake(7.8);
+        game.camZoomPunch = Math.max(game.camZoomPunch || 0, 0.085);
+        triggerWorldShock(e.x, e.z - 28, 1.15, 0.52, 0.38);
         game.hitStop = Math.max(game.hitStop, 0.08);
         const pal = e.type === "frost_boss"
           ? ["#ffffff", "#7ce8ff", "#3d9cff", "#d6f8ff"]
@@ -116,8 +120,10 @@ export function strikeEnemy(e, opts, dir) {
       e.superArmor = false;
       e.telegraph = null;
       e.vx = 0; e.vz = 0;
-      sfx.slam();
+      sfx.slam(e.x);
       addShake(8.5);
+      game.camZoomPunch = Math.max(game.camZoomPunch || 0, 0.095);
+      triggerWorldShock(e.x, e.z - 26, 1.25, 0.56, 0.40);
       game.hitStop = Math.max(game.hitStop, 0.09);
       if (game.slowMoTimer <= 0) { game.slowMoTimer = 0.26; game.timeScale = 0.42; }
       addPopup(e.x, e.z - e.h - 82, "失衡破防!! 伤害+30%", "#ffd347", 1.32);
@@ -171,6 +177,7 @@ export function strikeEnemy(e, opts, dir) {
   }
 
   const fxColor = crit ? "#ffd347" : (!opts.ally && (hero.enchant?.color || hero.vfxColor)) || CLASSES[hero.classId].look?.spark || "#ff5263";
+  if (!opts.ally) broadcastCoopHit(e, dmg, fxColor);
   burstParticles(e.x - dir * 6, e.z, e.h + 26, opts.heavy ? 12 : 6, fxColor, opts.heavy ? 135 : 95);
   spawnImpact(e.x - dir * 6, e.z, e.h + 28, dir, fxColor, !!opts.heavy || crit);
 
@@ -236,7 +243,12 @@ export function impactFeedback(results, opts, dir) {
   game.hitStop = Math.max(game.hitStop, Math.min(0.16, stop));
   addShake(opts.shake || (opts.heavy ? 5.5 : 2.6));
   game.kickX = -dir * (opts.heavy ? 6 : 2.5);
-  sfx.hit(!!opts.heavy, crit);
+  if (crit || opts.heavy) {
+    triggerChromatic(crit ? 0.48 : 0.24);
+    if (crit) game.camZoomPunch = Math.max(game.camZoomPunch || 0, 0.032);
+  }
+  const hitX = game.lastTarget?.x ?? game.hero?.x ?? null;
+  sfx.hit(!!opts.heavy, crit, hitX);
 }
 
 const goldMul = () => (1 + (game.hero?.mods?.gold || 0)) * currentDifficulty(game.progress).rewardMul;
@@ -582,6 +594,8 @@ export function damageHero(amount, fromX, knockX = 95, knockUp = 0, attacker = n
   game.hitsTaken += 1;
   game.combo = 0;
   sfx.hurt();
+  sfx.pulseMuffle(0.22, 820);
+  triggerChromatic(0.68);
   addShake(4.8);
   game.hitStop = Math.max(game.hitStop, 0.055);
   addPopup(hero.x, hero.z - hero.h - 52, `-${amount}`, "#ff4757", 1.15);

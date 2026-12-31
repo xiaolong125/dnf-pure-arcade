@@ -435,17 +435,23 @@ export function renderHUD() {
       const rx = ox + rm.grid.gx * sx;
       const ry = oy + rm.grid.gy * sy;
       const isCur = idx === game.roomIdx;
-      const cleared = game.clearedRooms?.has?.(rm.key) || (idx < game.roomIdx && !rm.sideRoom);
+      const cleared = rm.labyrinth
+        ? (game.clearedRooms?.has?.(rm.key) || !!rm.safe)
+        : (game.clearedRooms?.has?.(rm.key) || (idx < game.roomIdx && !rm.sideRoom));
       roundRectPath(rx, ry, cw, ch, 2);
       ctx.fillStyle = isCur
-        ? (area === 2 ? "#2e7cf6" : "#d93446")
+        ? (area === 2 ? "#2e7cf6" : area === 4 ? "#d97706" : "#d93446")
         : cleared
           ? "#2f7a52"
-          : rm.sideRoom === "treasure"
-            ? "#5c4318"
-            : rm.sideRoom === "elite"
-              ? "#4a1e5c"
-              : "#211c30";
+          : rm.boss
+            ? "#5c1624"
+            : rm.tileType === "shrine"
+              ? "#164e38"
+              : rm.sideRoom === "treasure"
+                ? "#5c4318"
+                : (rm.sideRoom === "elite" || rm.tileType === "elite")
+                  ? "#4a1e5c"
+                  : "#211c30";
       ctx.fill();
       ctx.lineWidth = isCur ? 1.05 : 0.6;
       ctx.strokeStyle = isCur ? "#ffd347" : rm.sideRoom === "treasure" ? "#ffd347" : rm.sideRoom === "elite" ? "#e879f9" : "#5e5078";
@@ -1356,13 +1362,24 @@ export function renderOverlay() {
         const box = VICTORY_LAYOUT.cards[i];
         const card = vc.cards[i];
         const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
-        const flipScale = card.flipped ? Math.max(0.08, Math.abs(Math.cos((1 - card.flipT) * Math.PI))) : 1;
+        const flipScale = card.flipped ? Math.max(0.06, Math.abs(Math.cos((1 - card.flipT) * Math.PI))) : 1;
         const showFront = card.flipped && card.flipT >= 0.5;
+        // Spring overshoot scale upon revealing front face
+        const revealP = showFront ? Math.min(1, (card.flipT - 0.5) * 2) : 0;
+        const popY = showFront ? 1 + Math.sin(revealP * Math.PI) * 0.14 : (card.flipped ? 1 + Math.sin(card.flipT * Math.PI) * 0.08 : 1);
         const hoverPulse = !card.flipped && (vc.freeLeft > 0 || canPayBonus) ? Math.sin(game.time * 5 + i) * 1.4 : 0;
 
         ctx.save();
         ctx.translate(cx, cy + hoverPulse);
-        ctx.scale(flipScale, 1);
+        if (showFront && revealP < 0.95) {
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = (1 - revealP) * 0.62;
+          ctx.fillStyle = radialGrad(0, 0, 4, 0, 0, box.w * 0.85, [[0, "#ffffff"], [0.45, card.color], [1, "rgba(0,0,0,0)"]], card.color);
+          ctx.beginPath(); ctx.arc(0, 0, box.w * 0.85, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+        ctx.scale(flipScale * popY, popY);
         const rx = -box.w / 2, ry = -box.h / 2;
         if (showFront) {
           drawDnfPanel(rx, ry, box.w, box.h, {
@@ -1371,6 +1388,19 @@ export function renderOverlay() {
             fillBot: "rgba(16, 11, 28, 0.98)",
             r: 5, lineWidth: 1.3,
           });
+          // Diagonal metallic sweep sheen across newly flipped reward card
+          if (revealP > 0.05 && revealP < 0.92) {
+            ctx.save();
+            roundRectPath(rx, ry, box.w, box.h, 5);
+            ctx.clip();
+            const sweepX = rx - 20 + revealP * (box.w + 48);
+            ctx.fillStyle = "rgba(255, 250, 224, 0.34)";
+            ctx.beginPath();
+            ctx.moveTo(sweepX, ry); ctx.lineTo(sweepX + 16, ry);
+            ctx.lineTo(sweepX - 4, ry + box.h); ctx.lineTo(sweepX - 20, ry + box.h);
+            ctx.closePath(); ctx.fill();
+            ctx.restore();
+          }
           ctx.fillStyle = card.color;
           ctx.font = monoFont(7.2, true);
           ctx.fillText("★ REWARD ★", 0, ry + 16);

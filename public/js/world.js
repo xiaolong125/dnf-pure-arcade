@@ -13,7 +13,10 @@ import { addCallout, addPopup, addShake, burstParticles, registerCombo, spawnImp
 import { updateHero } from "./hero.js";
 import { updateHints } from "./hints.js";
 import { tickBuffers } from "./input.js";
+import { mountLabyrinthRooms } from "./labyrinth.js";
+import { resetMist, updateMist } from "./lighting.js";
 import { classEpicWeapon, collectLoot, rollBossClearDrop, rollLoot } from "./loot.js";
+import { resetPostFx, triggerWorldShock } from "./postfx.js";
 import { MAX_FORGE, MAX_POTS, MAX_TOKENS, START_POTS, START_TOKENS } from "./progress.js";
 import { updateProjectiles } from "./projectiles.js";
 import { currentClassId, hasProgress, switchClass, writeSave } from "./save.js";
@@ -291,14 +294,25 @@ export function loadRoom(idx) {
   game.camX = 0;
   game.camLead = 0;
   game.camZoom = roomBaseZoom(r);
+  game.camZoomPunch = 0;
+  game.camFocus = null;
+  resetMist();
+  resetPostFx();
   game.hitboxFlashes = [];
   // Entering any safe room automatically restores HP/MP like a DNF town / fairy room
   if (r.safe) refill(game.hero);
   game.bannerText = r.boss ? "WARNING · 领主降临" : r.name;
   game.bannerSub = r.sub;
   game.bannerTimer = 2.4;
-  if (r.boss) sfx.bossRoar();
   if (!alreadyCleared) spawnWave(0);
+  if (r.boss) {
+    const boss = game.enemies.find((e) => e.type === "boss" || e.type === "frost_boss");
+    sfx.bossRoar(boss?.x ?? null);
+    if (boss && !alreadyCleared) {
+      game.camFocus = { x: boss.x, zoom: 0.96, timer: 1.25, dur: 1.25 };
+      triggerWorldShock(boss.x, boss.z - 36, 0.95, 0.46, 0.44);
+    }
+  }
 }
 
 export function spawnWave(wIdx) {
@@ -550,6 +564,7 @@ export function travelTo(key) {
   if (idx < 0) return;
   game.hellMode = false;
   game.tower = null;
+  game.labyrinth = null;
   loadRoom(idx);
   if (ROOMS[idx].anvil) {
     game.hero.x = ROOMS[idx].anvil.x - 32;
@@ -577,6 +592,7 @@ export function launchDungeon(area = 1, hell = false) {
   game.hellMode = !!hell;
   game.hellCleared = false;
   game.tower = null;
+  game.labyrinth = null;
   game.tokens = START_TOKENS;
   refill(game.hero);
   const startKey = area === 2 ? "frost_hall" : "corridor";
@@ -632,6 +648,7 @@ export function startTower(startFloor = 1) {
   if (idx < 0) return false;
   game.mode = "play";
   game.hellMode = false;
+  game.labyrinth = null;
   game.tokens = START_TOKENS;
   refill(game.hero);
   loadRoom(idx);
@@ -639,6 +656,26 @@ export function startTower(startFloor = 1) {
   sfx.portal();
   writeSave();
   return true;
+}
+
+export function startLabyrinth(seed = null) {
+  const useSeed = seed !== null && Number.isFinite(Number(seed))
+    ? Math.max(1, Math.floor(Math.abs(Number(seed))))
+    : Math.floor(1000 + Math.random() * 89999);
+  const plan = mountLabyrinthRooms(ROOMS, useSeed);
+  game.mode = "play";
+  game.hellMode = false;
+  game.tower = null;
+  game.labyrinth = { seed: plan.seed, theme: plan.theme, affix: plan.affix, count: plan.rooms.length };
+  game.visitedRooms = new Set();
+  game.clearedRooms = new Set();
+  game.tokens = START_TOKENS;
+  refill(game.hero);
+  loadRoom(plan.startIdx);
+  addCallout("WFC!", `${plan.theme.name} · ${plan.affix.name} (${plan.rooms.length}房)`, "#f59e0b");
+  sfx.portal();
+  writeSave();
+  return plan;
 }
 
 function updateWorldEffects(dt) {
@@ -851,17 +888,30 @@ function updateWorldEffects(dt) {
   }
 
   const baseZoom = roomBaseZoom(r);
-  const punchZoom = (game.dimAlpha > 0.1 || game.slowMoTimer > 0) ? 0.065 : 0;
-  const targetZoom = Math.min(1, baseZoom + punchZoom);
-  game.camZoom += (targetZoom - (game.camZoom || baseZoom)) * Math.min(1, dt * 5.2);
+  if (game.camZoomPunch > 0) game.camZoomPunch = Math.max(0, game.camZoomPunch - dt * 0.28);
+  // Boss intro / dramatic camera focus yields immediately once player moves or acts
+  if (game.camFocus) {
+    game.camFocus.timer -= dt;
+    if (game.camFocus.timer <= 0 || (h.state !== "idle" && game.camFocus.timer < game.camFocus.dur - 0.18)) {
+      game.camFocus = null;
+    }
+  }
+  const punchZoom = (game.dimAlpha > 0.1 ? 0.085 : 0) + (game.slowMoTimer > 0 ? 0.055 : 0) + (game.camZoomPunch || 0);
+  const focusZoom = game.camFocus ? game.camFocus.zoom : 0;
+  const targetZoom = Math.min(1.12, Math.max(focusZoom, baseZoom + punchZoom));
+  const curZoom = game.camZoom || baseZoom;
+  const zoomRate = targetZoom > curZoom ? 7.2 : 4.4;
+  game.camZoom = curZoom + (targetZoom - curZoom) * Math.min(1, dt * zoomRate);
   const visW = W / Math.max(0.7, game.camZoom || 1);
 
-  const wantLead = h.facing * (h.sprinting ? 44 : 26);
-  game.camLead += (wantLead - game.camLead) * Math.min(1, dt * 4.5);
+  const wantLead = h.facing * (h.sprinting ? 52 : 28);
+  game.camLead += (wantLead - game.camLead) * Math.min(1, dt * 4.8);
   const maxCam = Math.max(0, r.width - visW);
-  const targetCam = Math.max(0, Math.min(maxCam, h.x + game.camLead - visW * 0.48));
-  if (Math.abs(targetCam - game.camX) > 3 || targetCam === 0 || targetCam === maxCam) {
-    game.camX += (targetCam - game.camX) * Math.min(1, dt * 8.5);
+  const anchorX = game.camFocus ? game.camFocus.x : (h.x + game.camLead);
+  const targetCam = Math.max(0, Math.min(maxCam, anchorX - visW * 0.48));
+  const camRate = game.camFocus ? 5.2 : 8.5;
+  if (Math.abs(targetCam - game.camX) > 2.5 || targetCam === 0 || targetCam === maxCam) {
+    game.camX += (targetCam - game.camX) * Math.min(1, dt * camRate);
   }
 }
 
@@ -890,7 +940,10 @@ export function tick(dt) {
     game.bossSpeech.age += dt;
     if (game.bossSpeech.age >= game.bossSpeech.dur) game.bossSpeech = null;
   }
-  if (game.mode !== "play") return;
+  if (game.mode !== "play") {
+    sfx.updateMuffle(dt);
+    return;
+  }
 
   if (game.slowMoTimer > 0) {
     game.slowMoTimer -= dt;
@@ -928,7 +981,9 @@ export function tick(dt) {
   updateAllies(sdt);
   updateProjectiles(sdt);
   updateDebris(sdt, ROOMS[game.roomIdx]);
+  updateMist(sdt);
   updateWorldEffects(sdt);
   updateFx(sdt);
+  sfx.updateMuffle(dt);
   updateHints();
 }

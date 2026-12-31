@@ -11,8 +11,9 @@ import { renderDebrisPiece } from "./debris.js";
 import { renderCoatTails, renderGunTwirl, renderHaste } from "./gunfire.js";
 import { renderHUD, renderOverlay } from "./hud.js";
 import { collectDynamicLights, renderActorLightRim, renderCombatFloorLights, renderGroundMist, renderHandPaintedForeground, sampleLightAt } from "./lighting.js";
+import { applyWorldPostFx } from "./postfx.js";
 import { renderProjectile } from "./projectiles.js";
-import { beginFrame, ctx, linearGrad, monoFont, radialGrad, roundRectPath, setSmooth, uiFont } from "./screen.js";
+import { beginFrame, canvas, ctx, linearGrad, monoFont, radialGrad, roundRectPath, setSmooth, uiFont } from "./screen.js";
 import { renderStagePlateRelit } from "./stageLight.js";
 import { game } from "./state.js";
 import { isBehind, isStrike, renderSkyBolt, renderSprintArcs, renderStrike } from "./strikes.js";
@@ -641,9 +642,10 @@ function renderBackground(room, visW = W, topY = -56, dynLights = []) {
   ], "rgba(6, 4, 12, 0)");
   ctx.fillRect(-36, FLOOR_BOT - 12, visW + 72, H - FLOOR_BOT + 28);
 
-  // Right-side glowing dimensional portal when room is cleared (within same area or explicit nextRoomKey)
-  const nextIdx = room.nextRoomKey
-    ? ROOMS.findIndex((rm) => rm.key === room.nextRoomKey)
+  // Right-side glowing dimensional portal when room is cleared (within same area or explicit exits.E / nextRoomKey)
+  const rightKey = room.nextRoomKey || room.grid?.exits?.E || null;
+  const nextIdx = rightKey
+    ? ROOMS.findIndex((rm) => rm.key === rightKey)
     : (game.roomIdx < ROOMS.length - 1 && (ROOMS[game.roomIdx + 1]?.area || 1) === (room.area || 1) ? game.roomIdx + 1 : -1);
   const nextRoom = nextIdx >= 0 ? ROOMS[nextIdx] : null;
   if (game.roomCleared && nextRoom) {
@@ -1538,7 +1540,7 @@ export function render() {
   }
 
   const room = ROOMS[game.roomIdx];
-  const camZoom = game.mode === "title" ? 0.9 : Math.max(0.76, Math.min(1, game.camZoom || 0.86));
+  const camZoom = game.mode === "title" ? 0.9 : Math.max(0.76, Math.min(1.12, game.camZoom || 0.86));
   const camAnchorY = 244;
   const visW = W / camZoom;
   const topY = Math.floor(camAnchorY - camAnchorY / camZoom) - 10;
@@ -1558,6 +1560,7 @@ export function render() {
 
   for (const s of game.shocks) renderShockGround(s);
   renderCombatFloorLights(dynLights, visW);
+  if (room.plate === "frost_plate" || room.area === 2) renderIceReflections(room);
   renderHazards();
   renderBossTelegraphs();
   const ghost = CLASSES[game.hero?.classId]?.look?.ghost || "redTint";
@@ -2179,6 +2182,38 @@ export function render() {
     });
   }
 
+  // Remote P2P Co-op party members in the same room
+  for (const rh of (game.remoteHeroes || [])) {
+    if (rh.roomKey && rh.roomKey !== room.key) continue;
+    drawables.push({
+      z: rh.z || 210,
+      draw: () => {
+        const grp = IMG[rh.classId] || IMG.swordsman || {};
+        const sp = grp[rh.frame] || grp.idle0 || grp.idle;
+        if (!sp) return;
+        renderShadow(rh.x, rh.z, 19, 6, rh.h || 0);
+        drawSprite(sp, rh.x, rh.z, rh.h || 0, rh.facing || 1, { alpha: 0.94 });
+        const sx = rh.x - game.camX, sy = (rh.z || 210) - (rh.h || 0) - 72;
+        ctx.save();
+        ctx.font = uiFont(6.5, true);
+        ctx.textAlign = "center";
+        const tag = rh.name || "队友";
+        const tw = Math.max(38, tag.length * 7 + 10);
+        roundRectPath(sx - tw / 2, sy - 9, tw, 11, 3);
+        ctx.fillStyle = "rgba(8, 18, 32, 0.86)"; ctx.fill();
+        ctx.strokeStyle = "#58d5ff"; ctx.lineWidth = 0.8; ctx.stroke();
+        ctx.fillStyle = "#9beeff";
+        ctx.fillText(tag, sx, sy - 1);
+        // Compact ally HP bar
+        const hpFrac = Math.max(0, Math.min(1, (rh.hp ?? 100) / Math.max(1, rh.maxHp || 100)));
+        ctx.fillStyle = "rgba(0,0,0,0.75)"; ctx.fillRect(sx - 16, sy + 3.5, 32, 3);
+        ctx.fillStyle = "#4ade80"; ctx.fillRect(sx - 15.5, sy + 4, 31 * hpFrac, 2);
+        ctx.textAlign = "left";
+        ctx.restore();
+      },
+    });
+  }
+
   drawables.sort((a, b) => a.z - b.z);
   for (const d of drawables) d.draw();
 
@@ -2287,6 +2322,42 @@ export function render() {
     ctx.restore();
   }
 
+  // Full-screen WebGL2 Post-FX (Bloom + Shockwave Distortion + RGB Chromatic Aberration + Heat Haze + Color Grading)
+  // Applied strictly to the world pass BEFORE HUD & Overlays so text/icons stay razor-sharp!
+  applyWorldPostFx(ctx, canvas, room);
+
   if (game.hero && ["play", "pause", "menu", "revive"].includes(game.mode)) renderHUD();
   renderOverlay();
+}
+
+// Subtle real-time vertical ice-floor reflections for Frost Crypt (100% deterministic, zero RNG)
+function renderIceReflections(room) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(-36, FLOOR_TOP - 2, (room?.width || W) + 72, FLOOR_BOT - FLOOR_TOP + 22);
+  ctx.clip();
+  setSmooth(true);
+  const shimmer = Math.sin(game.time * 3.1) * 0.9;
+  const drawRef = (sp, wx, wz, wh, facing, alpha) => {
+    if (!sp?.img || wh > 70) return;
+    const sx = wx - game.camX + shimmer;
+    const sy = wz + wh * 0.42 + 1;
+    ctx.save();
+    ctx.globalAlpha = alpha * Math.max(0.25, 1 - wh / 75);
+    ctx.translate(sx, sy);
+    ctx.scale(facing < 0 ? -1 : 1, -0.52);
+    ctx.drawImage(sp.img, -sp.ax, -sp.ay, sp.w, sp.h);
+    ctx.restore();
+  };
+  if (game.hero) {
+    const h = game.hero;
+    drawRef(getHeroSprite(), h.x, h.z, h.h, h.facing, 0.17);
+  }
+  for (const e of game.enemies) {
+    if (e.hp <= 0) continue;
+    const grp = e.apc ? (IMG[e.apcSprite] || IMG.swordsman) : (IMG[e.type] || IMG.goblin);
+    const sp = grp?.[enemyFrame(e)] || grp?.idle;
+    drawRef(sp, e.x, e.z, e.h || 0, e.facing || 1, (e.type === "boss" || e.type === "frost_boss") ? 0.19 : 0.14);
+  }
+  ctx.restore();
 }

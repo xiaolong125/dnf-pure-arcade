@@ -1,0 +1,24 @@
+{
+  "name": "暗影地下城 · 纯正 DNF 街机动作版",
+  "short_name": "暗影地下城",
+  "description": "纯正 2.5D Hi-bit DNF 街机动作格斗闯关 · 实时法线光照、WebGL2 后处理、WFC 异界迷宫与 P2P 好友联机",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b0a10",
+  "theme_color": "#161421",
+  "icons": [
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "assets/portraits/swordsman.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

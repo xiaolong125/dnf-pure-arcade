@@ -1,6 +1,7 @@
 import { sfx } from "./audio.js";
 import { BGM_META, BGM_TRACKS, bgm } from "./bgm.js";
 import { awardExp } from "./combat.js";
+import { createCoopRoom, getCoopStatus, joinCoopRoom, leaveCoopRoom } from "./coop.js";
 import { CLASSES } from "./data/classes.js";
 import { DIFFICULTIES, DIFFICULTY_ORDER, currentDifficulty } from "./data/difficulty.js";
 import { skillIconCss } from "./data/icons.js";
@@ -21,7 +22,7 @@ import { saveSettings, settings } from "./settings.js";
 import { game } from "./state.js";
 import { voice, VOICE_CLIPS, VOICE_META } from "./voice.js";
 import { forgeTierStyle, getWeaponStageLook, mountWeaponStage, setWeaponStageLook, triggerWeaponStageSurge, unmountWeaponStage } from "./weaponStage.js";
-import { launchDungeon, startRun, startTower, travelTo } from "./world.js";
+import { launchDungeon, startLabyrinth, startRun, startTower, travelTo } from "./world.js";
 
 const panel = document.getElementById("menu");
 const SLOT_IDS = Object.keys(EQUIP_SLOTS);
@@ -149,13 +150,16 @@ function dungeonRows() {
     { act: () => { closeMenu(); launchDungeon(1, false); return ""; } },
     { act: () => { closeMenu(); launchDungeon(2, false); return ""; } },
     { act: () => { closeMenu(); startTower(1); return ""; } },
+    { act: () => { closeMenu(); startLabyrinth(); return ""; } },
   ];
 }
 
 function dungeonFooter() {
   const p = game.progress;
   const d = currentDifficulty(p);
-  return `当前难度 <em>${d.name}</em>（收益 ×${d.rewardMul.toFixed(1)}）　深渊派对邀请函 <em>x${p.hellTickets || 0}</em>　绝望之塔最高纪录 <em>第 ${p.bestTowerFloor || 0} 层</em>`;
+  const co = getCoopStatus();
+  const coopTxt = co.active ? `　P2P联机 <em>#${co.roomCode} (${co.peerCount + 1}人)</em>` : "";
+  return `当前难度 <em>${d.name}</em>（收益 ×${d.rewardMul.toFixed(1)}）　深渊派对邀请函 <em>x${p.hellTickets || 0}</em>　绝望之塔最高纪录 <em>第 ${p.bestTowerFloor || 0} 层</em>${coopTxt}`;
 }
 
 function renderDungeonMap() {
@@ -163,6 +167,7 @@ function renderDungeonMap() {
   const curDiff = currentDifficulty(p).id;
   const tickets = p.hellTickets || 0;
   const bestFloor = p.bestTowerFloor || 0;
+  const co = getCoopStatus();
 
   const diffBtns = DIFFICULTY_ORDER.map((id) => {
     const d = DIFFICULTIES[id];
@@ -172,12 +177,30 @@ function renderDungeonMap() {
     </button>`;
   }).join("");
 
+  const coopBar = co.active
+    ? `<div class="coop-bar">
+        <div class="coop-info">🌐 P2P 好友组队已开启 · 房间号 <span class="coop-code">${esc(co.roomCode)}</span> · 在线 <b>${co.peerCount + 1}</b> 人（${co.transport === "trystero" ? "WebRTC P2P" : "本地直连"}）</div>
+        <div class="coop-actions">
+          <button class="btn" data-coop-copy="${esc(co.roomCode)}">📋 复制邀请链接</button>
+          <button class="btn" data-coop-leave="1">退出房间</button>
+        </div>
+      </div>`
+    : `<div class="coop-bar">
+        <div class="coop-info">🌐 <b>P2P 好友联机刷图</b>（免服务器 · 发房间号给朋友即可同屏打 Boss）</div>
+        <div class="coop-actions">
+          <button class="btn primary" data-coop-create="1">创建房间</button>
+          <input id="coop-code-in" type="text" maxlength="8" placeholder="输入房间号" />
+          <button class="btn" data-coop-join="1">加入</button>
+        </div>
+      </div>`;
+
   return `<div class="dmap">
     <div class="dmap-head">
       <div class="dmap-diffs"><span class="dmap-lbl">难度选择</span>${diffBtns}</div>
       <div class="dmap-ticket">🔥 深渊派对邀请函 <b>x${tickets}</b></div>
     </div>
-    <div class="dmap-grid">
+    ${coopBar}
+    <div class="dmap-grid cols-4">
       <article class="dmap-card">
         <div class="dmap-port"><img src="assets/portraits/boss.png" alt="巴尔萨泽"/><span class="dmap-tag">AREA 1 · LV.1+</span></div>
         <h3>暗影地牢 · 领主殿</h3>
@@ -194,6 +217,14 @@ function renderDungeonMap() {
         <div class="dmap-btns">
           <button class="btn primary" data-launch="2:0">进入寒霜古墓</button>
           <button class="btn hell" data-launch="2:1" ${tickets < 1 ? "disabled" : ""}>🔥 深渊派对 (1票)</button>
+        </div>
+      </article>
+      <article class="dmap-card lab">
+        <div class="dmap-port lab-bg"><div class="tower-emblem" style="color:#fbbf24">🧭<br/><small>WFC · 4×3 迷宫</small></div><span class="dmap-tag" style="color:#fbbf24;border-color:#f59e0b">PROCEDURAL · 随机图</span></div>
+        <h3>随机异界迷宫 · WFC</h3>
+        <p>每次进图由 <b>WFC 拓扑算法</b>实时生成全新 6~8 房网格地图、支线秘库、精灵圣坛与随机词缀领主！</p>
+        <div class="dmap-btns">
+          <button class="btn primary" data-lab="1">🧭 生成随机迷宫出击</button>
         </div>
       </article>
       <article class="dmap-card tower">
@@ -903,6 +934,14 @@ function saveRows() {
       },
     },
     {
+      html: `<b>✨ WebGL2 后处理画质：${settings.postFx !== false ? "开启（辉光 + 冲击波色差 + 区域调色）" : "关闭（省电模式）"}</b><span>为觉醒、史诗金光、熔岩热浪与重击添加实时 Bloom 泛光、径向扭曲与电影色彩分级</span>`,
+      act: () => {
+        settings.postFx = settings.postFx === false;
+        saveSettings();
+        return settings.postFx ? "已开启 WebGL2 后处理画质" : "已关闭后处理（已切换省电模式）";
+      },
+    },
+    {
       html: `<b>⌨️ 电脑键盘方案：${settings.keyScheme === "dnf" ? "正统 DNF（↑↓←→ 移动 + ASDFGH / QWERTY 技能）" : "WASD 街机（WASD 移动 + JKUIOL 技能）"}</b><span>正统 DNF 模式：↑↓←→ 移动、X 普攻、C 跳跃、Space 后跳、ASDFGH / QWERTY 放全技能</span>`,
       act: () => {
         settings.keyScheme = settings.keyScheme === "dnf" ? "wasd" : "dnf";
@@ -1383,6 +1422,40 @@ panel.addEventListener("click", (e) => {
   } else if (b.dataset.tower) {
     closeMenu();
     startTower(+b.dataset.tower || 1);
+  } else if (b.dataset.lab) {
+    closeMenu();
+    startLabyrinth();
+  } else if (b.dataset.coopCreate) {
+    sfx.uiClick();
+    createCoopRoom().then((st) => {
+      view.note = st.statusMsg || `已创建联机房间 #${st.roomCode}`;
+      if (game.mode === "menu") draw();
+    });
+    view.note = "正在建立 P2P 联机房间…";
+    draw();
+  } else if (b.dataset.coopJoin) {
+    sfx.uiClick();
+    const input = panel.querySelector?.("#coop-code-in");
+    const raw = input?.value?.trim?.() || "";
+    if (!raw) { view.note = "请先输入 4 位房间号"; draw(); return; }
+    joinCoopRoom(raw).then((st) => {
+      view.note = st.statusMsg || `已加入联机房间 #${st.roomCode}`;
+      if (game.mode === "menu") draw();
+    });
+    view.note = `正在连接房间 ${raw.toUpperCase()}…`;
+    draw();
+  } else if (b.dataset.coopCopy) {
+    sfx.coin();
+    const code = b.dataset.coopCopy;
+    const url = typeof location !== "undefined" ? `${location.origin}${location.pathname}?room=${code}` : code;
+    navigator.clipboard?.writeText?.(url).catch(() => {});
+    view.note = `已复制联机链接（房间号 ${code}），发给朋友点开即可组队！`;
+    draw();
+  } else if (b.dataset.coopLeave) {
+    sfx.uiClick();
+    leaveCoopRoom();
+    view.note = "已退出 P2P 联机房间";
+    draw();
   } else if (b.dataset.pot) { useMenuPotion(b.dataset.pot); draw(); }
   else if (b.dataset.page) {
     sfx.uiClick();

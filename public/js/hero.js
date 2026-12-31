@@ -782,13 +782,13 @@ export function updateHero(dt) {
     sfx.portal();
     loadRoom(nextIdx);
     writeSave();
-  } else if (r.leftPortal && game.roomCleared && h.x <= 30 && ix < 0) {
-    const dest = ROOMS.findIndex((rm) => rm.key === r.leftPortal);
+  } else if (game.roomCleared && (r.leftPortal || exits.W) && h.x <= 30 && ix < 0) {
+    const dest = ROOMS.findIndex((rm) => rm.key === (r.leftPortal || exits.W));
     if (dest >= 0) {
       sfx.portal();
       loadRoom(dest);
-      game.hero.x = 136;
-      game.hero.facing = 1;
+      game.hero.x = r.labyrinth ? Math.max(60, ROOMS[dest].width - 76) : 136;
+      game.hero.facing = r.labyrinth ? -1 : 1;
       writeSave();
     }
   }

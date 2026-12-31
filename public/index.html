@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
+<meta name="theme-color" content="#161421" />
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
 <title>暗影地下城 · 纯正 DNF 街机版 (Hi-bit Action)</title>
 <style>
   :root {
@@ -223,14 +226,22 @@
     bottom: max(22px, env(safe-area-inset-bottom, 16px));
     width: 116px; height: 116px;
     border-radius: 50%;
-    background: rgba(20, 16, 32, 0.45);
-    border: 2px solid rgba(255, 255, 255, 0.24);
+    background: rgba(20, 16, 32, 0.36);
+    border: 2px solid rgba(255, 255, 255, 0.22);
     box-shadow: 0 0 18px rgba(0,0,0,0.45) inset;
-    transition: border-color 0.1s;
+    opacity: 0.68;
+    transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.12s, opacity 0.12s, background 0.12s;
+    will-change: transform;
+  }
+  #joy-base.floating {
+    transition: border-color 0.1s, opacity 0.1s;
+    opacity: 0.96;
+    background: rgba(24, 18, 42, 0.56);
+    border-color: rgba(255, 224, 140, 0.55);
   }
   #joy-base.sprint {
-    border-color: rgba(255, 195, 70, 0.85);
-    box-shadow: 0 0 16px rgba(255, 180, 50, 0.35);
+    border-color: rgba(255, 195, 70, 0.92);
+    box-shadow: 0 0 20px rgba(255, 180, 50, 0.42);
   }
   #joy-knob {
     position: absolute;
@@ -267,7 +278,7 @@
     border: 2px solid rgba(255,255,255,0.34);
     box-shadow: 0 4px 14px rgba(0,0,0,0.58), 0 1px 0 rgba(255,255,255,0.16) inset;
     text-shadow: 0 1px 2px #000;
-    transition: transform 0.05s, filter 0.05s;
+    transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.08s;
     overflow: hidden;
   }
   .tbtn svg { width: 19px; height: 19px; pointer-events: none; flex-shrink: 0; }
@@ -356,6 +367,49 @@
   }
   #interact[hidden] { display: none; }
   #interact kbd { background: #6b3f1c; border-radius: 3px; padding: 1px 6px; }
+
+  /* Spring micro-animations for console-grade menu & card feel (Anime.js-inspired physics curves) */
+  @keyframes dnfMenuBackdrop {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes dnfSpringPop {
+    0% { opacity: 0; transform: translateY(14px) scale(0.94); }
+    65% { opacity: 1; transform: translateY(-2px) scale(1.012); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes dnfCeremonyBurst {
+    0% { transform: scale(0.97); }
+    50% { transform: scale(1.025); }
+    100% { transform: scale(1); }
+  }
+  #menu:not([hidden]) { animation: dnfMenuBackdrop 0.16s ease-out; }
+  #menu:not([hidden]) .box { animation: dnfSpringPop 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+  #menu .cer-banner.done { animation: dnfCeremonyBurst 0.32s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  #menu .dmap-card { transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.14s, box-shadow 0.18s; }
+  #menu .dmap-card:hover { transform: translateY(-3px) scale(1.01); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55); }
+  #menu .btn:active, #topbar .btn:active { transform: scale(0.94); }
+  .dmap-grid.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .dmap-grid.cols-4 .dmap-card { padding: 7px; gap: 5px; }
+  .dmap-grid.cols-4 .dmap-port { height: 82px; }
+  .dmap-grid.cols-4 .dmap-card h3 { font-size: 13px; }
+  .dmap-grid.cols-4 .dmap-card p { font-size: 11px; line-height: 1.42; }
+  @media (max-width: 820px) { .dmap-grid.cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 540px) { .dmap-grid.cols-4 { grid-template-columns: 1fr; } }
+  .dmap-card.lab { border-color: #d97706; }
+  .dmap-port.lab-bg { background: radial-gradient(circle at 50% 40%, #78350f 0%, #1c1028 76%); }
+  .coop-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    background: linear-gradient(90deg, rgba(14, 34, 52, 0.92), rgba(22, 16, 40, 0.92));
+    border: 1px solid #38bdf8; border-radius: 7px; padding: 6px 10px; font-size: 12px;
+  }
+  .coop-bar .coop-info { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: #bae6fd; }
+  .coop-bar .coop-code { font-family: "SF Mono", monospace; font-weight: 800; color: #ffd347; background: rgba(0,0,0,0.45); padding: 2px 7px; border-radius: 4px; border: 1px solid rgba(255,211,71,0.5); letter-spacing: 1px; }
+  .coop-bar .coop-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .coop-bar input {
+    width: 92px; padding: 4px 7px; border-radius: 5px; border: 1px solid #52648c;
+    background: #0d1222; color: #fff; font: inherit; font-size: 12px; text-transform: uppercase;
+  }
 
   /* DNF Character Sheet, Equipment Paperdoll & Inventory Panel */
   #menu {
@@ -1032,54 +1086,57 @@
 <script type="importmap">
 {
   "imports": {
-    "./js/allies.js": "./js/allies.js?v=20261230g1",
-    "./js/arcane.js": "./js/arcane.js?v=20261230g1",
-    "./js/assets.js": "./js/assets.js?v=20261230g1",
-    "./js/audio.js": "./js/audio.js?v=20261230g1",
-    "./js/bgm.js": "./js/bgm.js?v=20261230g1",
-    "./js/blade.js": "./js/blade.js?v=20261230g1",
-    "./js/combat.js": "./js/combat.js?v=20261230g1",
-    "./js/config.js": "./js/config.js?v=20261230g1",
-    "./js/data/classes.js": "./js/data/classes.js?v=20261230g1",
-    "./js/data/difficulty.js": "./js/data/difficulty.js?v=20261230g1",
-    "./js/data/icons.js": "./js/data/icons.js?v=20261230g1",
-    "./js/data/items.js": "./js/data/items.js?v=20261230g1",
-    "./js/data/lighting.js": "./js/data/lighting.js?v=20261230g1",
-    "./js/data/progression.js": "./js/data/progression.js?v=20261230g1",
-    "./js/data/rooms.js": "./js/data/rooms.js?v=20261230g1",
-    "./js/data/skills.js": "./js/data/skills.js?v=20261230g1",
-    "./js/data/sprites.js": "./js/data/sprites.js?v=20261230g1",
-    "./js/debris.js": "./js/debris.js?v=20261230g1",
-    "./js/enemies.js": "./js/enemies.js?v=20261230g1",
-    "./js/equipment.js": "./js/equipment.js?v=20261230g1",
-    "./js/fx.js": "./js/fx.js?v=20261230g1",
-    "./js/gunfire.js": "./js/gunfire.js?v=20261230g1",
-    "./js/hero.js": "./js/hero.js?v=20261230g1",
-    "./js/hints.js": "./js/hints.js?v=20261230g1",
-    "./js/hud.js": "./js/hud.js?v=20261230g1",
-    "./js/input.js": "./js/input.js?v=20261230g1",
-    "./js/lighting.js": "./js/lighting.js?v=20261230g1",
-    "./js/loot.js": "./js/loot.js?v=20261230g1",
-    "./js/main.js": "./js/main.js?v=20261230g1",
-    "./js/menu.js": "./js/menu.js?v=20261230g1",
-    "./js/pixels.js": "./js/pixels.js?v=20261230g1",
-    "./js/progress.js": "./js/progress.js?v=20261230g1",
-    "./js/projectiles.js": "./js/projectiles.js?v=20261230g1",
-    "./js/quests.js": "./js/quests.js?v=20261230g1",
-    "./js/render.js": "./js/render.js?v=20261230g1",
-    "./js/save.js": "./js/save.js?v=20261230g1",
-    "./js/screen.js": "./js/screen.js?v=20261230g1",
-    "./js/settings.js": "./js/settings.js?v=20261230g1",
-    "./js/stageLight.js": "./js/stageLight.js?v=20261230g1",
-    "./js/state.js": "./js/state.js?v=20261230g1",
-    "./js/strikes.js": "./js/strikes.js?v=20261230g1",
-    "./js/vfx.js": "./js/vfx.js?v=20261230g1",
-    "./js/voice.js": "./js/voice.js?v=20261230g1",
-    "./js/weaponStage.js": "./js/weaponStage.js?v=20261230g1",
-    "./js/world.js": "./js/world.js?v=20261230g1"
+    "./js/allies.js": "./js/allies.js?v=20261230g2",
+    "./js/arcane.js": "./js/arcane.js?v=20261230g2",
+    "./js/assets.js": "./js/assets.js?v=20261230g2",
+    "./js/audio.js": "./js/audio.js?v=20261230g2",
+    "./js/bgm.js": "./js/bgm.js?v=20261230g2",
+    "./js/blade.js": "./js/blade.js?v=20261230g2",
+    "./js/combat.js": "./js/combat.js?v=20261230g2",
+    "./js/config.js": "./js/config.js?v=20261230g2",
+    "./js/coop.js": "./js/coop.js?v=20261230g2",
+    "./js/data/classes.js": "./js/data/classes.js?v=20261230g2",
+    "./js/data/difficulty.js": "./js/data/difficulty.js?v=20261230g2",
+    "./js/data/icons.js": "./js/data/icons.js?v=20261230g2",
+    "./js/data/items.js": "./js/data/items.js?v=20261230g2",
+    "./js/data/lighting.js": "./js/data/lighting.js?v=20261230g2",
+    "./js/data/progression.js": "./js/data/progression.js?v=20261230g2",
+    "./js/data/rooms.js": "./js/data/rooms.js?v=20261230g2",
+    "./js/data/skills.js": "./js/data/skills.js?v=20261230g2",
+    "./js/data/sprites.js": "./js/data/sprites.js?v=20261230g2",
+    "./js/debris.js": "./js/debris.js?v=20261230g2",
+    "./js/enemies.js": "./js/enemies.js?v=20261230g2",
+    "./js/equipment.js": "./js/equipment.js?v=20261230g2",
+    "./js/fx.js": "./js/fx.js?v=20261230g2",
+    "./js/gunfire.js": "./js/gunfire.js?v=20261230g2",
+    "./js/hero.js": "./js/hero.js?v=20261230g2",
+    "./js/hints.js": "./js/hints.js?v=20261230g2",
+    "./js/hud.js": "./js/hud.js?v=20261230g2",
+    "./js/input.js": "./js/input.js?v=20261230g2",
+    "./js/labyrinth.js": "./js/labyrinth.js?v=20261230g2",
+    "./js/lighting.js": "./js/lighting.js?v=20261230g2",
+    "./js/loot.js": "./js/loot.js?v=20261230g2",
+    "./js/main.js": "./js/main.js?v=20261230g2",
+    "./js/menu.js": "./js/menu.js?v=20261230g2",
+    "./js/pixels.js": "./js/pixels.js?v=20261230g2",
+    "./js/postfx.js": "./js/postfx.js?v=20261230g2",
+    "./js/progress.js": "./js/progress.js?v=20261230g2",
+    "./js/projectiles.js": "./js/projectiles.js?v=20261230g2",
+    "./js/quests.js": "./js/quests.js?v=20261230g2",
+    "./js/render.js": "./js/render.js?v=20261230g2",
+    "./js/save.js": "./js/save.js?v=20261230g2",
+    "./js/screen.js": "./js/screen.js?v=20261230g2",
+    "./js/settings.js": "./js/settings.js?v=20261230g2",
+    "./js/stageLight.js": "./js/stageLight.js?v=20261230g2",
+    "./js/state.js": "./js/state.js?v=20261230g2",
+    "./js/strikes.js": "./js/strikes.js?v=20261230g2",
+    "./js/vfx.js": "./js/vfx.js?v=20261230g2",
+    "./js/voice.js": "./js/voice.js?v=20261230g2",
+    "./js/weaponStage.js": "./js/weaponStage.js?v=20261230g2",
+    "./js/world.js": "./js/world.js?v=20261230g2"
   }
 }
 </script>
-<script type="module" src="js/main.js?v=20261230g1"></script>
+<script type="module" src="js/main.js?v=20261230g2"></script>
 </body>
 </html>

@@ -263,32 +263,76 @@ const joyZone = document.getElementById("joy-zone");
 const joyBase = document.getElementById("joy-base");
 const joyKnob = document.getElementById("joy-knob");
 const JOY_MAX = 44;
+const joyAnchor = { active: false, cx: 0, cy: 0 };
+
+// Pure analog joystick vector solver (deadzone + radial clamp + sprint ring threshold)
+export function computeJoystickVector(dx, dy, maxDist = JOY_MAX) {
+  const dist = Math.hypot(dx, dy);
+  const clamped = Math.min(maxDist, dist);
+  const ang = Math.atan2(dy, dx);
+  const kx = dist > 0 ? Math.cos(ang) * clamped : 0;
+  const ky = dist > 0 ? Math.sin(ang) * clamped : 0;
+  if (dist < 7) {
+    return { ix: 0, iz: 0, sprint: false, kx, ky };
+  }
+  const mag = Math.min(1, (dist - 7) / Math.max(1, maxDist - 7));
+  const ax = (dx / dist) * mag;
+  const az = (dy / dist) * mag;
+  return {
+    ix: Math.abs(ax) < 0.08 ? 0 : ax,
+    iz: Math.abs(az) < 0.08 ? 0 : az,
+    sprint: dist >= maxDist * 0.78,
+    kx,
+    ky,
+  };
+}
+
+// Dynamic nipplejs-style floating anchor: snaps joystick base to finger touchdown inside #joy-zone
+function anchorJoyAt(clientX, clientY) {
+  const zRect = joyZone?.getBoundingClientRect?.();
+  const bRect = joyBase?.getBoundingClientRect?.();
+  if (!zRect || !bRect || zRect.width <= 0 || zRect.height <= 0) {
+    joyAnchor.active = false;
+    return;
+  }
+  const restCx = bRect.left + bRect.width / 2;
+  const restCy = bRect.top + bRect.height / 2;
+  // Clamp floating anchor inside #joy-zone with comfortable margin so thumb stays on-screen
+  const pad = Math.min(58, Math.min(zRect.width, zRect.height) * 0.34);
+  const clampedX = Math.max(zRect.left + pad, Math.min(zRect.right - pad, clientX));
+  const clampedY = Math.max(zRect.top + pad, Math.min(zRect.bottom - pad, clientY));
+  joyAnchor.active = true;
+  joyAnchor.cx = clampedX;
+  joyAnchor.cy = clampedY;
+  const rawOffX = clampedX - restCx;
+  const rawOffY = clampedY - restCy;
+  const offX = isRotatedLandscape() ? rawOffY : rawOffX;
+  const offY = isRotatedLandscape() ? -rawOffX : rawOffY;
+  if (joyBase?.style) {
+    joyBase.style.transform = `translate(${offX.toFixed(1)}px, ${offY.toFixed(1)}px)`;
+    joyBase.classList.add("floating");
+  }
+}
 
 function updateJoyFromPoint(clientX, clientY) {
-  const rect = joyBase.getBoundingClientRect();
-  const cx = rect.left + rect.width / 2;
-  const cy = rect.top + rect.height / 2;
+  let cx, cy;
+  if (joyAnchor.active) {
+    cx = joyAnchor.cx;
+    cy = joyAnchor.cy;
+  } else {
+    const rect = joyBase.getBoundingClientRect();
+    cx = rect.left + rect.width / 2;
+    cy = rect.top + rect.height / 2;
+  }
   const rawDx = clientX - cx;
   const rawDy = clientY - cy;
   const dx = isRotatedLandscape() ? rawDy : rawDx;
   const dy = isRotatedLandscape() ? -rawDx : rawDy;
-  const dist = Math.hypot(dx, dy);
-  const clamped = Math.min(JOY_MAX, dist);
-  const ang = Math.atan2(dy, dx);
-  const kx = dist > 0 ? Math.cos(ang) * clamped : 0;
-  const ky = dist > 0 ? Math.sin(ang) * clamped : 0;
-  joyKnob.style.transform = `translate(${kx.toFixed(1)}px, ${ky.toFixed(1)}px)`;
-
-  if (dist < 7) {
-    touchStick.ix = 0; touchStick.iz = 0; touchStick.sprint = false;
-  } else {
-    const mag = Math.min(1, (dist - 7) / (JOY_MAX - 7));
-    const ax = (dx / dist) * mag;
-    const az = (dy / dist) * mag;
-    touchStick.ix = Math.abs(ax) < 0.08 ? 0 : ax;
-    touchStick.iz = Math.abs(az) < 0.08 ? 0 : az;
-    touchStick.sprint = dist >= JOY_MAX * 0.78;
-  }
+  const vec = computeJoystickVector(dx, dy, JOY_MAX);
+  joyKnob.style.transform = `translate(${vec.kx.toFixed(1)}px, ${vec.ky.toFixed(1)}px)`;
+  touchStick.ix = vec.ix;
+  touchStick.iz = vec.iz;
+  touchStick.sprint = vec.sprint;
   joyBase.classList.toggle("sprint", touchStick.sprint);
 }
 
@@ -296,8 +340,11 @@ export function resetJoy() {
   touchStick.active = false;
   touchStick.id = null;
   touchStick.ix = 0; touchStick.iz = 0; touchStick.sprint = false;
+  joyAnchor.active = false;
   joyKnob.style.transform = "translate(0px, 0px)";
+  if (joyBase?.style) joyBase.style.transform = "";
   joyBase.classList.remove("sprint");
+  joyBase.classList.remove("floating");
 }
 
 joyZone.addEventListener("touchstart", (e) => {
@@ -307,6 +354,7 @@ joyZone.addEventListener("touchstart", (e) => {
   const t = e.changedTouches[0];
   touchStick.active = true;
   touchStick.id = t.identifier;
+  anchorJoyAt(t.clientX, t.clientY);
   updateJoyFromPoint(t.clientX, t.clientY);
 }, { passive: false });
 
@@ -329,6 +377,7 @@ joyZone.addEventListener("touchcancel", endJoy, { passive: false });
 let joyMouseDown = false;
 joyZone.addEventListener("mousedown", (e) => {
   sfx.unlock(); joyMouseDown = true; touchStick.active = true;
+  anchorJoyAt(e.clientX, e.clientY);
   updateJoyFromPoint(e.clientX, e.clientY);
 });
 window.addEventListener("mousemove", (e) => { if (joyMouseDown) updateJoyFromPoint(e.clientX, e.clientY); });

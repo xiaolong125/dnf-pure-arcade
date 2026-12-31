@@ -8,6 +8,7 @@ const DEFAULTS = {
   sfxVol: 1,
   voiceVol: 1,
   shake: true,
+  postFx: true,
   zAssist: "auto", // "auto" (enabled on touch) | "on" | "off"
   keyScheme: DEFAULT_SCHEME, // "dnf" (Arrow keys + X/C/Space + ASDFGH/QWERTY) | "wasd" (WASD + JKUIOL)
 };
@@ -21,6 +22,7 @@ function loadSettings() {
       sfxVol: typeof raw.sfxVol === "number" && Number.isFinite(raw.sfxVol) ? Math.max(0, Math.min(1, raw.sfxVol)) : 1,
       voiceVol: typeof raw.voiceVol === "number" && Number.isFinite(raw.voiceVol) ? Math.max(0, Math.min(1, raw.voiceVol)) : 1,
       shake: raw.shake !== false,
+      postFx: raw.postFx !== false,
       zAssist: ["auto", "on", "off"].includes(raw.zAssist) ? raw.zAssist : "auto",
       keyScheme: ["dnf", "wasd"].includes(raw.keyScheme) ? raw.keyScheme : DEFAULT_SCHEME,
     };

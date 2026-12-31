@@ -1,5 +1,8 @@
 import { sfx } from "./audio.js";
 import { CLASSES } from "./data/classes.js";
+import { impulseDebris } from "./debris.js";
+import { disturbMist } from "./lighting.js";
+import { triggerWorldShock, updatePostFx } from "./postfx.js";
 import { settings } from "./settings.js";
 import { game } from "./state.js";
 
@@ -44,6 +47,7 @@ export function burstParticles(x, z, h, count, color, speed = 95, gravity = 320)
 export function spawnSlash(owner, kind, life = 0.18) {
   const sl = { owner, facing: owner.facing, kind, x: owner.x, z: owner.z, h: owner.h, life, maxLife: life };
   game.slashes.push(sl);
+  disturbMist(owner.x + (owner.facing || 1) * 24, owner.z, (owner.facing || 1) * 140, life >= 0.28 ? 0.85 : 0.45);
   return sl;
 }
 
@@ -81,6 +85,24 @@ export function spawnShock(x, z, radius, pal = ["#ffb35c", "#ff5a34", "#ff3c4d",
   // Integer origin: keeps the decal locked to the floor pixels while the camera pans
   game.shocks.push({ x: Math.round(x), z: Math.round(z), radius, pal, cracks, age: 0, dur: 1.1 });
   burstParticles(x, z, 4, Math.round(radius / 7), "#8c829e", 130, 420);
+  // Secondary physics & post-FX: blast nearby resting debris/pickups, swirl ground mist, trigger WebGL2 shockwave ripple
+  const blastPwr = Math.min(1.65, Math.max(0.55, radius / 60));
+  impulseDebris(x, z, radius * 1.45, blastPwr);
+  for (const pk of (game.pickups || [])) {
+    if (pk.kind === "epic") continue;
+    const dx = pk.x - x, dz = (pk.z - z) * 1.5;
+    const dist = Math.hypot(dx, dz);
+    if (dist < radius * 1.35) {
+      const f = 1 - dist / (radius * 1.35);
+      pk.vx += (dist > 2 ? dx / dist : 0.5) * 62 * f * blastPwr;
+      pk.vh = Math.min(pk.vh, -(88 + 65 * f) * blastPwr);
+      if (pk.h < 2) pk.h = 2;
+    }
+  }
+  disturbMist(x, z, 0, Math.min(1.8, radius / 48));
+  if (radius >= 48) {
+    triggerWorldShock(x, z - 12, Math.min(1.25, 0.48 + radius / 110), Math.min(0.52, 0.24 + radius / 230));
+  }
 }
 
 export function spawnPickup(kind, x, z, value = 0, extra = null) {
@@ -99,6 +121,8 @@ export function spawnPickup(kind, x, z, value = 0, extra = null) {
     sfx.epicBeam();
     addShake(kind === "epic" ? 7 : 5);
     game.screenFlash = Math.max(game.screenFlash, 0.52);
+    game.camZoomPunch = Math.max(game.camZoomPunch || 0, 0.08);
+    triggerWorldShock(x, z - 18, 1.15, 0.54, 0.42);
     if (game.slowMoTimer <= 0) {
       game.slowMoTimer = 0.52;
       game.timeScale = 0.34;
@@ -143,6 +167,7 @@ export function registerCombo(hits = 1) {
 // Purely cosmetic layer. Also runs during hit-stop: actors and blades freeze on
 // contact while sparks, numbers and shake keep moving, which is what sells the impact.
 export function updateFx(dt) {
+  updatePostFx(dt);
   if (game.comboPop > 0) game.comboPop = Math.max(0, game.comboPop - dt);
   for (const a of [game.hero, ...game.enemies]) {
     a.lagHp = Math.max(a.hp, (a.lagHp ?? a.maxHp) - a.maxHp * 0.35 * dt);
